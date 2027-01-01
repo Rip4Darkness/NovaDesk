@@ -23,8 +23,8 @@ Add new entries directly below this template.
 - A window hidden natively must lose `WS_EX_LAYERED` before it is shown again (`overlay::show`), or Wine never shows it.
 - Also: pop-ups morph, Escape and clicks outside close the notch (`escapes` and `down` in `tick`), icons are shrunk to size, the graphics card reading is fixed, and the Home tab shows the app icon.
 - Checked under Wine with a stand-in taskbar window of class `Shell_TrayWnd`. Debug builds read its child windows, because Wine's UI Automation finds nothing. Closing a card takes 2 seconds there, because Wine waits for a window manager that isn't there.
-- Open: try it on a real taskbar. Unknown: whether a taskbar that hides itself stays up while the mouse is on a widget.
-- Next: the owner's feedback on the widgets, then Discord calls or the Jarvis plugin.
+- Tried by the owner on the real taskbar: widgets, music and the mouse's battery work. Three problems are first on the roadmap: widgets jump while the icons slide in, they don't move with the taskbar, and a click on one hides the taskbar.
+- Next: those three fixes, at the owner's request after 18:00 Toronto time on January 1. Then the connections and batteries on the roadmap.
 
 ### 2027-01-01 · Claude (cloud) · Home page and scrolling
 
