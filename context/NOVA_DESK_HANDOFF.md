@@ -16,6 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Home page and scrolling
+
+- On `dev/v1.0.0`. The notch now always opens on a home page with music, a clock, the date, apps and the next to-dos (`HomePage` in `ui/notch.slint`). It used to open on the last page.
+- Scrollbars can be dragged or pressed (`Scrollbar` in `ui/controls.slint`), and the middle mouse button scrolls like in a browser, held or clicked (`start_pan` and `pan` in `src/app.rs`). Every place that scrolls needs a `Scrollbar`, because that is also what the middle button moves.
+- Panels in the app window scroll now. Before this, the last pop-up switches under Alerts were cut off at the usual window size.
+- The owner had the Jarvis project told about middle-button scrolling only. Nova Desk does nothing for that.
+- Checked under Wine: home page, dragging the bar, holding and clicking the middle button in both windows.
+- Next: widgets pinned to the taskbar, reusing the home page's.
+
 ### 2027-01-01 · Claude (cloud) · Dropping files on the notch
 
 - On `dev/v1.0.0`. Holding a file over the notch opens the `drop` view with Keep, Copy and Convert (`DropPage` in `ui/notch.slint`, `file_over` to `converted` in `src/app.rs`). Winit gives no position during a drag, so the target comes from the mouse's own position. On the Files page a file still goes straight to the shelf.

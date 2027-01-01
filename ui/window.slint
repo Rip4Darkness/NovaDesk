@@ -1,5 +1,5 @@
 import { Theme, Palette } from "theme.slint";
-import { Icon, Txt, Press, Swap, TextButton, Toggle, Slide, Segment, Skeleton } from "controls.slint";
+import { Scrollbar, PanMark, Icon, Txt, Press, Swap, TextButton, Toggle, Slide, Segment, Skeleton } from "controls.slint";
 import { App, Settings, Display, Bind } from "state.slint";
 
 component Rail inherits Press {
@@ -29,7 +29,14 @@ component Panel inherits Rectangle {
     animate opacity { duration: here ? 200ms : 120ms; easing: Theme.settle; }
     animate lift { duration: 280ms; easing: Theme.settle; }
     Txt { x: 0; y: 0; height: 28px; text: root.name; font-size: 22px; font-weight: 600; accessible-role: text; }
-    Rectangle { y: 44px + root.lift; height: parent.height - 44px; width: 100%; @children }
+    view := Flickable {
+        // A little larger than what is in it, because the ring around a chosen theme reaches past its edge.
+        x: -6px; y: 38px + root.lift; height: parent.height - 38px; width: parent.width + 12px;
+        content-height: max(self.height, inside.preferred-height + 16px);
+        mouse-drag-pan-enabled: false;
+        inside := VerticalLayout { x: 6px; y: 6px; width: parent.width - 12px; height: max(view.height - 6px, self.preferred-height); @children }
+    }
+    Scrollbar { x: parent.width + 5px; y: 38px; height: view.height; all: view.content-height; at <=> view.content-y; live: root.here; }
 }
 
 component Swatch inherits Press {
@@ -543,6 +550,7 @@ export component DeskWindow inherits Window {
         Panel { id: "updates"; name: "Updates"; UpdatesPanel { } }
     }
     if App.loading: Skeleton { x: max(208px, (parent.width - self.width) / 2); y: 54px; width: min(parent.width - 232px, 760px); height: parent.height - 64px; rows: 5; title: true; }
+    PanMark { }
     BindDialog { }
     Welcome { }
     HeadButton { x: parent.width - 138px; label: "Minimise"; icon: @image-url("icons/min.svg"); clicked => { App.minimize-window(); } }

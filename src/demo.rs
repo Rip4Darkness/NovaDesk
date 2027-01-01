@@ -54,6 +54,11 @@ fn fill(app: &App) {
     app.set_mix(list(vec![mix("Master", 64.0), mix("Spotify", 40.0), mix("Discord", 80.0)]));
     let task = |t: &str, at: &str, done| Task { text: t.into(), at: at.into(), done };
     app.set_tasks(list(vec![task("Finish the slides", "", false), task("Call Mum", "8:00 PM", false), task("Order a mouse pad", "", true)]));
+    app.set_next_tasks(list(vec![task("Finish the slides", "", false), task("Call Mum", "8:00 PM", false)]));
+    app.set_seconds(76_325.0);
+    app.set_weekday("Friday".into());
+    app.set_month("January".into());
+    app.set_day("1".into());
     let clip = |t: &str, age: &str| ClipItem { text: t.into(), age: age.into(), copied: false };
     app.set_clips(list(vec![clip("https://slint.dev", "Now"), clip("Meeting moved to Thursday", "12 min"), clip("#8dbee6", "2 hr"), clip("Order number 1042", "3 hr"), clip("Milk, eggs, bread", "5 hr")]));
     let file = |n: &str, tint: u32| ShelfFile { name: n.into(), tint: Color::from_argb_encoded(tint), has_icon: false, icon: Image::default() };
@@ -104,7 +109,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
     notch.show()?;
     desk.show()?;
     let steps: Vec<String> = if steps.is_empty() {
-        let pages = "rest ring note due jarvis discord music vol focus todo clip files apps pc quick steam";
+        let pages = "rest home ring note due jarvis discord music vol focus todo clip files apps pc quick steam";
         let panels = "notch alerts keys theme looks links general updates";
         pages.split(' ').map(|p| format!("notch:{p}:jarvis,call")).chain(panels.split(' ').map(|p| format!("desk:{p}"))).collect()
     } else {

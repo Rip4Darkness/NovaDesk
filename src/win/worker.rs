@@ -85,14 +85,14 @@ impl<T: Fn(News)> Worker<T> {
                     (self.tell)(News::Jarvis(now));
                 }
             }
-            let live = matches!(page.as_str(), "music" | "vol" | "pc");
+            let live = matches!(page.as_str(), "home" | "music" | "vol" | "pc");
             match asks.recv_timeout(Duration::from_millis(match page.as_str() { "pc" => 500, _ if live || (self.follow && self.playing) => 1000, _ => 3000 })) {
                 Ok(ask) => self.answer(ask, &mut page),
                 Err(RecvTimeoutError::Timeout) => {
                     if live {
                         self.refresh(&page);
                     }
-                    if self.follow && page != "music" {
+                    if self.follow && page != "music" && page != "home" {
                         self.refresh("music");
                     }
                 }
@@ -116,12 +116,12 @@ impl<T: Fn(News)> Worker<T> {
                 if new == "steam" {
                     self.find_games();
                 }
-                if new == "apps" {
-                    self.find_apps("");
-                    self.show_pinned();
-                }
                 self.heard.clear();
                 self.refresh(&new);
+                if new == "apps" || new == "home" {
+                    self.show_pinned();
+                    self.find_apps("");
+                }
                 *page = new;
             }
             Ask::Music(order) => {
@@ -140,7 +140,7 @@ impl<T: Fn(News)> Worker<T> {
             }
             Ask::Pinned(ids) => {
                 self.pinned = ids;
-                if page == "apps" {
+                if page == "apps" || page == "home" {
                     self.show_pinned();
                 }
             }
@@ -166,7 +166,7 @@ impl<T: Fn(News)> Worker<T> {
 
     fn refresh(&mut self, page: &str) {
         match page {
-            "music" => {
+            "music" | "home" => {
                 if self.player.is_none() {
                     self.player = Player::new().ok();
                 }

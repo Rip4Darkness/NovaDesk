@@ -58,6 +58,13 @@ export global App {
     in property <[string]> drop-kinds;
     in property <float> drop-part: 0;
     callback convert-to(string);
+    // Scrolling by holding the middle mouse button: where it went down, and how far each step goes.
+    in property <bool> pan-on: false;
+    in-out property <bool> pan-works: false; // something here can scroll
+    in property <length> pan-x;
+    in property <length> pan-y;
+    in property <int> pan-step: 0;
+    in property <float> pan-by: 0;
     in property <Pill> pill; // no id: nothing to show
     in property <[PillSwitch]> pills;
     // Calls
@@ -109,6 +116,13 @@ export global App {
     in property <bool> timer-on: false;
     in property <int> timer-minutes: 25;
     in property <[Task]> tasks;
+    in property <[Task]> next-tasks; // the first few that are still open
+    callback finish-next(int);
+    // The home page
+    in property <float> seconds: 0; // since midnight
+    in property <string> weekday: "";
+    in property <string> month: "";
+    in property <string> day: "";
     in property <[ClipItem]> clips;
     in property <bool> clips-paused: false;
     in property <[ShelfFile]> files;

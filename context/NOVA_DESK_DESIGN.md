@@ -39,6 +39,14 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 
 - Volume, mute, microphone, Caps Lock, Num Lock, headphones and charging take the small notch's place for a second and a half: what it is on the left, how it stands on the right. Each has its own switch, and off means it isn't listened for at all. They never open the notch and never show over an open page.
 
+## Home page
+
+- The notch always opens here: music, a clock, the date, apps and the next to-dos, each in its own box. A click on a box opens its page, and the buttons inside work right there.
+
+## Scrolling
+
+- Anything that scrolls has a thin bar that grows under the mouse and can be dragged. Holding the middle button, or clicking it once, scrolls faster the further the mouse moves from a small mark.
+
 ## Dropping files
 
 - A file held over the notch gets three big targets and nothing else: Keep, Copy and Convert. Convert dims when that kind of file can't be converted, and only offers formats Windows can make by itself.

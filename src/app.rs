@@ -9,10 +9,10 @@ use crate::{convert, gauge, pills::{self, Seen}, spot,
     win::{Pixels, desktop, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, overlay, screens::{self, Screen}, shell, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
     *,
 };
-use chrono::{Local, TimeDelta};
+use chrono::{Local, TimeDelta, Timelike};
 use slint::{
     CloseRequestResponse, Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
-    winit_030::{EventResult, WinitWindowAccessor, winit::{event::WindowEvent, platform::windows::{CornerPreference, WindowAttributesExtWindows}}},
+    winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, MouseButton, WindowEvent}, platform::windows::{CornerPreference, WindowAttributesExtWindows}}},
 };
 use std::{cell::RefCell, collections::VecDeque, fs, path::{Path, PathBuf}, rc::Rc, sync::mpsc::Sender, time::{Duration, Instant}};
 use windows::Win32::{Foundation::{HWND, RECT}, System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize}};
@@ -35,6 +35,7 @@ struct Nova {
     keys: Option<Keys>,
     sounds: Sounds,
     mover: Timer,
+    panner: Timer,
     /// Moves the lyrics along. It only runs while they can be seen.
     singer: Timer,
     s: RefCell<State>,
@@ -52,7 +53,6 @@ struct State {
     games: Vec<(Installed, Option<Pixels>)>,
     files: Vec<(PathBuf, Option<Pixels>)>,
     focus: Focus,
-    last_page: String,
     /// The person is in Nova Desk: its window is in front, or the mouse is on the open notch.
     inside: bool,
     /// The mouse was on the notch, or something happened in it.
@@ -85,6 +85,7 @@ struct State {
     dropped: Vec<PathBuf>,
     /// Set while the notch is being dragged or is still gliding into place.
     drag: Option<Drag>,
+    pan: Option<Pan>,
     /// What is playing and when that was read.
     song: Option<(Song, Instant)>,
     /// The song the words below belong to.
@@ -103,6 +104,17 @@ struct Look {
     on: [bool; PIECES.len()],
     /// Which parts are on in the person's own settings.
     own: [bool; PIECES.len()],
+}
+
+/// Scrolling with the middle mouse button, for as long as it is held, or until the next click if it was only clicked.
+struct Pan {
+    /// In the settings window, not the notch.
+    desk: bool,
+    /// Where the button went down, in the screen's pixels.
+    from: (i32, i32),
+    since: Instant,
+    held: bool,
+    moved: bool,
 }
 
 /// The open notch on its way along the top edge. Lengths are in the interface's own units.
@@ -243,11 +255,12 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
         sounds: Sounds::listen(|seen| on_ui(|n| n.saw(seen))),
         singer: Timer::default(),
         mover: Timer::default(),
+        panner: Timer::default(),
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
-            last_page: "music".into(), inside: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
+            inside: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -407,7 +420,7 @@ impl Nova {
         let app = self.app();
         let (view, set) = (app.get_view(), self.notch.global::<Settings>());
         if (view == "discord" && !set.get_discord()) || (view == "steam" && !set.get_steam()) || (view == "jarvis" && !app.get_show_jarvis()) {
-            self.go("music");
+            self.go("home");
         }
     }
 
@@ -432,14 +445,14 @@ impl Nova {
             let s = &mut *self.s.borrow_mut();
             s.touched = Instant::now();
             s.sample = false;
-            if is_page(page) {
-                s.last_page = page.into();
-            }
         }
         self.end_pill();
         let was = app.get_view();
         if was != page {
             app.set_view(page.into());
+        }
+        if page == "home" {
+            self.show_clock();
         }
         if page == "clip" {
             self.show_clips();
@@ -453,12 +466,15 @@ impl Nova {
         }
     }
 
-    /// Opens the page that was open last, unless it is gone by now.
     fn open(&self) {
+        self.open_page("home");
+    }
+
+    /// Opens this page, unless it is gone by now.
+    fn open_page(&self, page: &str) {
         let (app, set) = (self.app(), self.notch.global::<Settings>());
-        let last = self.s.borrow().last_page.clone();
-        let gone = (last == "jarvis" && !app.get_show_jarvis()) || (last == "discord" && !set.get_discord()) || (last == "steam" && !set.get_steam());
-        self.go(if gone { "music" } else { &last });
+        let gone = (page == "jarvis" && !app.get_show_jarvis()) || (page == "discord" && !set.get_discord()) || (page == "steam" && !set.get_steam());
+        self.go(if gone { "home" } else { page });
     }
 
     /// Runs many times a second. True while the mouse is near the notch.
@@ -512,7 +528,7 @@ impl Nova {
             let (x, y) = overlay::cursor();
             let half = self.notch.get_body_width() * scale / 2.0;
             let middle = spot.x as f32 + self.notch.get_body_left() * scale + half;
-            let held = self.s.borrow().drag.as_ref().is_some_and(|d| d.held);
+            let held = { let s = self.s.borrow(); s.drag.as_ref().is_some_and(|d| d.held) || s.pan.as_ref().is_some_and(|p| !p.desk) };
             let bottom = (self.notch.get_body_top() + self.notch.get_body_height()) * scale;
             let (dx, dy) = ((x as f32 - middle).abs(), y as f32 - spot.y as f32);
             // The gap above an island belongs to it, so reaching for the screen edge can't make it flicker.
@@ -562,6 +578,9 @@ impl Nova {
         if app.get_time() != time {
             self.apps().iter().for_each(|a| a.set_time(time.clone()));
         }
+        if view == "home" {
+            self.show_clock();
+        }
         if self.s.borrow().pill_ends.is_some_and(|end| now > end) {
             self.end_pill();
         }
@@ -576,6 +595,18 @@ impl Nova {
             self.save_now();
         }
         near || view != "rest"
+    }
+
+    /// The home page's clock and date.
+    fn show_clock(&self) {
+        let (app, now) = (self.app(), Local::now());
+        let seconds = now.num_seconds_from_midnight() as f32;
+        if app.get_seconds() != seconds {
+            app.set_seconds(seconds);
+            app.set_weekday(now.format("%A").to_string().into());
+            app.set_month(now.format("%B").to_string().into());
+            app.set_day(now.format("%-d").to_string().into());
+        }
     }
 
     fn find_screens(&self, place_anyway: bool) {
@@ -698,6 +729,69 @@ impl Nova {
         }
     }
 
+    fn start_pan(self: &Rc<Self>, desk: bool) {
+        let from = overlay::cursor();
+        let window = if desk { self.desk.window() } else { self.notch.window() };
+        let (spot, scale) = (window.position(), window.scale_factor());
+        let app = if desk { self.desk.global::<App>() } else { self.app() };
+        app.set_pan_works(false);
+        app.set_pan_by(0.0);
+        app.set_pan_x((from.0 - spot.x) as f32 / scale);
+        app.set_pan_y((from.1 - spot.y) as f32 / scale);
+        app.set_pan_on(true);
+        self.s.borrow_mut().pan = Some(Pan { desk, from, since: Instant::now(), held: true, moved: false });
+        let weak = Rc::downgrade(self);
+        self.panner.start(TimerMode::Repeated, Duration::from_millis(8), move || if let Some(n) = weak.upgrade() { n.pan() });
+    }
+
+    fn pan(&self) {
+        let (desk, by) = {
+            let s = &mut *self.s.borrow_mut();
+            let Some(pan) = &mut s.pan else { return self.panner.stop() };
+            let window = if pan.desk { self.desk.window() } else { self.notch.window() };
+            let away = (overlay::cursor().1 - pan.from.1) as f32 / window.scale_factor();
+            let past = (away.abs() - 10.0).max(0.0);
+            pan.moved |= past > 0.0;
+            let down = overlay::middle_pressed();
+            let over = if pan.held { !down && (pan.moved || pan.since.elapsed() > Duration::from_millis(350)) } else { down || overlay::pressing() };
+            pan.held &= down;
+            if !pan.desk {
+                s.touched = Instant::now();
+            }
+            (pan.desk, (!over).then_some(away.signum() * (past * 0.03 + past * past * 0.0003)))
+        };
+        let app = if desk { self.desk.global::<App>() } else { self.app() };
+        // Nothing on this page answered the first steps, so there is nothing to scroll.
+        let idle = self.s.borrow().pan.as_ref().is_some_and(|p| p.since.elapsed() > Duration::from_millis(120)) && !app.get_pan_works();
+        match by {
+            Some(by) if !idle => {
+                app.set_pan_by(by);
+                app.set_pan_step(app.get_pan_step() ^ 1);
+            }
+            _ => self.end_pan(),
+        }
+    }
+
+    fn end_pan(&self) {
+        self.panner.stop();
+        self.s.borrow_mut().pan = None;
+        self.apps().iter().for_each(|a| a.set_pan_on(false));
+    }
+
+    /// The middle button never reaches the interface, and neither does the click that ends the scrolling.
+    fn pan_button(self: &Rc<Self>, desk: bool, event: &WindowEvent) -> EventResult {
+        let WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } = event else { return EventResult::Propagate };
+        if self.s.borrow().pan.is_some() {
+            self.end_pan();
+            return EventResult::PreventDefault;
+        }
+        if *button != MouseButton::Middle {
+            return EventResult::Propagate;
+        }
+        self.start_pan(desk);
+        EventResult::PreventDefault
+    }
+
     fn start_typing(&self) {
         let Some(hwnd) = overlay::handle(self.notch.window()) else { return };
         {
@@ -725,7 +819,9 @@ impl Nova {
 
     fn show_tasks(&self) {
         let (now, s) = (Local::now().naive_local(), self.s.borrow());
-        self.app().set_tasks(list(s.tasks.iter().map(|t| Task { text: t.text.as_str().into(), at: t.when(now).into(), done: t.done })));
+        let row = |t: &Item| Task { text: t.text.as_str().into(), at: t.when(now).into(), done: t.done };
+        self.app().set_tasks(list(s.tasks.iter().map(row)));
+        self.app().set_next_tasks(list(s.tasks.iter().filter(|t| !t.done).take(3).map(row)));
     }
 
     fn remind(&self) {
@@ -1167,7 +1263,7 @@ impl Nova {
                     app.set_jarvis_open(open);
                 }
                 if !open && app.get_view() == "jarvis" {
-                    self.go("music");
+                    self.go("home");
                 }
             }
             News::Song(None) => {
@@ -1336,8 +1432,7 @@ impl Nova {
     fn take_over(&self, place: Place) {
         self.loading(true);
         if let Some(page) = place.page {
-            self.s.borrow_mut().last_page = page;
-            self.open();
+            self.open_page(&page);
         }
         if let Some((panel, [x, y, w, h], big)) = place.desk {
             self.desk.global::<App>().set_panel(panel.into());
@@ -1486,6 +1581,14 @@ impl Nova {
         let order = |n: &Nova, o| { let _ = n.ask.send(Ask::Music(o)); };
         on! {
             on_tap => |n| if n.s.borrow().data.sounds { system::tick(); };
+            on_finish_next => |n, i| {
+                let at = n.s.borrow().tasks.iter().enumerate().filter(|(_, t)| !t.done).nth(i as usize).map(|(at, _)| at);
+                if let Some(at) = at {
+                    n.s.borrow_mut().tasks[at].done = true;
+                    n.changed();
+                    n.show_tasks();
+                }
+            };
             on_open_view => |n, page| if page.is_empty() { n.open() } else { n.go(&page) };
             on_answer_call => |n| n.go("rest");
             on_decline_call => |n| n.go("rest");
@@ -1695,8 +1798,10 @@ impl Nova {
                 WindowEvent::DroppedFile(path) => n.file_dropped(path),
                 _ => {}
             }
-            EventResult::Propagate
+            n.pan_button(false, event)
         });
+        let weak = Rc::downgrade(self);
+        self.desk.window().on_winit_window_event(move |_, event| weak.upgrade().map_or(EventResult::Propagate, |n| n.pan_button(true, event)));
         self._tray.on_open(|| if let Some(n) = nova() { n.open_desk() });
         self._tray.on_restart(|| if let Some(n) = nova() { n.restart() });
         self._tray.on_quit(|| { let _ = slint::quit_event_loop(); });

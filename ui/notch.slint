@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon, Txt, Press, Toggle, Segment, Skeleton, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
+import { Icon, Txt, Press, Scrollbar, PanMark, Toggle, Segment, Skeleton, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
 import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix, Reading } from "state.slint";
 
 // A small red circle on someone's picture while they are muted or deafened.
@@ -495,7 +495,7 @@ component TaskPage inherits Enter {
             self.text = "";
         }
     }
-    Flickable {
+    view := Flickable {
         y: 60px; height: 136px; width: 100%;
         content-height: App.tasks.length * 46px;
         for task[i] in App.tasks: Press {
@@ -521,15 +521,8 @@ component TaskPage inherits Enter {
             }
         }
     }
+    Scrollbar { x: parent.width + 3px; y: view.y; height: view.height; all: view.content-height; at <=> view.content-y; }
     if App.tasks.length == 0: Txt { y: 60px; height: 136px; width: 100%; horizontal-alignment: center; text: "Nothing to do. Nice."; quiet: true; }
-}
-
-// How far down a long list is. It sits in the page's margin.
-component ScrollMark inherits Rectangle {
-    in property <length> all;
-    in property <length> at;
-    width: 4px; visible: root.all > root.height;
-    Rectangle { y: clamp(-root.at / (root.all - root.height), 0, 1) * (root.height - self.height); width: 100%; height: max(24px, root.height * (root.height / root.all)); border-radius: 2px; background: Theme.ink.with-alpha(0.35); }
 }
 
 component ClipPage inherits Enter {
@@ -543,7 +536,7 @@ component ClipPage inherits Enter {
             Swap { x: parent.width - 76px; width: 60px; height: 100%; off-text: parent.has-hover ? "Copy" : item.age; on-text: "Copied"; on: item.copied; ink: Theme.sub; size: 14px; weight: 400; }
         }
     }
-    ScrollMark { x: parent.width + 8px; y: 0; height: view.height; all: view.content-height; at: view.content-y; }
+    Scrollbar { x: parent.width + 3px; y: 0; height: view.height; all: view.content-height; at <=> view.content-y; }
     if App.clips.length == 0: Txt { height: 136px; width: 100%; y: 0; horizontal-alignment: center; text: "Copy some text and it shows up here"; quiet: true; }
     Txt { x: 16px; y: 152px; height: 44px; text: App.clips-paused ? "Paused. Nothing new is saved." : "Cleared when Nova Desk closes"; font-size: 14px; quiet: true; }
     TextButton { x: parent.width - self.width; y: 152px; weight: 500; text: "Pause history"; on-text: "Resume history"; on: App.clips-paused; clicked => { App.pause-clips(); } }
@@ -563,9 +556,108 @@ component TileChoices inherits Enter {
     }
 }
 
+// One box on the home page. A click on it opens the page it belongs to.
+component Widget inherits Press {
+    in property <string> id;
+    sinks: false; radius: 20px;
+    background: Theme.fill;
+    clicked => { App.view = root.id; App.open-view(root.id); }
+}
+
+component Hand inherits Rectangle {
+    in property <float> turn; // in degrees
+    in property <length> long;
+    in property <length> thick: 3px;
+    in property <color> ink: Theme.ink;
+    width: 100%; height: 100%;
+    transform-rotation: root.turn * 1deg;
+    Rectangle { width: root.thick; height: root.long; y: parent.height / 2 - root.long; border-radius: root.thick / 2; background: root.ink; }
+}
+
+component ClockFace inherits Rectangle {
+    for i in 12: Rectangle {
+        width: 100%; height: 100%; transform-rotation: i * 30deg;
+        Rectangle { width: mod(i, 3) == 0 ? 3px : 2px; height: mod(i, 3) == 0 ? 9px : 5px; y: 0; border-radius: 1px; background: mod(i, 3) == 0 ? Theme.ink : Theme.sub; }
+    }
+    Hand { turn: App.seconds / 120; long: root.height * 0.27; thick: 4px; }
+    Hand { turn: App.seconds / 10; long: root.height * 0.39; }
+    Hand { turn: App.seconds * 6; long: root.height * 0.42; thick: 1.5px; ink: Theme.accent; animate turn { duration: 180ms; easing: Theme.settle; } }
+    Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.accent; }
+}
+
+component MusicWidget inherits Widget {
+    id: "music"; label: "Music";
+    Rectangle {
+        x: 14px; y: 14px; width: 60px; height: 60px; border-radius: 12px; background: Theme.fill; clip: true;
+        if App.has-cover: Image { source: App.cover; width: 100%; height: 100%; image-fit: cover; }
+        if !App.has-cover: Icon { source: @image-url("icons/music.svg"); size: 24px; ink: Theme.sub; }
+    }
+    Txt { x: 88px; y: 22px; width: parent.width - 102px; text: App.has-song ? App.song : "Nothing playing"; font-weight: 600; overflow: elide; }
+    Txt { x: 88px; y: 44px; width: parent.width - 102px; text: App.has-song ? App.artist : "Play something"; font-size: 13px; quiet: true; overflow: elide; }
+    Rectangle {
+        y: 84px; width: 140px; height: 36px; opacity: App.has-song ? 1 : 0.5;
+        BareButton { x: 0; label: "Previous"; icon: @image-url("icons/prev.svg"); clicked => { App.previous-song(); } }
+        Press {
+            x: 52px; width: 36px; height: 36px; background: Theme.ink; tint: Theme.top; label: App.playing ? "Pause" : "Play";
+            clicked => { App.play-pause(); }
+            MorphIcon { on: App.playing; off-icon: @image-url("icons/play.svg"); on-icon: @image-url("icons/pause.svg"); ink: Theme.top; size: 18px; }
+        }
+        BareButton { x: 104px; label: "Next"; icon: @image-url("icons/next.svg"); clicked => { App.next-song(); } }
+    }
+    Seek { x: 14px; y: 121px; width: parent.width - 28px; }
+}
+
+component DateWidget inherits Widget {
+    id: "todo"; label: App.weekday + ", " + App.month + " " + App.day;
+    Txt { y: 16px; width: 100%; horizontal-alignment: center; text: App.weekday; font-size: 14px; font-weight: 600; color: Theme.accent; }
+    Txt { y: 36px; width: 100%; height: 62px; horizontal-alignment: center; text: App.day; font-size: 52px; font-weight: 300; }
+    Txt { y: 104px; width: 100%; horizontal-alignment: center; text: App.month; font-size: 14px; quiet: true; }
+}
+
+component SmallApp inherits Press {
+    in property <AppItem> item;
+    width: 40px; height: 40px; radius: 12px; label: "Open " + item.name; glows: false;
+    background: item.has-icon ? (self.has-hover ? Theme.fill : transparent) : item.tint;
+    clicked => { App.open-app(item.id); }
+    if item.has-icon: Image { source: item.icon; width: 30px; height: 30px; }
+    if !item.has-icon: Text { text: item.initial; font-size: 17px; font-weight: 600; color: #14161a; }
+}
+
+component AppsWidget inherits Widget {
+    id: "apps"; label: "Apps";
+    property <bool> both: App.favorites.length > 0;
+    if both: Txt { x: 16px; y: 10px; text: "Pinned"; font-size: 12px; font-weight: 600; quiet: true; }
+    for item[i] in App.favorites: SmallApp { x: 13px + i * 44px; y: 27px; item: item; }
+    Txt { x: 16px; y: root.both ? 74px : 10px; text: "Recent"; font-size: 12px; font-weight: 600; quiet: true; }
+    for item[i] in App.apps: SmallApp { visible: i < 6; x: 13px + i * 44px; y: root.both ? 91px : 27px; item: item; }
+    if App.apps.length == 0: Txt { x: 16px; y: root.both ? 100px : 40px; text: App.apps-loading ? "Looking for your apps" : "Apps you open show up here"; font-size: 13px; quiet: true; }
+    if !both && App.apps.length > 0: Txt { x: 16px; y: 100px; text: "Right-click an app on its page to pin it"; font-size: 13px; quiet: true; }
+}
+
+component TodoWidget inherits Widget {
+    id: "todo"; label: "To-do";
+    Txt { x: 16px; y: 10px; text: "To-do"; font-size: 12px; font-weight: 600; quiet: true; }
+    for task[i] in App.next-tasks: Press {
+        x: 6px; y: 30px + i * 34px; width: parent.width - 12px; height: 33px; radius: 12px; sinks: false; label: "Done: " + task.text;
+        clicked => { App.finish-next(i); }
+        Rectangle { x: 10px; y: 7px; width: 19px; height: 19px; border-radius: 9.5px; border-width: 2px; border-color: parent.has-hover ? Theme.ink : Theme.sub; }
+        Txt { x: 39px; height: 100%; width: parent.width - 49px - (task.at == "" ? 0px : when.width + 8px); text: task.text; font-size: 14px; overflow: elide; }
+        when := Txt { x: parent.width - self.width - 10px; width: self.preferred-width; height: 100%; text: task.at; font-size: 12px; quiet: true; }
+    }
+    if App.next-tasks.length == 0: Txt { y: 30px; width: 100%; height: 90px; horizontal-alignment: center; text: "Nothing to do. Nice."; font-size: 14px; quiet: true; }
+}
+
+component HomePage inherits Enter {
+    MusicWidget { x: 0; y: 0; width: 290px; height: 144px; }
+    Widget { x: 302px; y: 0; width: 144px; height: 144px; id: "focus"; label: "Clock, " + App.time; ClockFace { width: 112px; height: 112px; } }
+    DateWidget { x: 458px; y: 0; width: 132px; height: 144px; }
+    AppsWidget { x: 0; y: 156px; width: 290px; height: 140px; }
+    TodoWidget { x: 302px; y: 156px; width: 288px; height: 140px; }
+}
+
 component FilesPage inherits Enter {
     property <int> picked: -1;
-    Flickable {
+    view := Flickable {
         y: 0; width: 100%; height: App.files.length > 5 ? 212px : 102px;
         // Pulling a file takes it out of the notch, so only the wheel scrolls.
         interactive: false;
@@ -595,6 +687,7 @@ component FilesPage inherits Enter {
             }
         }
     }
+    Scrollbar { x: parent.width + 3px; y: 0; height: view.height; all: view.content-height; at <=> view.content-y; }
     if App.files.length == 0: Rectangle {
         y: 0; height: 102px; width: 100%; border-radius: 16px; background: Theme.fill;
         Txt { width: 100%; height: 100%; horizontal-alignment: center; text: "Drop files here to keep them close"; quiet: true; }
@@ -720,7 +813,7 @@ component SteamPage inherits Enter {
             }
         }
     }
-    ScrollMark { x: parent.width + 8px; y: view.y; height: view.height; all: view.content-height; at: view.content-y; }
+    Scrollbar { x: parent.width + 3px; y: view.y; height: view.height; all: view.content-height; at <=> view.content-y; }
     if App.games.length == 0: Txt { y: 48px; height: 164px; width: 100%; horizontal-alignment: center; text: !App.any-games ? "No Steam games found on this PC" : App.game-filter == 0 ? "Nothing played in the last 30 days" : App.game-filter == 2 ? "No hidden games" : "Every game is hidden"; quiet: true; }
 }
 
@@ -752,6 +845,7 @@ export component NotchWindow inherits Window {
         if (view == "ring") { return 96px; }
         if (view == "drop") { return 182px; }
         if (view == "note" || view == "due") { return 88px; }
+        if (view == "home") { return 394px; }
         if (view == "jarvis") { return 314px; }
         if (view == "discord") { return App.in-call ? 262px : 194px; }
         if (view == "music") { return Settings.lyrics ? 286px : 226px; }
@@ -837,30 +931,33 @@ export component NotchWindow inherits Window {
             if App.view == "note": Enter { Banner { kind: "note"; title: App.caller; detail: App.message; } }
             if App.view == "due": Enter { Banner { kind: "due"; title: App.reminder; detail: App.reminder-at == "" ? "Reminder" : "Reminder, " + App.reminder-at; } }
             if App.view == "drop": Enter { DropPage { width: 100%; height: 100%; } }
-            if root.open: Enter {
-                property <int> before: (App.show-jarvis ? 1 : 0);
+            if root.open: pages := Enter {
+                // Every page has to fit beside the settings button, also while Jarvis is open.
+                property <length> pitch: min(46px, 552px / (shown + (Settings.steam ? 10 : 9)));
+                property <int> before: 1 + (App.show-jarvis ? 1 : 0);
                 property <int> shown: before + (Settings.discord ? 1 : 0);
                 property <int> spot:
-                    App.view == "jarvis" ? 0 : App.view == "discord" ? before : App.view == "music" ? shown : App.view == "vol" ? shown + 1 : App.view == "focus" ? shown + 2 :
+                    App.view == "home" ? 0 : App.view == "jarvis" ? 1 : App.view == "discord" ? before : App.view == "music" ? shown : App.view == "vol" ? shown + 1 : App.view == "focus" ? shown + 2 :
                     App.view == "todo" ? shown + 3 : App.view == "clip" ? shown + 4 : App.view == "files" ? shown + 5 : App.view == "apps" ? shown + 6 : App.view == "pc" ? shown + 7 : App.view == "quick" ? shown + 8 : shown + 9;
                 Rectangle {
-                    x: 20px + parent.spot * 46px; y: 14px; width: 45px; height: 44px; border-radius: 22px; background: Theme.fill;
+                    x: 20px + parent.spot * parent.pitch; y: 14px; width: parent.pitch - 1px; height: 44px; border-radius: 22px; background: Theme.fill;
                     animate x { duration: 380ms; easing: Theme.glide; }
                 }
                 HorizontalLayout {
                     x: 20px; y: 14px; height: 44px; spacing: 1px; alignment: start;
-                    if App.show-jarvis: PageTab { id: "jarvis"; label: "Jarvis"; icon: @image-url("icons/jarvis.svg"); size: 30px; tinted: false; }
-                    if Settings.discord: PageTab { id: "discord"; label: "Discord"; icon: @image-url("icons/discord.svg"); }
-                    PageTab { id: "music"; label: "Music"; icon: @image-url("icons/music.svg"); }
-                    PageTab { id: "vol"; label: "Volume"; icon: @image-url("icons/vol.svg"); }
-                    PageTab { id: "focus"; label: "Focus timer"; icon: @image-url("icons/focus.svg"); }
-                    PageTab { id: "todo"; label: "To-do"; icon: @image-url("icons/todo.svg"); }
-                    PageTab { id: "clip"; label: "Clipboard"; icon: @image-url("icons/clip.svg"); }
-                    PageTab { id: "files"; label: "Files"; icon: @image-url("icons/file.svg"); }
-                    PageTab { id: "apps"; label: "Apps"; icon: @image-url("icons/apps.svg"); }
-                    PageTab { id: "pc"; label: "This PC"; icon: @image-url("icons/pc.svg"); }
-                    PageTab { id: "quick"; label: "Quick buttons"; icon: @image-url("icons/quick.svg"); }
-                    if Settings.steam: PageTab { id: "steam"; label: "Steam"; icon: @image-url("icons/steam.svg"); }
+                    PageTab { id: "home"; label: "Home"; icon: @image-url("icons/home.svg"); width: pages.pitch - 1px; }
+                    if App.show-jarvis: PageTab { id: "jarvis"; label: "Jarvis"; icon: @image-url("icons/jarvis.svg"); size: 30px; tinted: false; width: pages.pitch - 1px; }
+                    if Settings.discord: PageTab { id: "discord"; label: "Discord"; icon: @image-url("icons/discord.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "music"; label: "Music"; icon: @image-url("icons/music.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "vol"; label: "Volume"; icon: @image-url("icons/vol.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "focus"; label: "Focus timer"; icon: @image-url("icons/focus.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "todo"; label: "To-do"; icon: @image-url("icons/todo.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "clip"; label: "Clipboard"; icon: @image-url("icons/clip.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "files"; label: "Files"; icon: @image-url("icons/file.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "apps"; label: "Apps"; icon: @image-url("icons/apps.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "pc"; label: "This PC"; icon: @image-url("icons/pc.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "quick"; label: "Quick buttons"; icon: @image-url("icons/quick.svg"); width: pages.pitch - 1px; }
+                    if Settings.steam: PageTab { id: "steam"; label: "Steam"; icon: @image-url("icons/steam.svg"); width: pages.pitch - 1px; }
                 }
                 // Drags the notch along the top of the display.
                 grip := TouchArea {
@@ -884,6 +981,7 @@ export component NotchWindow inherits Window {
                     x: 24px; y: 74px; width: 590px; height: parent.height - 98px;
                     opacity: App.loading ? 0 : 1;
                     animate opacity { duration: Theme.fade; easing: Theme.settle; }
+                    if App.view == "home": HomePage { }
                     if App.view == "jarvis": JarvisPage { }
                     if App.view == "discord": CallPage { }
                     if App.view == "music": MusicPage { }
@@ -900,4 +998,5 @@ export component NotchWindow inherits Window {
             }
         }
     }
+    PanMark { }
 }

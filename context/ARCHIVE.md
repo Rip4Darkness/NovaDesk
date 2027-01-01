@@ -7,6 +7,8 @@ Detail for finished work, by version. Search with grep.
 - **Credit:** "Built by NordStack Labs" at the bottom of the app window's sidebar, with a link to the website. Checked in six themes in the demo.
 
 - **Quick pop-ups:** volume, mute, microphone, Caps Lock, Num Lock, headphones and charging show in the small notch for a moment, each with a switch and a preview under Alerts. Caps Lock checked under Wine, the rest as pictures. Real Windows remains.
+- **Home page:** the notch opens on one page with music, a clock, the date, pinned and recent apps, and the next three to-dos. Checked under Wine.
+- **Scrolling:** scrollbars that can be dragged, scrolling with the middle mouse button, and panels in the app window that scroll when they don't fit. Checked under Wine.
 - **Dropping files:** holding a file over the notch offers Keep, Copy and Convert. Pictures become PNG or JPG, sound MP3, M4A or WAV, and video MP4 or MP3. Pictures checked under Wine with a real drag. Sound and video need real Windows.
 - **Movable notch:** drag the open notch by the handle at its top. It snaps to the centre and to both corners, where it takes a shape of its own, and stays where it was left. Checked under Wine.
 
