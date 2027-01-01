@@ -48,7 +48,7 @@ pub fn start(tell: impl Fn(News) + Send + 'static) -> Sender<Ask> {
         unsafe {
             let _ = RoInitialize(RO_INIT_MULTITHREADED);
         }
-        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), load: None, gauges: Vec::new(), follow: false, playing: false }.run(asks);
+        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), covers: HashMap::new(), load: None, gauges: Vec::new(), follow: false, playing: false }.run(asks);
     });
     send
 }
@@ -62,6 +62,7 @@ struct Worker<T> {
     heard: HashSet<String>,
     icons: HashMap<PathBuf, Option<Pixels>>,
     games: Vec<Installed>,
+    covers: HashMap<PathBuf, Option<Pixels>>,
     /// Only held while the PC page is open.
     load: Option<(Load, Option<Card>)>,
     gauges: Vec<Gauge>,
@@ -257,10 +258,22 @@ impl<T: Fn(News)> Worker<T> {
     }
 
     fn find_games(&mut self) {
-        let mut found = desktop::steam().map(|s| steam::games(&s)).unwrap_or_default();
-        found.truncate(3);
-        let with_covers = found.iter().map(|g| (g.clone(), g.cover.as_ref().and_then(|c| shell::picture(&std::fs::read(c).ok()?, 128)))).collect();
-        self.games = found;
-        (self.tell)(News::Games(with_covers));
+        self.games = desktop::steam().map(|s| steam::games(&s)).unwrap_or_default();
+        // The covers in view first, and then the ones that need scrolling to.
+        for shown in [3, self.games.len()] {
+            let new: Vec<_> = self.games.iter().take(shown).filter_map(|g| g.cover.clone()).filter(|c| !self.covers.contains_key(c)).collect();
+            if shown > 3 && new.is_empty() {
+                break;
+            }
+            for cover in new {
+                let picture = std::fs::read(&cover).ok().and_then(|bytes| shell::picture(&bytes, 128));
+                self.covers.insert(cover, picture);
+            }
+            let list = self.games.iter().map(|g| (g.clone(), g.cover.as_ref().and_then(|c| self.covers.get(c).cloned().flatten()))).collect();
+            (self.tell)(News::Games(list));
+            if self.games.len() <= 3 {
+                break;
+            }
+        }
     }
 }

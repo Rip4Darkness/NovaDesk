@@ -90,6 +90,18 @@ impl Installed {
     }
 }
 
+/// The best picture Steam keeps of a game. Older ones sit next to each other, newer ones in a folder for the game,
+/// and the newest in another folder inside that one with a code for a name.
+fn cover(art: &Path, id: u32) -> Option<PathBuf> {
+    let inside = |folder: &Path| fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.path()).collect::<Vec<_>>();
+    let own = inside(&art.join(id.to_string()));
+    let mut files: Vec<PathBuf> = own.iter().filter(|p| p.is_dir()).flat_map(|p| inside(p)).chain(own.iter().filter(|p| p.is_file()).cloned()).collect();
+    files.sort();
+    ["library_600x900.jpg", "library_capsule.jpg", "header.jpg", "library_header.jpg"].iter().find_map(|name| {
+        files.iter().find(|p| p.file_name().is_some_and(|n| n == *name)).cloned().or_else(|| Some(art.join(format!("{id}_{name}"))).filter(|p| p.exists()))
+    })
+}
+
 /// Installed games, the most recently played first.
 pub fn games(steam: &Path) -> Vec<Installed> {
     let read = |p: PathBuf| fs::read_to_string(p).ok().map(|t| parse(&t));
@@ -124,9 +136,7 @@ pub fn games(steam: &Path) -> Vec<Installed> {
                 continue;
             }
             let (played, minutes) = times.get(&id).copied().unwrap_or_default();
-            let art = steam.join("appcache/librarycache");
-            let cover = [art.join(format!("{id}/library_600x900.jpg")), art.join(format!("{id}_library_600x900.jpg")), art.join(format!("{id}/header.jpg")), art.join(format!("{id}_header.jpg"))]
-                .into_iter().find(|p| p.exists());
+            let cover = cover(&steam.join("appcache/librarycache"), id);
             found.push(Installed { id, name: name.into(), played, minutes, cover });
         }
     }
@@ -158,9 +168,14 @@ mod tests {
         write("steamapps/appmanifest_20.acf", r#""AppState" { "appid" "20" "name" "New Game" }"#);
         write("steamapps/appmanifest_30.acf", r#""AppState" { "appid" "30" "name" "Steamworks Common Redistributables" }"#);
         write("userdata/1/config/localconfig.vdf", r#""UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "20" { "LastPlayed" "99" "Playtime" "150" } } } } } }"#);
+        write("appcache/librarycache/10_header.jpg", "");
+        write("appcache/librarycache/20/0a1b/library_capsule.jpg", "");
+        write("appcache/librarycache/20/header.jpg", "");
         let list = games(&root);
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(list.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["New Game", "Old Game"]);
+        assert!(list[0].cover.as_ref().unwrap().ends_with("20/0a1b/library_capsule.jpg"));
+        assert!(list[1].cover.as_ref().unwrap().ends_with("10_header.jpg"));
         assert_eq!(list[0].detail(), "2 hours played");
     }
 }

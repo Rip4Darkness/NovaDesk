@@ -16,6 +16,13 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Every Steam game
+
+- Same branches, complete.
+- The Steam page lists every installed game and scrolls, with a `ScrollMark` in the page's margin. Covers are read once and kept. `steam::cover` also looks in the folder named with a code that newer Steam versions use.
+- Checked under Wine with eight made-up games: the wheel reaches the last one and covers show. The cover folder names are from memory, so check that Call of Duty has its cover on the owner's PC.
+- The Clipboard page still shows 3 of the 20 kept texts.
+
 ### 2027-01-01 · Claude (cloud) · Out of OneDrive
 
 - Same branches, complete.

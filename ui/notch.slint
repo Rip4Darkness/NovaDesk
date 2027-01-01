@@ -593,15 +593,27 @@ component QuickPage inherits Enter {
     QuickButton { x: 478px; y: 0; name: "Lock PC"; icon: @image-url("icons/lock.svg"); clicked => { App.quick("lock"); } }
 }
 
+// How far down a long list is. It sits in the page's margin.
+component ScrollMark inherits Rectangle {
+    in property <length> all;
+    in property <length> at;
+    width: 4px; visible: root.all > root.height;
+    Rectangle { y: clamp(-root.at / (root.all - root.height), 0, 1) * (root.height - self.height); width: 100%; height: max(24px, root.height * (root.height / root.all)); border-radius: 2px; background: Theme.ink.with-alpha(0.35); }
+}
+
 component SteamPage inherits Enter {
-    for game[i] in App.games: Rectangle {
-        visible: i < 3;
-        y: i * 58px; height: 48px; width: 100%;
-        Rectangle { x: 0; width: 48px; height: 48px; border-radius: 12px; background: game.tint; clip: true; if game.has-cover: Image { source: game.cover; width: 100%; height: 100%; image-fit: cover; } }
-        Txt { x: 62px; y: 4px; width: parent.width - 170px; text: game.name; font-weight: 500; overflow: elide; }
-        Txt { x: 62px; y: 26px; width: parent.width - 170px; text: game.detail; font-size: 14px; quiet: true; overflow: elide; }
-        TextButton { x: parent.width - 92px; y: 4px; width: 92px; height: 40px; size: 14px; weight: 500; text: "Play"; on-text: "Starting"; on: game.starting; label: "Play " + game.name; clicked => { App.play-game(i); } }
+    view := Flickable {
+        y: 0; height: 164px; width: 100%;
+        content-height: App.games.length * 58px - 10px;
+        for game[i] in App.games: Rectangle {
+            y: i * 58px; height: 48px; width: 100%;
+            Rectangle { x: 0; width: 48px; height: 48px; border-radius: 12px; background: game.tint; clip: true; if game.has-cover: Image { source: game.cover; width: 100%; height: 100%; image-fit: cover; } }
+            Txt { x: 62px; y: 4px; width: parent.width - 170px; text: game.name; font-weight: 500; overflow: elide; }
+            Txt { x: 62px; y: 26px; width: parent.width - 170px; text: game.detail; font-size: 14px; quiet: true; overflow: elide; }
+            TextButton { x: parent.width - 92px; y: 4px; width: 92px; height: 40px; size: 14px; weight: 500; text: "Play"; on-text: "Starting"; on: game.starting; label: "Play " + game.name; clicked => { App.play-game(i); } }
+        }
     }
+    ScrollMark { x: parent.width + 8px; y: 0; height: view.height; all: view.content-height; at: view.content-y; }
     if App.games.length == 0: Txt { height: 164px; width: 100%; horizontal-alignment: center; text: "No Steam games found on this PC"; quiet: true; }
 }
 

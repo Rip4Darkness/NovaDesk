@@ -68,7 +68,7 @@ fn fill(app: &App) {
     };
     app.set_gauges(list(vec![gauge("Processor", "Example Core 7 1234", 30.0, 14.0), gauge("Memory", "9.8 of 16 GB", 61.0, 2.0), gauge("Graphics card", "Example Graphics 4000", 55.0, 22.0), gauge("Video memory", "3.4 of 8 GB", 42.0, 4.0)]));
     let game = |n: &str, d: &str, tint: u32| Game { name: n.into(), detail: d.into(), tint: Color::from_argb_encoded(tint), has_cover: false, cover: Image::default(), starting: false };
-    app.set_games(list(vec![game("Example Game", "42 hours", 0xff44617b), game("Other Game", "7 hours", 0xff7b4461)]));
+    app.set_games(list(vec![game("Example Game", "42 hours", 0xff44617b), game("Other Game", "7 hours", 0xff7b4461), game("Third Game", "63 minutes played", 0xff4b7b44), game("Fourth Game", "Installed", 0xff7b6a44), game("Fifth Game", "Installed", 0xff44757b)]));
     let screen = |n: &str, s: &str, w, t| Display { name: n.into(), size: s.into(), wide: w, tall: t };
     app.set_displays(list(vec![screen("Big screen", "2560 x 1440", 80.0, 45.0), screen("Side screen", "1920 x 1080", 60.0, 34.0), screen("Laptop", "1920 x 1200", 60.0, 38.0)]));
     app.set_binds(list(crate::keys::ALL.iter().enumerate().map(|(i, b)| Bind { id: b.0.into(), name: b.1.into(), keys: b.2.into(), caps: list(b.2.split(" + ").map(Into::into).collect()), changed: i == 1, on: i != 3 }).collect()));
