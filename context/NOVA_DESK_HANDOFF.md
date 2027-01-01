@@ -16,6 +16,14 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Graphify review on PR #1
+
+- Fixed one finding: when Windows can't list the apps, the Apps page keeps its old list instead of going empty (`worker.rs`, `read_apps`). It compiles for Windows and the Linux tests pass. The failure itself was not reproduced.
+- Checked and left alone: the file dialog gets a thread of its own, so its COM calls are balanced; the first processor reading is thrown away when the page opens; `--uninstall` is what Windows runs from Installed apps.
+- Known and minor: games hidden by any Steam account on the PC start hidden, and a silent app opened while the mixer is open shows up only once it plays something or the page is opened again.
+- Swapping a build into `Documents\Nova-Desk` while the app runs worked on the owner's PC with 0.9.0.031. This fix is not in that build.
+- Next: the owner's feedback on 0.9.0.031, then include this fix in the next build.
+
 ### 2027-01-01 · Claude (cloud) · Ctrl + R
 
 - Ctrl + R restarts Nova Desk while its window is in front or the mouse is on the open notch (`State::inside`). Everywhere else the keys stay with the other app. It is a normal keybind, so it can be changed or switched off. Restart in the tray menu does the same.

@@ -221,7 +221,10 @@ impl<T: Fn(News)> Worker<T> {
     /// Everything that can be opened. New apps get installed now and then, so it is read again after ten minutes.
     fn read_apps(&mut self) {
         if self.apps.as_ref().is_none_or(|(when, _)| when.elapsed() > Duration::from_secs(600)) {
-            self.apps = shell::apps().ok().map(|a| (Instant::now(), a));
+            // The old list is better than none when Windows can't give a new one.
+            if let Ok(apps) = shell::apps() {
+                self.apps = Some((Instant::now(), apps));
+            }
         }
     }
 
