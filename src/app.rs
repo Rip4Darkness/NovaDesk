@@ -1,0 +1,885 @@
+//! Joins the interface to Windows: what opens, when it closes, and what each button does.
+use crate::{
+    focus::Focus,
+    keys, settings::{self, Data},
+    tasks::{self, Item},
+    update::{self, Update},
+    win::{Pixels, desktop, keys::{self as listener, Heard, Keys}, media::Order, overlay, screens::{self, Screen}, shell, system, worker::{self, Ask, News}},
+    *,
+};
+use chrono::{Local, TimeDelta};
+use slint::{
+    CloseRequestResponse, Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
+    winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent},
+};
+use std::{cell::RefCell, collections::VecDeque, fs, path::PathBuf, rc::Rc, sync::mpsc::Sender, time::{Duration, Instant}};
+use windows::Win32::Foundation::{HWND, RECT};
+
+/// The size of the see-through window the notch moves around in.
+const ROOM: (f32, f32) = (1040.0, 560.0);
+/// How far below the notch's edge still counts as being on it.
+const EDGE: f32 = 6.0;
+
+struct Nova {
+    notch: NotchWindow,
+    desk: DeskWindow,
+    _tray: Tray,
+    ask: Sender<Ask>,
+    keys: Option<Keys>,
+    s: RefCell<State>,
+}
+
+struct State {
+    data: Data,
+    screens: Vec<Screen>,
+    tasks: Vec<Item>,
+    clips: VecDeque<String>,
+    clips_paused: bool,
+    files: Vec<(PathBuf, Option<Pixels>)>,
+    focus: Focus,
+    last_page: String,
+    /// The mouse was on the notch, or something happened in it.
+    touched: Instant,
+    typing: bool,
+    before_typing: HWND,
+    front: HWND,
+    reminding: Option<usize>,
+    /// The banner on show is only a preview from the Alerts panel.
+    sample: bool,
+    recording: Option<String>,
+    taken: Vec<usize>,
+    update: Option<Update>,
+    busy: bool,
+    last_tick: Instant,
+    last_wall: std::time::SystemTime,
+    last_slow: Instant,
+    unsaved: Option<Instant>,
+}
+
+thread_local!(static NOVA: RefCell<Option<Rc<Nova>>> = const { RefCell::new(None) });
+
+fn nova() -> Option<Rc<Nova>> {
+    NOVA.with(|n| n.borrow().clone())
+}
+
+/// Runs on the interface thread, from any other one.
+fn on_ui(act: impl FnOnce(Rc<Nova>) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(n) = nova() {
+            act(n);
+        }
+    });
+}
+
+fn list<T: Clone + 'static>(items: impl IntoIterator<Item = T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(items.into_iter().collect::<Vec<_>>()))
+}
+
+fn picture(pixels: &Option<Pixels>) -> (bool, Image) {
+    pixels.as_ref().map_or((false, Image::default()), |p| (true, Image::from_rgba8_premultiplied(p.clone())))
+}
+
+/// The same name always gets the same colour.
+fn tint(name: &str) -> Color {
+    const TINTS: [u32; 6] = [0xff5b8def, 0xffe08a4f, 0xff58b57a, 0xffb18de6, 0xffe0727f, 0xff4bb3c4];
+    Color::from_argb_encoded(TINTS[name.bytes().map(usize::from).sum::<usize>() % TINTS.len()])
+}
+
+fn initial(name: &str) -> SharedString {
+    name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default().into()
+}
+
+fn minutes(d: Duration) -> SharedString {
+    let s = d.as_secs();
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }.into()
+}
+
+fn settings_file() -> PathBuf {
+    settings::folder().join("settings.json")
+}
+fn tasks_file() -> PathBuf {
+    settings::folder().join("tasks.json")
+}
+
+pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
+    if !system::only_one(|| on_ui(|n| n.open_desk())) {
+        return Ok(());
+    }
+    let data = settings::load::<Data>(&settings_file()).tidy();
+    let mut tasks: Vec<Item> = settings::load(&tasks_file());
+    tasks.retain(|t| !t.done);
+    let first = !data.welcomed;
+    let tray = Tray::new()?;
+    tray.set_on_light(desktop::light_taskbar());
+    let now = Instant::now();
+    let n = Rc::new(Nova {
+        notch: NotchWindow::new()?,
+        desk: DeskWindow::new()?,
+        _tray: tray,
+        ask: worker::start(|news| on_ui(|n| n.hear(news))),
+        keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
+        s: RefCell::new(State {
+            data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, files: Vec::new(), focus: Focus::default(),
+            last_page: "music".into(), touched: now, typing: false, before_typing: HWND::default(), front: HWND::default(),
+            reminding: None, sample: false, recording: None, taken: Vec::new(), update: None, busy: false,
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None,
+        }),
+    });
+    NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
+    n.connect();
+    n.apply();
+    n.show_tasks();
+    n.show_clips();
+    n.show_files();
+    n.show_timer();
+    n.set_keys();
+    for app in n.apps() {
+        app.set_version(env!("CARGO_PKG_VERSION").into());
+        app.set_notes(crate::NOTES.replace("- ", "").trim().into());
+        app.set_update_text("Nova Desk is up to date".into());
+        app.set_installed_in(std::env::current_exe().ok().and_then(|e| Some(e.parent()?.display().to_string())).unwrap_or_default().into());
+        app.set_call_hint("Calls and messages are coming in a later build".into());
+        app.set_apps_loading(true);
+        app.set_welcome(first);
+    }
+    n._tray.show()?;
+    if first || !quiet {
+        n.open_desk();
+    }
+    update::clean_up();
+    n.check_updates(true);
+
+    let timer = Rc::new(Timer::default());
+    let again = Rc::downgrade(&timer);
+    timer.start(TimerMode::Repeated, Duration::from_millis(50), move || {
+        let (Some(n), Some(timer)) = (nova(), again.upgrade()) else { return };
+        // Quick only while the mouse is near the notch, so it costs next to nothing the rest of the time.
+        timer.set_interval(Duration::from_millis(if n.tick() { 30 } else { 120 }));
+    });
+    slint::run_event_loop_until_quit()?;
+    n.save_now();
+    NOVA.with(|slot| slot.borrow_mut().take());
+    Ok(())
+}
+
+impl Nova {
+    fn apps(&self) -> [App<'_>; 2] {
+        [self.notch.global(), self.desk.global()]
+    }
+    fn app(&self) -> App<'_> {
+        self.notch.global()
+    }
+
+    // ---- Settings ----
+
+    /// Puts the saved settings into both windows and into Windows itself.
+    fn apply(&self) {
+        let data = self.s.borrow().data.clone();
+        for set in [self.notch.global::<Settings>(), self.desk.global::<Settings>()] {
+            set.set_show(data.show);
+            set.set_games(data.games);
+            set.set_shape(data.shape);
+            set.set_stay(data.stay);
+            set.set_small(data.small);
+            set.set_big(data.big);
+            set.set_calls(data.calls);
+            set.set_messages(data.messages);
+            set.set_reminders(data.reminders);
+            set.set_boot(data.boot);
+            set.set_tray(data.tray);
+            set.set_sounds(data.sounds);
+            set.set_beta(data.beta);
+            set.set_jarvis(data.jarvis);
+            set.set_discord(data.discord);
+            set.set_steam(data.steam);
+        }
+        for theme in [self.notch.global::<Theme>(), self.desk.global::<Theme>()] {
+            theme.invoke_pick(data.theme);
+        }
+        if data.show {
+            let _ = self.notch.show();
+        } else {
+            let _ = self.notch.hide();
+        }
+        self.find_screens(true);
+        self.show_binds();
+    }
+
+    /// The app window is the only place settings are changed, so it is the one that is read.
+    fn settings_changed(&self) {
+        {
+            let set = self.desk.global::<Settings>();
+            let s = &mut *self.s.borrow_mut();
+            let boot = s.data.boot;
+            s.data = Data {
+                show: set.get_show(), games: set.get_games(), shape: set.get_shape(), stay: set.get_stay(), small: set.get_small(), big: set.get_big(),
+                calls: set.get_calls(), messages: set.get_messages(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
+                sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
+                display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
+                welcomed: !self.desk.global::<App>().get_welcome(),
+                theme: s.data.theme, binds: s.data.binds.clone(),
+            }.tidy();
+            if boot != s.data.boot {
+                desktop::start_with_windows(s.data.boot);
+            }
+            s.unsaved = Some(Instant::now());
+        }
+        self.apply();
+        let app = self.app();
+        let (view, set) = (app.get_view(), self.notch.global::<Settings>());
+        if (view == "discord" && !set.get_discord()) || (view == "steam" && !set.get_steam()) || (view == "jarvis" && !app.get_show_jarvis()) {
+            self.go("music");
+        }
+    }
+
+    fn save_now(&self) {
+        let s = &mut *self.s.borrow_mut();
+        if s.unsaved.take().is_some() {
+            let _ = settings::save(&settings_file(), &s.data);
+            let _ = settings::save(&tasks_file(), &s.tasks);
+        }
+    }
+
+    fn changed(&self) {
+        self.s.borrow_mut().unsaved = Some(Instant::now());
+    }
+
+    // ---- The notch ----
+
+    fn go(&self, page: &str) {
+        let app = self.app();
+        {
+            let s = &mut *self.s.borrow_mut();
+            s.touched = Instant::now();
+            s.sample = false;
+            if !matches!(page, "rest" | "ring" | "note" | "due") {
+                s.last_page = page.into();
+            }
+        }
+        if app.get_view() != page {
+            app.set_view(page.into());
+        }
+        if page == "rest" {
+            self.stop_typing(true);
+        }
+        let _ = self.ask.send(Ask::Page(page.into()));
+    }
+
+    /// Opens the page that was open last, unless it is gone by now.
+    fn open(&self) {
+        let (app, set) = (self.app(), self.notch.global::<Settings>());
+        let last = self.s.borrow().last_page.clone();
+        let gone = (last == "jarvis" && !app.get_show_jarvis()) || (last == "discord" && !set.get_discord()) || (last == "steam" && !set.get_steam());
+        self.go(if gone { "music" } else { &last });
+    }
+
+    /// Runs many times a second. True while the mouse is near the notch.
+    fn tick(&self) -> bool {
+        let app = self.app();
+        let now = Instant::now();
+        let (typing, stay, games, woke, slow) = {
+            let s = &mut *self.s.borrow_mut();
+            // The PC slept if the wall clock moved on much further than this timer did.
+            let wall = std::time::SystemTime::now();
+            let gap = wall.duration_since(s.last_wall).unwrap_or_default();
+            (s.last_tick, s.last_wall) = (now, wall);
+            let slow = now.duration_since(s.last_slow) > Duration::from_secs(2);
+            if slow {
+                s.last_slow = now;
+            }
+            (s.typing, s.data.stay, s.data.games, gap > Duration::from_secs(10), slow)
+        };
+        if woke {
+            self.set_keys();
+        }
+        if woke || slow {
+            self.find_screens(woke);
+            self._tray.set_on_light(desktop::light_taskbar());
+        }
+
+        let view = app.get_view();
+        let front = overlay::in_front();
+        let full = overlay::fullscreen(front);
+        let playing = full.playing;
+        if app.get_playing_game() != playing {
+            app.set_playing_game(playing);
+        }
+        let tucked = full.covered && !games;
+        if app.get_tucked() != tucked {
+            app.set_tucked(tucked);
+        }
+        let mut near = false;
+        if let Some(hwnd) = overlay::handle(self.notch.window()).filter(|_| self.notch.window().is_visible()) {
+            let scale = self.notch.window().scale_factor();
+            let spot = self.notch.window().position();
+            let (x, y) = overlay::cursor();
+            let middle = spot.x as f32 + ROOM.0 * scale / 2.0;
+            let half = self.notch.get_body_width() * scale / 2.0;
+            let bottom = (self.notch.get_body_top() + self.notch.get_body_height()) * scale;
+            let (dx, dy) = ((x as f32 - middle).abs(), y as f32 - spot.y as f32);
+            // The gap above an island belongs to it, so reaching for the screen edge can't make it flicker.
+            let on = !playing && !tucked && dx <= half && (-1.0..=bottom + if app.get_near() { EDGE * scale } else { 0.0 }).contains(&dy);
+            near = dx <= half + 300.0 * scale && (-1.0..=bottom + 200.0 * scale).contains(&dy);
+            if app.get_near() != on {
+                app.set_near(on);
+            }
+            overlay::style(hwnd, !on, typing);
+            let moved = self.s.borrow().front != front;
+            if moved || (slow && full.covered) {
+                overlay::raise(hwnd);
+            }
+            if moved {
+                self.s.borrow_mut().front = front;
+                if typing && front != hwnd {
+                    self.stop_typing(false);
+                }
+            }
+            if on || typing {
+                self.s.borrow_mut().touched = now;
+            }
+        }
+        let idle = now.duration_since(self.s.borrow().touched);
+        let waits = matches!(view.as_str(), "rest" | "ring") || (view == "due" && !self.s.borrow().sample);
+        if !waits && idle > Duration::from_secs_f32(stay) || (view == "ring" && self.s.borrow().sample && idle > Duration::from_secs_f32(stay.max(4.0))) {
+            self.go("rest");
+        }
+
+        let time: SharedString = tasks::clock(Local::now().naive_local()).into();
+        if app.get_time() != time {
+            app.set_time(time);
+        }
+        self.run_timer(now);
+        if slow {
+            self.remind();
+        }
+        if self.s.borrow().unsaved.is_some_and(|u| u.elapsed() > Duration::from_millis(600)) {
+            self.save_now();
+        }
+        near || view != "rest"
+    }
+
+    fn find_screens(&self, place_anyway: bool) {
+        let found = screens::list();
+        let mut state = self.s.borrow_mut();
+        let s = &mut *state;
+        let new = found != s.screens;
+        if found.is_empty() {
+            return;
+        }
+        s.screens = found;
+        let chosen = s.screens.iter().position(|d| d.id == s.data.display).or_else(|| s.screens.iter().position(|d| d.main)).unwrap_or(0);
+        if new || place_anyway {
+            let size = |d: &Screen| ((d.area.right - d.area.left) as f32, (d.area.bottom - d.area.top) as f32);
+            // One scale for all of them, so a big screen looks big next to a small one.
+            let (wide, tall) = s.screens.iter().map(size).fold((0.0f32, 1.0f32), |a, b| (a.0 + b.0, a.1.max(b.1)));
+            let fit = (200.0 / wide).min(48.0 / tall);
+            let app = self.desk.global::<App>();
+            app.set_displays(list(s.screens.iter().map(|d| {
+                let (w, h) = size(d);
+                Display { name: d.name.as_str().into(), size: format!("{w} × {h}").into(), wide: (w * fit).max(18.0), tall: (h * fit).max(14.0) }
+            })));
+            self.desk.global::<Settings>().set_display(chosen as i32);
+        }
+        let (screen, typing) = (s.screens[chosen].clone(), s.typing);
+        // Moving a window makes Windows call back into this program, so the state can't still be borrowed.
+        drop(state);
+        if let Some(hwnd) = overlay::handle(self.notch.window()) {
+            let (w, h) = ((ROOM.0 * screen.scale).round() as i32, (ROOM.1 * screen.scale).round() as i32);
+            let left = screen.area.left + (screen.area.right - screen.area.left - w) / 2;
+            overlay::style(hwnd, true, typing);
+            overlay::place(hwnd, RECT { left, top: screen.area.top, right: left + w, bottom: screen.area.top + h });
+        }
+    }
+
+    fn start_typing(&self) {
+        let Some(hwnd) = overlay::handle(self.notch.window()) else { return };
+        {
+            let s = &mut *self.s.borrow_mut();
+            if s.typing {
+                return;
+            }
+            s.typing = true;
+            s.before_typing = overlay::in_front();
+            s.front = hwnd;
+        }
+        overlay::style(hwnd, false, true);
+        overlay::bring_to_front(hwnd);
+    }
+
+    /// Hands the keyboard back to whatever had it, if the notch still has it.
+    fn stop_typing(&self, hand_back: bool) {
+        let (was, before) = { let s = &mut *self.s.borrow_mut(); (std::mem::take(&mut s.typing), s.before_typing) };
+        if was && hand_back && overlay::handle(self.notch.window()) == Some(overlay::in_front()) {
+            overlay::bring_to_front(before);
+        }
+    }
+
+    // ---- To-dos, reminders and the timer ----
+
+    fn show_tasks(&self) {
+        let (now, s) = (Local::now().naive_local(), self.s.borrow());
+        self.app().set_tasks(list(s.tasks.iter().map(|t| Task { text: t.text.as_str().into(), at: t.when(now).into(), done: t.done })));
+    }
+
+    fn remind(&self) {
+        let now = Local::now().naive_local();
+        let found = {
+            let s = self.s.borrow();
+            if !s.data.reminders || s.reminding.is_some() || self.app().get_view() == "ring" {
+                return;
+            }
+            tasks::due(&s.tasks, now).map(|i| (i, s.tasks[i].text.clone(), s.tasks[i].when(now)))
+        };
+        if let Some((i, text, at)) = found {
+            self.go("due");
+            self.app().set_reminder(text.into());
+            self.app().set_reminder_at(at.into());
+            self.s.borrow_mut().reminding = Some(i);
+        }
+    }
+
+    fn end_reminder(&self, snooze: bool) {
+        let ended = self.s.borrow_mut().reminding.take();
+        if let Some(i) = ended {
+            if let Some(task) = self.s.borrow_mut().tasks.get_mut(i) {
+                if snooze {
+                    task.due = Some(Local::now().naive_local() + TimeDelta::minutes(10));
+                } else {
+                    task.done = true;
+                }
+            }
+            self.changed();
+            self.show_tasks();
+        }
+        self.go("rest");
+    }
+
+    fn show_timer(&self) {
+        let (now, s, app) = (Instant::now(), self.s.borrow(), self.app());
+        let digits = s.focus.digits(now);
+        if app.get_clock().iter().ne(digits) {
+            app.set_clock(list(digits));
+        }
+        app.set_timer_on(s.focus.on());
+    }
+
+    fn run_timer(&self, now: Instant) {
+        let over = self.s.borrow_mut().focus.finished(now);
+        if over {
+            self.go("due");
+            self.s.borrow_mut().sample = true;
+            self.app().set_reminder("Focus time is over".into());
+            self.app().set_reminder_at("".into());
+        }
+        if over || (self.app().get_view() == "focus" && self.s.borrow().focus.on()) {
+            self.show_timer();
+        }
+    }
+
+    // ---- Clipboard and files ----
+
+    fn show_clips(&self) {
+        let s = self.s.borrow();
+        self.app().set_clips(list(s.clips.iter().take(3).map(|c| ClipItem { text: c.split_whitespace().take(40).collect::<Vec<_>>().join(" ").into(), copied: false })));
+        self.app().set_clips_paused(s.clips_paused);
+    }
+
+    fn show_files(&self) {
+        self.app().set_files(list(self.s.borrow().files.iter().take(4).map(|(path, pixels)| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let (has_icon, icon) = picture(pixels);
+            ShelfFile { name: name.as_ref().into(), tint: if has_icon { Color::default() } else { tint(&name) }, has_icon, icon }
+        })));
+    }
+
+    // ---- Keybinds ----
+
+    fn set_keys(&self) {
+        if let Some(listener) = &self.keys {
+            let s = self.s.borrow();
+            listener.set(keys::ALL.iter().map(|(id, _)| s.data.binds.get(*id).and_then(|k| keys::codes(k))).collect());
+        }
+    }
+
+    fn show_binds(&self) {
+        let s = self.s.borrow();
+        let app = self.desk.global::<App>();
+        app.set_binds(list(keys::ALL.iter().map(|(id, name)| Bind {
+            id: (*id).into(),
+            name: (*name).into(),
+            keys: s.data.binds.get(*id).map_or("Not set", |k| k).into(),
+            recording: s.recording.as_deref() == Some(*id),
+        })));
+        self.app().set_answer_keys(s.data.binds.get("answer").map_or("", |k| k).into());
+        if s.recording.is_some() {
+            app.set_bind_note("Press the new keys. Esc cancels, Delete clears it.".into());
+        } else if let Some(i) = s.taken.first() {
+            app.set_bind_note(format!("Another app already uses {}", s.data.binds.get(keys::ALL[*i].0).map_or("those keys", |k| k)).into());
+        } else {
+            app.set_bind_note("".into());
+        }
+    }
+
+    /// A key was pressed while a new shortcut is being recorded.
+    fn bind(&self, text: &str, ctrl: bool, alt: bool, shift: bool) -> bool {
+        let Some(id) = self.s.borrow().recording.clone() else { return false };
+        // The modifiers arrive as keys of their own first.
+        if text.chars().next().is_none_or(|c| matches!(c, '\u{10}'..='\u{18}')) && !ctrl && !alt {
+            return true;
+        }
+        let only_modifier = [slint::platform::Key::Shift, slint::platform::Key::ShiftR, slint::platform::Key::Control, slint::platform::Key::ControlR, slint::platform::Key::Alt, slint::platform::Key::AltGr, slint::platform::Key::Meta, slint::platform::Key::MetaR];
+        if only_modifier.into_iter().any(|k| SharedString::from(k) == text) {
+            return true;
+        }
+        let is = |k: slint::platform::Key| SharedString::from(k) == text;
+        let mut note = None;
+        if is(slint::platform::Key::Delete) || is(slint::platform::Key::Backspace) {
+            self.s.borrow_mut().data.binds.remove(&id);
+        } else if !is(slint::platform::Key::Escape) {
+            match keys::read(text, ctrl, alt, shift) {
+                Ok(keys) => {
+                    let s = &mut *self.s.borrow_mut();
+                    // The newest choice wins, so two actions can never share keys.
+                    s.data.binds.retain(|_, k| *k != keys);
+                    s.data.binds.insert(id, keys);
+                }
+                Err(why) => note = Some(why),
+            }
+        }
+        if let Some(why) = note {
+            self.desk.global::<App>().set_bind_note(why.into());
+            return true;
+        }
+        self.s.borrow_mut().recording = None;
+        self.changed();
+        self.set_keys();
+        self.show_binds();
+        true
+    }
+
+    fn pressed(&self, heard: Heard) {
+        match heard {
+            Heard::Key(i) => match keys::ALL.get(i).map(|k| k.0) {
+                Some("open") if self.app().get_view() == "rest" => self.open(),
+                Some("open") => self.go("rest"),
+                _ => {}
+            },
+            Heard::Copied(text) => {
+                {
+                    let s = &mut *self.s.borrow_mut();
+                    if s.clips_paused {
+                        return;
+                    }
+                    s.clips.retain(|c| *c != text);
+                    s.clips.push_front(text);
+                    s.clips.truncate(20);
+                }
+                self.show_clips();
+            }
+            Heard::Taken(taken) => {
+                self.s.borrow_mut().taken = taken;
+                if self.s.borrow().recording.is_none() {
+                    self.show_binds();
+                }
+            }
+        }
+    }
+
+    // ---- News from the worker ----
+
+    fn hear(&self, news: News) {
+        let app = self.app();
+        match news {
+            News::Jarvis(open) => {
+                for app in self.apps() {
+                    app.set_jarvis_open(open);
+                }
+                if !open && app.get_view() == "jarvis" {
+                    self.go("music");
+                }
+            }
+            News::Song(None) => app.set_has_song(false),
+            News::Song(Some(song)) => {
+                app.set_has_song(true);
+                app.set_song(song.title.into());
+                app.set_artist(song.artist.into());
+                app.set_playing(song.playing);
+                app.set_shuffle(song.shuffle);
+                app.set_repeat(song.repeat);
+                app.set_song_part(if song.length.is_zero() { 0.0 } else { song.at.as_secs_f32() / song.length.as_secs_f32() });
+                app.set_song_at(minutes(song.at));
+                app.set_song_length(minutes(song.length));
+            }
+            News::Cover(pixels) => {
+                let (has, image) = picture(&pixels);
+                app.set_cover(image);
+                app.set_has_cover(has);
+            }
+            News::Mix(mix) => {
+                // Changed in place, so a slider being dragged isn't pulled out from under the mouse.
+                let old = app.get_mix();
+                let same = old.row_count() == mix.len() && old.iter().zip(&mix).all(|(a, b)| a.name == b.0);
+                let rows = mix.into_iter().map(|(name, value)| Mix { name: name.into(), value });
+                if same { rows.enumerate().for_each(|(i, r)| if old.row_data(i).is_some_and(|o| o != r) { old.set_row_data(i, r) }) } else { app.set_mix(list(rows)) }
+            }
+            News::Apps(found) => {
+                app.set_apps_loading(false);
+                app.set_apps(list(found.iter().map(|a| {
+                    let (has_icon, icon) = picture(&a.icon);
+                    AppItem { name: a.name.as_str().into(), initial: initial(&a.name), tint: tint(&a.name), has_icon, icon }
+                })));
+            }
+            News::Load { cpu, memory, detail } => {
+                app.set_cpu(cpu.last().copied().unwrap_or(0.0) as i32);
+                app.set_memory(memory.last().copied().unwrap_or(0.0) as i32);
+                app.set_memory_detail(detail.into());
+                // Padded at the front, so the bars keep their width while the list fills up.
+                let pad = |v: Vec<f32>| list(std::iter::repeat_n(0.0, 20 - v.len().min(20)).chain(v));
+                app.set_cpu_bars(pad(cpu));
+                app.set_memory_bars(pad(memory));
+            }
+            News::Games(games) => for app in self.apps() {
+                app.set_games(list(games.iter().map(|(g, cover)| {
+                    let (has_cover, cover) = picture(cover);
+                    Game { name: g.name.as_str().into(), detail: g.detail().into(), tint: tint(&g.name), has_cover, cover, starting: false }
+                })));
+            },
+            News::FileIcon(path, pixels) => {
+                if let Some(file) = self.s.borrow_mut().files.iter_mut().find(|f| f.0 == path) {
+                    file.1 = pixels;
+                }
+                self.show_files();
+            }
+        }
+    }
+
+    // ---- The app window ----
+
+    fn open_desk(&self) {
+        let _ = self.desk.show();
+        if let Some(hwnd) = overlay::handle(self.desk.window()) {
+            overlay::round(hwnd);
+            overlay::bring_to_front(hwnd);
+        }
+    }
+
+    fn close_desk(&self) {
+        self.s.borrow_mut().recording = None;
+        if self.s.borrow().data.tray {
+            let _ = self.desk.hide();
+        } else {
+            let _ = slint::quit_event_loop();
+        }
+    }
+
+    /// Looks for a new version, or installs the one that was found.
+    fn check_updates(&self, quietly: bool) {
+        let (found, beta) = {
+            let s = &mut *self.s.borrow_mut();
+            if std::mem::replace(&mut s.busy, true) {
+                return;
+            }
+            (if quietly { None } else { s.update.clone() }, s.data.beta)
+        };
+        let desk = self.desk.global::<App>();
+        if !quietly {
+            desk.set_update_text(if found.is_some() { "Downloading the update" } else { "Checking for updates" }.into());
+        }
+        std::thread::spawn(move || {
+            unsafe {
+                let _ = windows::Win32::System::WinRT::RoInitialize(windows::Win32::System::WinRT::RO_INIT_MULTITHREADED);
+            }
+            if let Some(update) = found {
+                let done = update::install_update(&update);
+                return on_ui(move |n| {
+                    n.s.borrow_mut().busy = false;
+                    match done {
+                        Ok(()) => {
+                            let _ = slint::quit_event_loop();
+                        }
+                        Err(why) => n.desk.global::<App>().set_update_text(why.into()),
+                    }
+                });
+            }
+            let answer = update::check(beta);
+            on_ui(move |n| {
+                n.s.borrow_mut().busy = false;
+                let desk = n.desk.global::<App>();
+                match answer {
+                    Ok(Some(update)) => {
+                        desk.set_update_text(format!("Nova Desk {} is ready", update.version).into());
+                        desk.set_new_version(update.version.as_str().into());
+                        desk.set_notes(update.notes.replace("- ", "").trim().into());
+                        desk.set_update_ready(true);
+                        n.s.borrow_mut().update = Some(update);
+                    }
+                    Ok(None) => desk.set_update_text("Nova Desk is up to date".into()),
+                    Err(why) if !quietly => desk.set_update_text(why.into()),
+                    Err(_) => {}
+                }
+            });
+        });
+    }
+
+    fn move_settings(&self, saving: bool) {
+        let data = self.s.borrow().data.clone();
+        std::thread::spawn(move || {
+            let Some(path) = shell::ask_file(saving) else { return };
+            let read = || serde_json::from_str::<Data>(&fs::read_to_string(&path).ok()?).ok();
+            let (note, new) = if saving {
+                (if settings::save(&path, &data).is_ok() { "Saved" } else { "Couldn't save there" }, None)
+            } else {
+                match read() { Some(new) => ("Settings loaded", Some(new.tidy())), None => ("That isn't a Nova Desk settings file", None) }
+            };
+            on_ui(move |n| {
+                n.desk.global::<App>().set_file_note(note.into());
+                if let Some(new) = new {
+                    // The display and startup entry belong to this PC, not to the file.
+                    let (display, boot) = { let s = n.s.borrow(); (s.data.display.clone(), s.data.boot) };
+                    n.s.borrow_mut().data = Data { display, boot, welcomed: true, ..new };
+                    n.changed();
+                    n.apply();
+                    n.set_keys();
+                }
+            });
+        });
+    }
+
+    fn preview(&self, kind: &str) {
+        let app = self.app();
+        match kind {
+            "call" | "ring" => {
+                app.set_caller("Maya".into());
+                app.set_caller_initial("M".into());
+                self.go("ring");
+            }
+            "message" | "note" => {
+                app.set_caller("Maya".into());
+                app.set_caller_initial("M".into());
+                app.set_message("This is what a message looks like".into());
+                self.go("note");
+            }
+            _ => {
+                app.set_reminder("Call Mum".into());
+                app.set_reminder_at("8:00 PM".into());
+                self.go("due");
+            }
+        }
+        self.s.borrow_mut().sample = true;
+    }
+
+    // ---- Buttons ----
+
+    fn connect(self: &Rc<Self>) {
+        /// Connects a callback in both windows to a closure that gets the app first.
+        macro_rules! on {
+            ($($set:ident => |$n:ident $(, $arg:ident)*| $body:expr;)*) => {$(
+                for app in self.apps() {
+                    let weak = Rc::downgrade(self);
+                    app.$set(move |$($arg),*| { let Some($n) = weak.upgrade() else { return Default::default() }; $body });
+                }
+            )*};
+        }
+        let order = |n: &Nova, o| { let _ = n.ask.send(Ask::Music(o)); };
+        on! {
+            on_tap => |n| if n.s.borrow().data.sounds { system::tick(); };
+            on_open_view => |n, page| if page.is_empty() { n.open() } else { n.go(&page) };
+            on_answer_call => |n| n.go("rest");
+            on_decline_call => |n| n.go("rest");
+            on_play_pause => |n| { n.app().set_playing(!n.app().get_playing()); order(&n, Order::PlayPause) };
+            on_next_song => |n| order(&n, Order::Next);
+            on_previous_song => |n| order(&n, Order::Previous);
+            on_toggle_shuffle => |n| order(&n, Order::Shuffle);
+            on_toggle_repeat => |n| order(&n, Order::Repeat);
+            on_seek => |n, part| { n.app().set_song_part(part); order(&n, Order::Seek(part)) };
+            on_set_volume => |n, i, value| {
+                let mix = n.app().get_mix();
+                if let Some(mut row) = mix.row_data(i as usize) {
+                    row.value = value;
+                    let _ = n.ask.send(Ask::Volume(row.name.to_string(), value));
+                    mix.set_row_data(i as usize, row);
+                }
+            };
+            on_toggle_timer => |n| { n.s.borrow_mut().focus.toggle(Instant::now()); n.show_timer() };
+            on_reset_timer => |n| { n.s.borrow_mut().focus.reset(); n.show_timer() };
+            on_toggle_task => |n, i| {
+                if let Some(t) = n.s.borrow_mut().tasks.get_mut(i as usize) { t.done = !t.done; }
+                n.changed();
+                let rows = n.app().get_tasks();
+                if let Some(mut row) = rows.row_data(i as usize) { row.done = !row.done; rows.set_row_data(i as usize, row); }
+            };
+            on_add_task => |n, text| {
+                if let Some(item) = Item::read(&text, Local::now().naive_local()) {
+                    n.s.borrow_mut().tasks.insert(0, item);
+                    // Anything that pointed at a row now points one further down.
+                    if let Some(i) = &mut n.s.borrow_mut().reminding { *i += 1; }
+                    n.changed();
+                    n.show_tasks();
+                }
+            };
+            on_snooze => |n| n.end_reminder(true);
+            on_finish_reminder => |n| n.end_reminder(false);
+            on_copy_clip => |n, i| {
+                let text = n.s.borrow().clips.get(i as usize).cloned();
+                if text.is_some_and(|t| listener::copy(&t)) {
+                    let rows = n.app().get_clips();
+                    if let Some(mut row) = rows.row_data(i as usize) { row.copied = true; rows.set_row_data(i as usize, row); }
+                }
+            };
+            on_pause_clips => |n| { { let s = &mut *n.s.borrow_mut(); s.clips_paused = !s.clips_paused; } n.show_clips() };
+            on_open_file => |n, i| {
+                // Opening a file can let Windows run other messages first, so nothing may still be borrowed.
+                let path = n.s.borrow().files.get(i as usize).map(|f| f.0.clone());
+                if let Some(path) = path { shell::open(&path, ""); }
+            };
+            on_find_app => |n, typed| { let _ = n.ask.send(Ask::FindApp(typed.into())); };
+            on_open_app => |n, i| { let _ = n.ask.send(Ask::OpenApp(i as usize)); n.go("rest") };
+            on_play_game => |n, i| {
+                let _ = n.ask.send(Ask::Play(i as usize));
+                let rows = n.app().get_games();
+                if let Some(mut row) = rows.row_data(i as usize) { row.starting = true; rows.set_row_data(i as usize, row); }
+            };
+            on_ask => |n, text| if !text.trim().is_empty() { n.app().set_asked(text); n.app().set_answer("I can't hear you from here yet. That needs the Nova Desk plugin in Jarvis.".into()) };
+            on_settings_changed => |n| n.settings_changed();
+            on_size_changed => |n, big| if big { n.open() } else { n.go("rest") };
+            on_preview => |n, kind| n.preview(&kind);
+            on_record_bind => |n, id| { n.s.borrow_mut().recording = Some(id.into()); n.show_binds() };
+            on_bind_key => |n, text, ctrl, alt, shift| n.bind(&text, ctrl, alt, shift);
+            on_pick_theme => |n, i| { n.s.borrow_mut().data.theme = i; n.changed(); n.apply() };
+            on_check_updates => |n| n.check_updates(false);
+            on_export_settings => |n| n.move_settings(true);
+            on_import_settings => |n| n.move_settings(false);
+            on_close_window => |n| n.close_desk();
+            on_drag_window => |n| { n.desk.window().with_winit_window(|w| { let _ = w.drag_window(); }); };
+            on_wants_keyboard => |n| n.start_typing();
+        }
+        let weak = Rc::downgrade(self);
+        self.desk.window().on_close_requested(move || {
+            if let Some(n) = weak.upgrade() { n.close_desk(); }
+            CloseRequestResponse::KeepWindowShown
+        });
+        // Closing the notch from outside, such as with Alt+F4, must not end it.
+        self.notch.window().on_close_requested(|| CloseRequestResponse::KeepWindowShown);
+        let weak = Rc::downgrade(self);
+        self.notch.window().on_winit_window_event(move |_, event| {
+            let Some(n) = weak.upgrade() else { return EventResult::Propagate };
+            match event {
+                WindowEvent::HoveredFile(_) if n.app().get_view() != "files" => n.go("files"),
+                WindowEvent::DroppedFile(path) => {
+                    {
+                        let files = &mut n.s.borrow_mut().files;
+                        files.retain(|f| f.0 != *path);
+                        files.insert(0, (path.clone(), None));
+                        files.truncate(4);
+                    }
+                    n.show_files();
+                    let _ = n.ask.send(Ask::FileIcon(path.clone()));
+                }
+                _ => {}
+            }
+            EventResult::Propagate
+        });
+        self._tray.on_open(|| if let Some(n) = nova() { n.open_desk() });
+        self._tray.on_quit(|| { let _ = slint::quit_event_loop(); });
+    }
+}

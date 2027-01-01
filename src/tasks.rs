@@ -1,0 +1,154 @@
+//! To-dos, and reminders written the way people type them: "call Mum at 8 PM", "stretch in 20 minutes".
+use chrono::{Days, NaiveDateTime, NaiveTime, TimeDelta, Timelike};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Item {
+    pub text: String,
+    #[serde(default)]
+    pub due: Option<NaiveDateTime>,
+    #[serde(default)]
+    pub done: bool,
+}
+
+impl Item {
+    pub fn read(text: &str, now: NaiveDateTime) -> Option<Item> {
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.is_empty() {
+            return None;
+        }
+        let (text, due) = split(&text, now).unwrap_or((text, None));
+        Some(Item { text, due, done: false })
+    }
+
+    /// "8:00 PM" today, "Fri 8:00 PM" on another day.
+    pub fn when(&self, now: NaiveDateTime) -> String {
+        match self.due {
+            Some(due) if due.date() == now.date() => clock(due),
+            Some(due) => format!("{} {}", due.format("%a"), clock(due)),
+            None => String::new(),
+        }
+    }
+}
+
+pub fn clock(at: NaiveDateTime) -> String {
+    at.format("%-I:%M %p").to_string()
+}
+
+/// The first open reminder whose time has come.
+pub fn due(items: &[Item], now: NaiveDateTime) -> Option<usize> {
+    items.iter().position(|i| !i.done && i.due.is_some_and(|d| d <= now))
+}
+
+fn split(text: &str, now: NaiveDateTime) -> Option<(String, Option<NaiveDateTime>)> {
+    let words: Vec<&str> = text.split(' ').collect();
+    let small: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+    let tomorrow = small.iter().position(|w| w == "tomorrow");
+    let rest = |cut: &[usize]| {
+        let kept: Vec<&str> = words.iter().enumerate().filter(|(i, _)| !cut.contains(i)).map(|(_, w)| *w).collect();
+        (!kept.is_empty()).then(|| kept.join(" "))
+    };
+    for i in (0..words.len()).rev() {
+        if small[i] == "in" && i + 2 < words.len() {
+            let unit = match small[i + 2].trim_end_matches('s') {
+                "minute" | "min" | "m" => 60,
+                "hour" | "hr" | "h" => 3600,
+                "day" | "d" => 86400,
+                _ => continue,
+            };
+            let count: i64 = match small[i + 1].as_str() { "a" | "an" => 1, n => n.parse().ok().filter(|n| (1..=1000).contains(n))? };
+            return Some((rest(&[i, i + 1, i + 2])?, Some(now + TimeDelta::seconds(unit * count))));
+        }
+        if small[i] == "at" && i + 1 < words.len() {
+            let half = small.get(i + 2).filter(|w| matches!(w.trim_matches('.'), "am" | "pm" | "a.m" | "p.m"));
+            let Some((time, sure)) = time_of_day(&small[i + 1], half.map(|h| h.starts_with('p'))) else { continue };
+            let mut cut = vec![i, i + 1];
+            cut.extend(half.map(|_| i + 2));
+            cut.extend(tomorrow);
+            let mut due = now.date().and_time(time);
+            if tomorrow.is_some() {
+                due = due.checked_add_days(Days::new(1))?;
+            } else {
+                // "at 8" means whichever 8 o'clock comes next.
+                let step = if sure { 24 } else { 12 };
+                while due <= now {
+                    due += TimeDelta::hours(step);
+                }
+            }
+            return Some((rest(&cut)?, Some(due)));
+        }
+    }
+    None
+}
+
+/// The time, and whether it is certain which half of the day was meant.
+fn time_of_day(word: &str, pm: Option<bool>) -> Option<(NaiveTime, bool)> {
+    let (digits, pm) = match (word.strip_suffix("pm"), word.strip_suffix("am")) {
+        (Some(d), _) => (d, Some(true)),
+        (_, Some(d)) => (d, Some(false)),
+        _ => (word, pm),
+    };
+    let (hour, minute) = digits.split_once(':').unwrap_or((digits, "0"));
+    let (hour, minute): (u32, u32) = (hour.parse().ok()?, minute.parse().ok()?);
+    let hour = match pm {
+        Some(_) if !(1..=12).contains(&hour) => return None,
+        Some(pm) => hour % 12 + if pm { 12 } else { 0 },
+        None => hour,
+    };
+    let time = NaiveTime::from_hms_opt(hour, minute, 0)?;
+    Some((time, pm.is_some() || time.hour() >= 12 || time.hour() == 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::NaiveDate;
+
+    fn at(day: u32, hour: u32, minute: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2027, 3, day).unwrap().and_hms_opt(hour, minute, 0).unwrap()
+    }
+
+    #[track_caller]
+    fn reads(text: &str, left: &str, due: Option<NaiveDateTime>) {
+        let item = Item::read(text, at(1, 15, 0)).unwrap();
+        assert_eq!((item.text.as_str(), item.due), (left, due));
+    }
+
+    #[test]
+    fn understands_times() {
+        reads("call Mum at 8 PM", "call Mum", Some(at(1, 20, 0)));
+        reads("call Mum at 8:30pm", "call Mum", Some(at(1, 20, 30)));
+        reads("at 8 pm call Mum", "call Mum", Some(at(1, 20, 0)));
+        reads("call Mum at 8", "call Mum", Some(at(1, 20, 0)));
+        reads("lunch at 12", "lunch", Some(at(2, 12, 0)));
+        reads("bins at 9 am", "bins", Some(at(2, 9, 0)));
+        reads("bins tomorrow at 9", "bins", Some(at(2, 9, 0)));
+        reads("train at 18:05", "train", Some(at(1, 18, 5)));
+        reads("train at 14:05", "train", Some(at(2, 14, 5)));
+    }
+
+    #[test]
+    fn understands_waits() {
+        reads("stretch in 20 minutes", "stretch", Some(at(1, 15, 20)));
+        reads("check oven in an hour", "check oven", Some(at(1, 16, 0)));
+    }
+
+    #[test]
+    fn leaves_plain_text_alone() {
+        reads("buy milk", "buy milk", None);
+        reads("look at photos", "look at photos", None);
+        reads("meet at 25:99", "meet at 25:99", None);
+        reads("put 3 in the box", "put 3 in the box", None);
+        reads("at 8 PM", "at 8 PM", None);
+        assert_eq!(Item::read("   ", at(1, 15, 0)), None);
+    }
+
+    #[test]
+    fn finds_what_is_due() {
+        let mut items = vec![Item::read("a", at(1, 9, 0)).unwrap(), Item::read("b in 5 minutes", at(1, 9, 0)).unwrap()];
+        assert_eq!(due(&items, at(1, 9, 4)), None);
+        assert_eq!(due(&items, at(1, 9, 5)), Some(1));
+        items[1].done = true;
+        assert_eq!(due(&items, at(1, 9, 5)), None);
+    }
+}

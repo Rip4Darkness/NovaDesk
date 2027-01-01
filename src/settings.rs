@@ -1,0 +1,118 @@
+//! What the person chose, kept in one small JSON file.
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{collections::BTreeMap, fs, io, path::{Path, PathBuf}};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Data {
+    pub show: bool,
+    pub games: bool,
+    pub shape: i32,
+    /// The display's own id, so it is still right after monitors are unplugged or reordered.
+    pub display: String,
+    pub stay: f32,
+    pub small: f32,
+    pub big: f32,
+    pub calls: bool,
+    pub messages: bool,
+    pub reminders: bool,
+    pub boot: bool,
+    pub tray: bool,
+    pub sounds: bool,
+    pub beta: bool,
+    pub jarvis: bool,
+    pub discord: bool,
+    pub steam: bool,
+    pub theme: i32,
+    pub welcomed: bool,
+    pub binds: BTreeMap<String, String>,
+}
+
+impl Default for Data {
+    fn default() -> Self {
+        Data {
+            show: true, games: true, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
+            calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
+            jarvis: true, discord: true, steam: true, theme: 2, welcomed: false,
+            binds: BTreeMap::from([("open".into(), "Alt + N".into())]),
+        }
+    }
+}
+
+impl Data {
+    /// A hand-edited or imported file can hold anything, so every number is pulled back into its range.
+    pub fn tidy(mut self) -> Self {
+        let fit = |v: f32, low: f32, high: f32, usual: f32| if v.is_finite() { v.clamp(low, high) } else { usual };
+        self.stay = fit(self.stay, 0.25, 30.0, 5.0);
+        self.small = fit(self.small, 80.0, 150.0, 100.0);
+        self.big = fit(self.big, 60.0, 150.0, 100.0);
+        self.shape = self.shape.clamp(0, 2);
+        self.theme = self.theme.clamp(0, 7);
+        self
+    }
+}
+
+pub fn folder() -> PathBuf {
+    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default();
+    base.join("NovaDesk")
+}
+
+/// A file that can't be read is set aside as `.bad` rather than overwritten.
+pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
+    let Ok(text) = fs::read_to_string(path) else { return T::default() };
+    serde_json::from_str(&text).unwrap_or_else(|_| {
+        let _ = fs::rename(path, path.with_extension("bad"));
+        T::default()
+    })
+}
+
+/// Written beside the old file and then swapped in, so a power cut can't leave half a file.
+pub fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let fresh = path.with_extension("new");
+    fs::write(&fresh, serde_json::to_string_pretty(value)?)?;
+    fs::File::options().write(true).open(&fresh)?.sync_all()?;
+    fs::rename(&fresh, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spot(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("nova-desk-test-{}-{name}.json", std::process::id()))
+    }
+
+    #[test]
+    fn survives_a_round_trip() {
+        let path = spot("round");
+        let mut data = Data { theme: 5, stay: 0.25, ..Data::default() };
+        data.binds.insert("mute".into(), "Ctrl + Alt + M".into());
+        save(&path, &data).unwrap();
+        assert_eq!(load::<Data>(&path), data);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn older_files_get_new_defaults() {
+        let data: Data = serde_json::from_str(r#"{"theme": 3}"#).unwrap();
+        assert_eq!(data, Data { theme: 3, ..Data::default() });
+    }
+
+    #[test]
+    fn broken_files_are_kept_aside() {
+        let path = spot("broken");
+        fs::write(&path, "{ nope").unwrap();
+        assert_eq!(load::<Data>(&path), Data::default());
+        assert!(path.with_extension("bad").exists());
+        fs::remove_file(path.with_extension("bad")).unwrap();
+    }
+
+    #[test]
+    fn silly_numbers_are_pulled_back() {
+        let data = Data { big: 5.0, small: f32::NAN, stay: 900.0, theme: 99, ..Data::default() }.tidy();
+        assert_eq!((data.big, data.small, data.stay, data.theme), (60.0, 100.0, 30.0, 7));
+    }
+}

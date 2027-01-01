@@ -178,10 +178,10 @@ component UpdatesPanel inherits Rectangle {
     Txt { x: 12px; y: 22px; width: parent.width - 24px; overflow: elide; text: App.installed-in; font-size: 14px; quiet: true; }
     TextButton { x: 12px; y: 60px; primary: App.update-ready; text: App.update-ready ? "Install and restart" : "Check for updates"; clicked => { App.check-updates(); } }
     SwitchRow { y: 118px; title: "Beta builds"; detail: "Get new things early, with more bugs"; on: Settings.beta; clicked => { Settings.beta = !Settings.beta; App.settings-changed(); } }
-    Txt { x: 12px; y: 187px; text: "New in " + App.version; font-weight: 500; }
+    Txt { x: 12px; y: 187px; text: "New in " + (App.update-ready ? App.new-version : App.version); font-weight: 500; }
     Text {
         x: 12px; y: 214px; width: parent.width - 24px; color: Theme.sub; font-size: 14px; wrap: word-wrap;
-        text: "A notch that opens into calls, music, volume and more\nDock, island or both, in eight themes\nReminders you can snooze";
+        height: 150px; overflow: elide; text: App.notes;
     }
 }
 

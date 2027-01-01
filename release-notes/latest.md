@@ -1,0 +1,3 @@
+- A notch that opens into calls, music, volume and more
+- Dock, island or both, in eight themes
+- Reminders you can snooze

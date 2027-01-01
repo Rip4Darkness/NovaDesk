@@ -33,6 +33,7 @@ export global App {
     // The notch
     in-out property <string> view: "rest";
     in property <bool> playing-game: false;
+    in property <bool> near: false; // the mouse is on it
     in property <bool> tucked: false; // slid off the screen
     in property <string> time: "";
     // Calls
@@ -93,6 +94,8 @@ export global App {
     in property <string> bind-note: "";
     in property <string> answer-keys: "";
     in property <string> version: "";
+    in property <string> new-version: "";
+    in property <string> notes: "";
     in property <string> update-text: "";
     in property <string> installed-in: "";
     in property <bool> update-ready: false;
@@ -139,4 +142,5 @@ export global App {
     callback close-window;
     callback drag-window;
     callback wants-keyboard;
+    callback tap;
 }

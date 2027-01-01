@@ -1,0 +1,74 @@
+//! Small settings Windows keeps in its registry, and whether Jarvis is running.
+use super::{text, wide};
+use sha2::{Digest, Sha256};
+use windows::{
+    Win32::{Foundation::*, System::{Pipes::WaitNamedPipeW, Registry::*}},
+    core::{HSTRING, PCWSTR},
+};
+
+pub fn read(key: &str, name: &str) -> Option<String> {
+    let (mut out, mut size) = ([0u16; 1024], 2048);
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_SZ, None, Some(out.as_mut_ptr() as _), Some(&mut size)).is_ok().then(|| text(&out)) }
+}
+
+fn number(key: &str, name: &str) -> Option<u32> {
+    let (mut out, mut size) = (0u32, 4);
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_DWORD, None, Some(&mut out as *mut _ as _), Some(&mut size)).is_ok().then_some(out) }
+}
+
+pub fn write(key: &str, name: &str, value: &str) -> bool {
+    let units: Vec<u16> = value.encode_utf16().chain([0]).collect();
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name), REG_SZ.0, Some(units.as_ptr() as _), units.len() as u32 * 2).is_ok() }
+}
+
+pub fn remove(key: &str, name: Option<&str>) {
+    unsafe {
+        let _ = match name {
+            Some(name) => RegDeleteKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name)),
+            None => RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(key)),
+        };
+    }
+}
+
+const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+pub fn start_with_windows(on: bool) {
+    if !on {
+        return remove(RUN, Some("NovaDesk"));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        write(RUN, "NovaDesk", &format!("\"{}\" --quiet", exe.display()));
+    }
+}
+
+/// The tray icon is black on a light taskbar and white on a dark one.
+pub fn light_taskbar() -> bool {
+    number(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme") == Some(1)
+}
+
+pub fn steam() -> Option<std::path::PathBuf> {
+    read(r"Software\Valve\Steam", "SteamPath").map(Into::into)
+}
+
+/// Jarvis keeps a pipe open for as long as it runs, named after this Windows account's Jarvis folder.
+/// Asking whether the pipe exists doesn't connect to it, so Jarvis never notices.
+pub fn jarvis_running() -> bool {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else { return false };
+    let pipe = wide(format!(r"\\.\pipe\{}", jarvis_pipe(&local.to_string_lossy())));
+    unsafe { WaitNamedPipeW(PCWSTR(pipe.as_ptr()), 1).as_bool() || GetLastError() != ERROR_FILE_NOT_FOUND }
+}
+
+fn jarvis_pipe(local: &str) -> String {
+    let folder = format!(r"{}\Jarvis\UserData", local.trim_end_matches('\\')).replace('/', "\\").to_lowercase();
+    let hash = Sha256::digest(folder.as_bytes());
+    format!("Jarvis-{}", hash.iter().take(12).map(|b| format!("{b:02x}")).collect::<String>())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names_the_same_pipe_as_jarvis() {
+        // From Python, the way Jarvis does it: sha256(str(Path(...)/'Jarvis/UserData').casefold().encode()).hexdigest()[:24]
+        assert_eq!(super::jarvis_pipe(r"C:\Users\Someone\AppData\Local"), "Jarvis-0ec2d603a4fc6bebcd8f33c4");
+    }
+}

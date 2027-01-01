@@ -405,7 +405,7 @@ export component NotchWindow inherits Window {
     property <bool> banner: App.view == "ring" || App.view == "note" || App.view == "due";
     property <bool> open: !resting && !banner;
     property <float> scale: (resting ? Settings.small : Settings.big) / 100;
-    property <bool> floats: Settings.shape == 1 || (Settings.shape == 2 && !resting);
+    property <bool> floats: Settings.shape == 1 || (Settings.shape == 2 && (!resting || App.near));
 
     property <length> rest-width: 126px + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
     pure function page-height(view: string) -> length {
@@ -489,7 +489,7 @@ export component NotchWindow inherits Window {
                 HorizontalLayout {
                     x: 20px; y: 14px; height: 44px; spacing: 2px; alignment: start;
                     if App.show-jarvis: Tab { id: "jarvis"; label: "Jarvis"; icon: @image-url("icons/jarvis.svg"); size: 30px; tinted: false; }
-                    if Settings.discord: Tab { id: "discord"; label: "Call"; icon: @image-url("icons/phone.svg"); }
+                    if Settings.discord: Tab { id: "discord"; label: "Discord"; icon: @image-url("icons/discord.svg"); }
                     Tab { id: "music"; label: "Music"; icon: @image-url("icons/music.svg"); }
                     Tab { id: "vol"; label: "Volume"; icon: @image-url("icons/vol.svg"); }
                     Tab { id: "focus"; label: "Focus timer"; icon: @image-url("icons/focus.svg"); }

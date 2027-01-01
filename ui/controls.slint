@@ -1,4 +1,5 @@
 import { Theme, Palette } from "theme.slint";
+import { App } from "state.slint";
 
 export component Icon inherits Image {
     in property <length> size: 20px;
@@ -66,7 +67,7 @@ export component Press inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { App.tap(); root.clicked(); }
     }
     @children
 }

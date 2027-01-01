@@ -61,6 +61,7 @@ fn fill(app: &App) {
     let bind = |id: &str, n: &str, k: &str| Bind { id: id.into(), name: n.into(), keys: k.into(), recording: false };
     app.set_binds(list(vec![bind("open", "Open the notch", "Alt + N"), bind("mute", "Mute", "Ctrl + Alt + M"), bind("answer", "Answer a call", "Not set"), bind("decline", "Decline a call", "Not set"), bind("clip", "Save a clip", "Not set")]));
     app.set_version(env!("CARGO_PKG_VERSION").into());
+    app.set_notes(crate::NOTES.replace("- ", "").trim().into());
     app.set_update_text("Nova Desk is up to date".into());
     app.set_installed_in("Documents\\nova-desk".into());
 }

@@ -1,0 +1,105 @@
+//! Keeps the notch above everything without ever taking the mouse or keyboard from a game.
+use super::text;
+use windows::Win32::{
+    Foundation::{HWND, POINT, RECT},
+    Graphics::{Dwm::*, Gdi::*},
+    UI::WindowsAndMessaging::*,
+};
+
+pub fn handle(window: &slint::Window) -> Option<HWND> {
+    use slint::winit_030::{WinitWindowAccessor, winit::raw_window_handle::{HasWindowHandle, RawWindowHandle}};
+    window.with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(h) => Some(HWND(h.hwnd.get() as _)),
+        _ => None,
+    })?
+}
+
+/// `through`: clicks and hovering go to whatever is underneath. `typing`: the window may hold the keyboard.
+/// The window library rewrites these flags now and then, so this is called often and only acts on a difference.
+pub fn style(hwnd: HWND, through: bool, typing: bool) {
+    unsafe {
+        let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let mut new = WINDOW_EX_STYLE(old as u32) & !(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
+        new |= WS_EX_LAYERED | WS_EX_TOOLWINDOW;
+        if through {
+            new |= WS_EX_TRANSPARENT;
+        }
+        if !typing {
+            new |= WS_EX_NOACTIVATE;
+        }
+        if new.0 != old as u32 {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new.0 as isize);
+        }
+    }
+}
+
+pub fn place(hwnd: HWND, want: RECT) {
+    unsafe {
+        let mut now = RECT::default();
+        if GetWindowRect(hwnd, &mut now).is_ok() && now != want {
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), want.left, want.top, want.right - want.left, want.bottom - want.top, SWP_NOACTIVATE);
+        }
+    }
+}
+
+pub fn raise(hwnd: HWND) {
+    unsafe {
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
+pub fn cursor() -> (i32, i32) {
+    let mut at = POINT::default();
+    unsafe {
+        let _ = GetCursorPos(&mut at);
+    }
+    (at.x, at.y)
+}
+
+pub fn in_front() -> HWND {
+    unsafe { GetForegroundWindow() }
+}
+
+pub fn bring_to_front(hwnd: HWND) {
+    unsafe {
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+pub struct Fullscreen {
+    /// The window in front covers its whole display.
+    pub covered: bool,
+    /// It has also hidden the mouse pointer, which is what games do while you play and undo in their menus.
+    pub playing: bool,
+}
+
+pub fn fullscreen(front: HWND) -> Fullscreen {
+    unsafe {
+        let none = Fullscreen { covered: false, playing: false };
+        if front.is_invalid() {
+            return none;
+        }
+        let mut class = [0u16; 64];
+        GetClassNameW(front, &mut class);
+        // The desktop itself also covers the whole display.
+        if matches!(text(&class).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow") {
+            return none;
+        }
+        let (mut window, mut info) = (RECT::default(), MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() });
+        if GetWindowRect(front, &mut window).is_err() || !GetMonitorInfoW(MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST), &mut info).as_bool() {
+            return none;
+        }
+        let m = info.rcMonitor;
+        let covered = window.left <= m.left && window.top <= m.top && window.right >= m.right && window.bottom >= m.bottom;
+        let mut pointer = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
+        let hidden = GetCursorInfo(&mut pointer).is_ok() && pointer.flags.0 == 0;
+        Fullscreen { covered, playing: covered && hidden }
+    }
+}
+
+/// Windows 11 rounds ordinary windows, but has to be asked for one without a frame.
+pub fn round(hwnd: HWND) {
+    unsafe {
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND as *const _ as _, size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32);
+    }
+}
