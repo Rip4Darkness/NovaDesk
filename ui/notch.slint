@@ -154,7 +154,7 @@ component Rest inherits Press {
 // Something that just changed, in place of the time for a moment: what it is on the left, how it stands on the right.
 component Popped inherits Rectangle {
     property <bool> bar: App.pill.id == "volume";
-    property <bool> words: App.pill.id == "head" || App.pill.id == "power";
+    property <bool> words: App.pill.id == "head" || App.pill.id == "power" || App.pill.id == "copied";
     property <bool> crossed: !App.pill.on && (App.pill.id == "sound" || App.pill.id == "mic");
     HorizontalLayout {
         padding-left: 16px; padding-right: 14px; spacing: 9px;
@@ -165,7 +165,7 @@ component Popped inherits Rectangle {
                 Icon {
                     size: 17px; ink: root.crossed ? Theme.bad : Theme.ink;
                     source: App.pill.id == "mic" ? @image-url("icons/mic.svg") : App.pill.id == "caps" ? @image-url("icons/caps.svg") : App.pill.id == "num" ? @image-url("icons/num.svg") :
-                        App.pill.id == "head" ? @image-url("icons/head.svg") : App.pill.id == "power" ? @image-url("icons/plug.svg") : @image-url("icons/vol.svg");
+                        App.pill.id == "head" ? @image-url("icons/head.svg") : App.pill.id == "power" ? @image-url("icons/plug.svg") : App.pill.id == "copied" ? @image-url("icons/file.svg") : @image-url("icons/vol.svg");
                 }
                 if root.crossed: Icon { source: @image-url("icons/slash.svg"); size: 17px; ink: Theme.bad; }
             }
@@ -233,6 +233,57 @@ component Banner inherits Rectangle {
         x: parent.width - 68px; y: (parent.height - 44px) / 2;
         label: "Done"; icon: @image-url("icons/check.svg"); fill: Theme.accent; ink: Theme.accent-ink;
         clicked => { App.finish-reminder(); }
+    }
+}
+
+// One big place to drop a file on, or a choice to click.
+component Target inherits Press {
+    in property <string> title;
+    in property <string> detail;
+    in property <image> icon;
+    in property <bool> lit;
+    label: title;
+    radius: 20px;
+    background: lit ? Theme.accent : Theme.fill;
+    animate background { duration: 140ms; easing: Theme.settle; }
+    Icon { source: root.icon; size: 24px; x: (parent.width - self.width) / 2; y: 20px; ink: root.lit ? Theme.accent-ink : Theme.ink; }
+    Txt { y: 52px; width: 100%; horizontal-alignment: center; text: root.title; font-size: 16px; font-weight: 600; color: root.lit ? Theme.accent-ink : Theme.ink; }
+    Txt { x: 10px; y: 76px; width: parent.width - 20px; horizontal-alignment: center; text: root.detail; font-size: 13px; overflow: elide; color: root.lit ? Theme.accent-ink : Theme.sub; }
+}
+
+// While a file is held over the notch, and after it is dropped on Convert.
+component DropPage inherits Rectangle {
+    property <bool> able: App.drop-kinds.length > 0;
+    property <length> third: (self.width - 72px) / 3;
+    Txt {
+        x: 32px; y: 16px; width: parent.width - 64px; horizontal-alignment: center; font-size: 15px; font-weight: 600; overflow: elide;
+        text: App.drop-step == 1 ? "Turn " + App.drop-name + " into" : App.drop-step == 2 ? "Converting " + App.drop-name : App.drop-step == 3 ? "Could not convert " + App.drop-name : App.drop-name;
+    }
+    if App.drop-step == 0: Enter {
+        Target { x: 24px; y: 48px; width: root.third; height: 110px; title: "Keep"; detail: "In the notch, for later"; icon: @image-url("icons/file.svg"); lit: App.drop-over == 0; }
+        Target { x: 36px + root.third; y: 48px; width: root.third; height: 110px; title: "Copy"; detail: "Ready to paste"; icon: @image-url("icons/clip.svg"); lit: App.drop-over == 1; }
+        Target {
+            x: 48px + 2 * root.third; y: 48px; width: root.third; height: 110px; title: "Convert"; icon: @image-url("icons/convert.svg"); lit: App.drop-over == 2 && root.able; opacity: root.able ? 1 : 0.5;
+            detail: !root.able ? "Not for this kind of file" : App.drop-kinds.length == 1 ? "To " + App.drop-kinds[0] : App.drop-kinds.length == 2 ? App.drop-kinds[0] + " or " + App.drop-kinds[1] : App.drop-kinds[0] + ", " + App.drop-kinds[1] + " or " + App.drop-kinds[2];
+        }
+    }
+    if App.drop-step == 1: Enter {
+        property <length> each: (parent.width - 48px - (App.drop-kinds.length - 1) * 12px) / max(1, App.drop-kinds.length);
+        for kind[i] in App.drop-kinds: Target {
+            x: 24px + i * (parent.each + 12px); y: 48px; width: parent.each; height: 110px; title: kind; icon: @image-url("icons/convert.svg");
+            detail: kind == "MP3" && App.drop-kinds[0] == "MP4" ? "Only the sound" : "Saved beside the original";
+            clicked => { App.convert-to(kind); }
+        }
+    }
+    if App.drop-step == 2: Enter {
+        Rectangle {
+            x: 64px; y: 84px; width: parent.width - 128px; height: 6px; border-radius: 3px; background: Theme.fill;
+            Rectangle { x: 0; width: max(6px, parent.width * App.drop-part); border-radius: 3px; background: Theme.accent; animate width { duration: 200ms; easing: Theme.settle; } }
+        }
+        Txt { x: 32px; y: 106px; width: parent.width - 64px; horizontal-alignment: center; text: "It goes on your shelf when it is ready. You can close the notch."; font-size: 14px; quiet: true; }
+    }
+    if App.drop-step == 3: Enter {
+        Txt { x: 32px; y: 84px; width: parent.width - 64px; horizontal-alignment: center; text: "Windows can't read it, or its folder is locked. The original is unchanged."; font-size: 14px; quiet: true; }
     }
 }
 
@@ -689,16 +740,17 @@ export component NotchWindow inherits Window {
 
     property <bool> resting: App.view == "rest";
     property <bool> banner: App.view == "ring" || App.view == "note" || App.view == "due";
-    property <bool> open: !resting && !banner;
+    property <bool> open: !resting && !banner && App.view != "drop";
     property <float> scale: (resting ? Settings.small : Settings.big) / 100;
     property <bool> floats: Settings.shape == 1 || (Settings.shape == 2 && (!resting || App.near));
 
     property <bool> popped: resting && App.pill.id != "";
-    property <length> pill-width: App.pill.id == "volume" ? 258px : App.pill.id == "head" ? 300px : App.pill.id == "power" ? 190px : App.pill.id == "mic" ? 222px : 206px;
+    property <length> pill-width: App.pill.id == "volume" ? 258px : App.pill.id == "head" || App.pill.id == "copied" ? 300px : App.pill.id == "power" ? 190px : App.pill.id == "mic" ? 222px : 206px;
     property <length> rest-width: popped ? pill-width : 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
     pure function page-height(view: string) -> length {
         if (view == "rest") { return 36px; }
         if (view == "ring") { return 96px; }
+        if (view == "drop") { return 182px; }
         if (view == "note" || view == "due") { return 88px; }
         if (view == "jarvis") { return 314px; }
         if (view == "discord") { return App.in-call ? 262px : 194px; }
@@ -784,6 +836,7 @@ export component NotchWindow inherits Window {
             if App.view == "ring": Enter { Banner { kind: "ring"; title: App.caller; detail: "Incoming Discord call"; } }
             if App.view == "note": Enter { Banner { kind: "note"; title: App.caller; detail: App.message; } }
             if App.view == "due": Enter { Banner { kind: "due"; title: App.reminder; detail: App.reminder-at == "" ? "Reminder" : "Reminder, " + App.reminder-at; } }
+            if App.view == "drop": Enter { DropPage { width: 100%; height: 100%; } }
             if root.open: Enter {
                 property <int> before: (App.show-jarvis ? 1 : 0);
                 property <int> shown: before + (Settings.discord ? 1 : 0);

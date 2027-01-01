@@ -1,12 +1,12 @@
 //! Joins the interface to Windows: what opens, when it closes, and what each button does.
-use crate::{gauge, pills::{self, Seen}, spot, 
+use crate::{convert, gauge, pills::{self, Seen}, spot, 
     focus::Focus,
     lyrics::{self, Line},
     steam::Installed,
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, overlay, screens::{self, Screen}, shell, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
+    win::{Pixels, desktop, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, overlay, screens::{self, Screen}, shell, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta};
@@ -14,7 +14,7 @@ use slint::{
     CloseRequestResponse, Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
     winit_030::{EventResult, WinitWindowAccessor, winit::{event::WindowEvent, platform::windows::{CornerPreference, WindowAttributesExtWindows}}},
 };
-use std::{cell::RefCell, collections::VecDeque, fs, path::PathBuf, rc::Rc, sync::mpsc::Sender, time::{Duration, Instant}};
+use std::{cell::RefCell, collections::VecDeque, fs, path::{Path, PathBuf}, rc::Rc, sync::mpsc::Sender, time::{Duration, Instant}};
 use windows::Win32::{Foundation::{HWND, RECT}, System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize}};
 
 /// The size of the see-through window the notch moves around in.
@@ -80,6 +80,9 @@ struct State {
     last_slow: Instant,
     unsaved: Option<Instant>,
     pill_ends: Option<Instant>,
+    /// Files held over the notch, and the ones that were let go there.
+    hovering: Vec<PathBuf>,
+    dropped: Vec<PathBuf>,
     /// Set while the notch is being dragged or is still gliding into place.
     drag: Option<Drag>,
     /// What is playing and when that was read.
@@ -153,6 +156,11 @@ fn picture(pixels: &Option<Pixels>) -> (bool, Image) {
 fn tint(name: &str) -> Color {
     const TINTS: [u32; 6] = [0xff5b8def, 0xffe08a4f, 0xff58b57a, 0xffb18de6, 0xffe0727f, 0xff4bb3c4];
     Color::from_argb_encoded(TINTS[name.bytes().map(usize::from).sum::<usize>() % TINTS.len()])
+}
+
+/// False for what comes and goes by itself.
+fn is_page(view: &str) -> bool {
+    !matches!(view, "rest" | "ring" | "note" | "due" | "drop")
 }
 
 fn initial(name: &str) -> SharedString {
@@ -239,7 +247,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             last_page: "music".into(), inside: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, drag: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -361,10 +369,12 @@ impl Nova {
     }
 
     fn show_pill(&self, seen: &Seen) {
-        let words = seen.words();
-        self.app().set_pill(Pill { id: seen.id().into(), name: words.name.into(), state: words.state.into(), on: words.on, part: words.part });
         // A name takes longer to read than a switch.
-        let stay = if matches!(seen, Seen::Head(..) | Seen::Power(..)) { 2500 } else { 1500 };
+        self.pop(seen.id(), seen.words(), if matches!(seen, Seen::Head(..) | Seen::Power(..)) { 2500 } else { 1500 });
+    }
+
+    fn pop(&self, id: &str, words: pills::Words, stay: u64) {
+        self.app().set_pill(Pill { id: id.into(), name: words.name.into(), state: words.state.into(), on: words.on, part: words.part });
         self.s.borrow_mut().pill_ends = Some(Instant::now() + Duration::from_millis(stay));
     }
 
@@ -422,7 +432,7 @@ impl Nova {
             let s = &mut *self.s.borrow_mut();
             s.touched = Instant::now();
             s.sample = false;
-            if !matches!(page, "rest" | "ring" | "note" | "due") {
+            if is_page(page) {
                 s.last_page = page.into();
             }
         }
@@ -554,6 +564,9 @@ impl Nova {
         }
         if self.s.borrow().pill_ends.is_some_and(|end| now > end) {
             self.end_pill();
+        }
+        if view == "drop" && app.get_drop_step() == 0 {
+            app.set_drop_over(self.target());
         }
         self.run_timer(now);
         if slow {
@@ -818,6 +831,112 @@ impl Nova {
 
     fn file(&self, i: i32) -> Option<PathBuf> {
         self.s.borrow().files.get(i as usize).map(|f| f.0.clone())
+    }
+
+    fn keep(&self, paths: &[PathBuf]) {
+        {
+            let files = &mut self.s.borrow_mut().files;
+            files.retain(|f| !paths.contains(&f.0));
+            files.splice(0..0, paths.iter().map(|p| (p.clone(), None)));
+            files.truncate(20);
+        }
+        self.changed();
+        self.show_files();
+        for path in paths {
+            let _ = self.ask.send(Ask::FileIcon(path.clone()));
+        }
+    }
+
+    /// The target under the mouse: keep, copy or convert.
+    fn target(&self) -> i32 {
+        let (spot, scale) = (self.notch.window().position(), self.notch.window().scale_factor());
+        let at = (overlay::cursor().0 - spot.x) as f32 / scale - self.notch.get_body_left();
+        ((at * 3.0 / self.notch.get_body_width()) as i32).clamp(0, 2)
+    }
+
+    /// Windows names the files one by one, both when they come over the notch and when they are let go.
+    fn file_over(&self, path: &Path) {
+        // On its own page a file can only be meant for the shelf.
+        let app = self.app();
+        if app.get_view() == "files" {
+            return;
+        }
+        if app.get_view() != "drop" || app.get_drop_step() != 0 {
+            app.set_drop_step(0);
+            self.go("drop");
+        }
+        let s = &mut *self.s.borrow_mut();
+        s.hovering.push(path.into());
+        app.set_drop_name(convert::called(&s.hovering).into());
+        app.set_drop_kinds(list(convert::choices(&s.hovering).into_iter().map(Into::into)));
+    }
+
+    fn files_gone(&self) {
+        self.s.borrow_mut().hovering.clear();
+        if self.app().get_view() == "drop" && self.app().get_drop_step() == 0 {
+            self.go("rest");
+        }
+    }
+
+    fn file_dropped(self: &Rc<Self>, path: &Path) {
+        let first = { let s = &mut *self.s.borrow_mut(); s.hovering.clear(); s.dropped.push(path.into()); s.dropped.len() == 1 };
+        if first {
+            let (weak, target) = (Rc::downgrade(self), if self.app().get_view() == "files" { 0 } else { self.target() });
+            Timer::single_shot(Duration::ZERO, move || if let Some(n) = weak.upgrade() { n.files_dropped(target) });
+        }
+    }
+
+    fn files_dropped(&self, target: i32) {
+        let files = self.s.borrow().dropped.clone();
+        let app = self.app();
+        if target == 2 && !convert::choices(&files).is_empty() {
+            self.s.borrow_mut().touched = Instant::now();
+            return app.set_drop_step(1);
+        }
+        self.s.borrow_mut().dropped.clear();
+        match target {
+            0 => { self.keep(&files); self.go("files") }
+            1 => {
+                let done = shell::copy_files(&files);
+                self.go("rest");
+                self.pop("copied", pills::Words { name: convert::called(&files), state: if done { "Copied" } else { "Not copied" }.into(), on: done, part: 0.0 }, 2500);
+            }
+            _ => { self.s.borrow_mut().touched = Instant::now(); app.set_drop_step(3) }
+        }
+    }
+
+    fn convert(&self, to: String) {
+        let files = std::mem::take(&mut self.s.borrow_mut().dropped);
+        let app = self.app();
+        app.set_drop_step(2);
+        app.set_drop_part(0.0);
+        self.s.borrow_mut().touched = Instant::now();
+        std::thread::spawn(move || {
+            let count = files.len();
+            let made: Vec<PathBuf> = files.iter().enumerate().filter_map(|(i, file)| {
+                let tell = move |part: f32| on_ui(move |n| n.app().set_drop_part((i as f32 + part) / count as f32));
+                let made = transform(file, &to, tell);
+                on_ui(move |n| n.app().set_drop_part((i + 1) as f32 / count as f32));
+                made
+            }).collect();
+            on_ui(move |n| n.converted(made, count));
+        });
+    }
+
+    /// Anything that was made goes on the shelf, also if the notch has closed in the meantime.
+    fn converted(&self, made: Vec<PathBuf>, asked: usize) {
+        let app = self.app();
+        let watching = app.get_view() == "drop" && app.get_drop_step() == 2;
+        self.keep(&made);
+        if watching && made.len() == asked {
+            self.go("files");
+        } else if watching {
+            self.s.borrow_mut().touched = Instant::now();
+            app.set_drop_step(3);
+        } else if app.get_view() == "rest" {
+            let all = made.len() == asked;
+            self.pop("copied", pills::Words { name: if all { convert::called(&made) } else { app.get_drop_name().into() }, state: if all { "Ready" } else { "Not converted" }.into(), on: all, part: 0.0 }, 2500);
+        }
     }
 
     fn show_files(&self) {
@@ -1199,7 +1318,7 @@ impl Nova {
         let view = self.app().get_view();
         let place = Place {
             desk: shown.then(|| (self.desk.global::<App>().get_panel().into(), [spot.x, spot.y, size.width as i32, size.height as i32], window.is_maximized())),
-            page: Some(view.to_string()).filter(|v| !matches!(v.as_str(), "rest" | "ring" | "note" | "due")),
+            page: Some(view.to_string()).filter(|v| is_page(v)),
         };
         self.loading(true);
         if std::env::current_exe().and_then(|e| std::process::Command::new(e).args(["--restart", &place.to_words()]).spawn()).is_err() {
@@ -1465,7 +1584,7 @@ impl Nova {
                 // Opening a file can let Windows run other messages first, so nothing may still be borrowed.
                 if let Some(path) = n.file(i) { shell::open(&path, ""); }
             };
-            on_copy_file => |n, i| if let Some(path) = n.file(i) { shell::copy_file(&path); };
+            on_copy_file => |n, i| if let Some(path) = n.file(i) { shell::copy_files(&[path]); };
             on_remove_file => |n, i| {
                 if (i as usize) < n.s.borrow().files.len() { n.s.borrow_mut().files.remove(i as usize); }
                 n.changed();
@@ -1500,6 +1619,7 @@ impl Nova {
             on_preview => |n, kind| n.preview(&kind);
             on_grab_notch => |n| n.grab();
             on_drop_notch => |n| if let Some(drag) = &mut n.s.borrow_mut().drag { drag.held = false };
+            on_convert_to => |n, to| n.convert(to.into());
             on_switch_pill => |n, id| {
                 {
                     let off = &mut n.s.borrow_mut().data.pills_off;
@@ -1570,18 +1690,9 @@ impl Nova {
         self.notch.window().on_winit_window_event(move |_, event| {
             let Some(n) = weak.upgrade() else { return EventResult::Propagate };
             match event {
-                WindowEvent::HoveredFile(_) if n.app().get_view() != "files" => n.go("files"),
-                WindowEvent::DroppedFile(path) => {
-                    {
-                        let files = &mut n.s.borrow_mut().files;
-                        files.retain(|f| f.0 != *path);
-                        files.insert(0, (path.clone(), None));
-                        files.truncate(20);
-                    }
-                    n.changed();
-                    n.show_files();
-                    let _ = n.ask.send(Ask::FileIcon(path.clone()));
-                }
+                WindowEvent::HoveredFile(path) => n.file_over(path),
+                WindowEvent::HoveredFileCancelled => n.files_gone(),
+                WindowEvent::DroppedFile(path) => n.file_dropped(path),
                 _ => {}
             }
             EventResult::Propagate

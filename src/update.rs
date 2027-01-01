@@ -233,7 +233,9 @@ pub fn clean_up() {
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(5));
         if let Some(home) = home() {
+            // There are two if a build was put in place twice without a restart in between.
             let _ = fs::remove_file(home.join("Nova Desk.old"));
+            let _ = fs::remove_file(home.join("Nova Desk.old2"));
         }
         leave_cloud();
         // A build can also be put in place by hand, without the installer.

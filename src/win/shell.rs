@@ -115,9 +115,19 @@ fn parcel(path: &Path) -> Result<IDataObject> {
     unsafe { SHCreateItemFromParsingName::<_, _, IShellItem>(&wide(path), None)?.BindToHandler(None, &BHID_DataObject) }
 }
 
-/// Puts the file itself on the clipboard, to paste in a folder or a chat.
-pub fn copy_file(path: &Path) -> bool {
-    unsafe { parcel(path).and_then(|p| { OleSetClipboard(&p)?; OleFlushClipboard() }).is_ok() }
+/// The same for several files at once.
+fn parcels(paths: &[PathBuf]) -> Result<IDataObject> {
+    unsafe {
+        let ids: Vec<_> = paths.iter().map(|p| ILCreateFromPathW(&wide(p)).cast_const()).filter(|id| !id.is_null()).collect();
+        let all = SHCreateShellItemArrayFromIDLists(&ids).and_then(|all| all.BindToHandler(None, &BHID_DataObject));
+        ids.into_iter().for_each(|id| ILFree(Some(id)));
+        all
+    }
+}
+
+/// Puts the files themselves on the clipboard, to paste in a folder or a chat.
+pub fn copy_files(paths: &[PathBuf]) -> bool {
+    unsafe { parcels(paths).and_then(|p| { OleSetClipboard(&p)?; OleFlushClipboard() }).is_ok() }
 }
 
 /// Drags the file out of the notch. Returns once it is dropped or let go. The file itself never moves.

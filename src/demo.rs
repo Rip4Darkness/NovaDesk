@@ -128,6 +128,11 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
         let has = |k: &str| extras.split(',').any(|e| e == k);
         let number = |k: &str| extras.split(',').find_map(|e| e.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
         for app in [n.global::<App>(), d.global::<App>()] {
+            app.set_drop_step(number("step").unwrap_or(0));
+            app.set_drop_over(number("over").unwrap_or(-1));
+            app.set_drop_name("holiday.mov".into());
+            app.set_drop_kinds(list(if has("zip") { Vec::new() } else { vec!["MP4".into(), "MP3".into()] }));
+            app.set_drop_part(0.4);
             let pill = extras.split(',').find_map(|e| pills::Seen::sample(e.strip_prefix("pill=")?)).map(|seen| { let w = seen.words(); Pill { id: seen.id().into(), name: w.name.into(), state: w.state.into(), on: w.on, part: w.part } });
             app.set_pill(pill.unwrap_or_default());
             let (corner, half) = (number("corner").unwrap_or(0), 3.19 * number("big").unwrap_or(100) as f32 + if number("shape").unwrap_or(0) > 0 { 12.0 } else { 0.0 });

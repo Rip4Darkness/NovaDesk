@@ -16,6 +16,14 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Dropping files on the notch
+
+- On `dev/v1.0.0`. Holding a file over the notch opens the `drop` view with Keep, Copy and Convert (`DropPage` in `ui/notch.slint`, `file_over` to `converted` in `src/app.rs`). Winit gives no position during a drag, so the target comes from the mouse's own position. On the Files page a file still goes straight to the shelf.
+- Converting: `src/convert.rs` says what can become what, `src/win/convert.rs` does it. Pictures go through Windows Imaging, sound and video through Windows' own transcoder, on a thread of their own. The result is saved beside the original and never over another file.
+- Checked under Wine with a real drag from its file manager: highlight, drop, PNG to JPG, and the result on the shelf. A test converts pictures both ways. Sound and video can't be tried under Wine and need the owner's PC.
+- The owner wants Nova Desk to be more than a notch, with widgets pinned to the taskbar. They chose the order: home page in the notch first, then the taskbar. Build the widgets so both can use them.
+- Next: the home page (music, clock, favourite apps, the date with to-dos).
+
 ### 2027-01-01 · Claude (cloud) · Pop-ups and a movable notch
 
 - On `dev/v1.0.0`. The owner picked three builds from reference videos, in this order: quick pop-ups in the small notch (done), dropping files on the notch, and a home page with widgets. They then asked to be able to move the notch (done).

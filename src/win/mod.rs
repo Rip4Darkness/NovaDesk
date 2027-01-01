@@ -1,5 +1,6 @@
 //! Everything that talks to Windows.
 pub mod audio;
+pub mod convert;
 pub mod desktop;
 pub mod keys;
 pub mod looks;

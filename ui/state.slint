@@ -51,6 +51,13 @@ export global App {
     callback grab-notch;
     callback drop-notch;
     in property <string> time: "";
+    // Files held over the notch. Step 0: where to drop them, 1: what to turn them into, 2: working on it, 3: it didn't work.
+    in property <int> drop-step: 0;
+    in property <int> drop-over: -1;
+    in property <string> drop-name: "";
+    in property <[string]> drop-kinds;
+    in property <float> drop-part: 0;
+    callback convert-to(string);
     in property <Pill> pill; // no id: nothing to show
     in property <[PillSwitch]> pills;
     // Calls

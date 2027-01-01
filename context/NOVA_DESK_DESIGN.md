@@ -39,6 +39,11 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 
 - Volume, mute, microphone, Caps Lock, Num Lock, headphones and charging take the small notch's place for a second and a half: what it is on the left, how it stands on the right. Each has its own switch, and off means it isn't listened for at all. They never open the notch and never show over an open page.
 
+## Dropping files
+
+- A file held over the notch gets three big targets and nothing else: Keep, Copy and Convert. Convert dims when that kind of file can't be converted, and only offers formats Windows can make by itself.
+- The original never changes. A conversion carries on when the notch closes, and its result waits on the shelf.
+
 ## Moving the notch
 
 - A small handle at the top of the open notch drags it along the top edge. It snaps to the centre and to both corners, and the small notch then rests where the open one was left.

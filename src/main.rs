@@ -2,6 +2,8 @@
 slint::include_modules!();
 #[cfg(windows)]
 mod app;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod convert;
 mod demo;
 mod focus;
 mod gauge;
