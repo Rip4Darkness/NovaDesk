@@ -24,6 +24,7 @@ Add new entries directly below this template.
 - Also: pop-ups morph, Escape and clicks outside close the notch (`escapes` and `down` in `tick`), icons are shrunk to size, the graphics card reading is fixed, and the Home tab shows the app icon.
 - Checked under Wine with a stand-in taskbar window of class `Shell_TrayWnd`. Debug builds read its child windows, because Wine's UI Automation finds nothing. Closing a card takes 2 seconds there, because Wine waits for a window manager that isn't there.
 - Tried by the owner on the real taskbar: widgets, music and the mouse's battery work. Four problems are first on the roadmap: widgets jump while the icons slide in, they don't move with the taskbar, the taskbar hides when the mouse goes up to an open card, and the mouse's battery disappears after a while.
+- Then released as v1.1.0, with the widgets behind the beta switch and the `beta` branch publishing betas.
 - Next: those four fixes, at the owner's request after 18:00 Toronto time on January 1. Then the connections and batteries on the roadmap.
 
 ### 2027-01-01 · Claude (cloud) · Home page and scrolling

@@ -1,8 +1,10 @@
 name: Beta build
 
-# Only runs when it is started by hand, on a branch such as dev/v1.0.0. It replaces the rolling prerelease v1.0.0-beta.
+# Runs for every push to the beta branch. It replaces the one prerelease, which everyone with "Beta builds" on gets.
 # Dev builds for the owner's PC are built locally with tools/build.sh.
 on:
+  push:
+    branches: [beta]
   workflow_dispatch:
 
 permissions:
@@ -27,8 +29,8 @@ jobs:
       - name: Number the build
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME#dev/}-beta"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta$ ]] || { echo "Expected dev/vX.Y.Z"; exit 1; }
+          # Not called beta, because a tag and a branch with one name get in each other's way.
+          tag=beta-build
           # Numbered from the release it builds on: 1.0.0.001, 1.0.0.002 and so on. Before the first release, from 0.9.0.
           if base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' HEAD 2>/dev/null); then
             range="$base..HEAD"

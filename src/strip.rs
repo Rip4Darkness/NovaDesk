@@ -77,7 +77,8 @@ impl Nova {
 
     /// Runs with every tick of the app. True while it has to run often, because the mouse is close.
     pub(super) fn tend_strip(self: &Rc<Self>, front: HWND, full: &Fullscreen) -> bool {
-        let wanted = !self.s.borrow().data.widgets.is_empty();
+        // Still in beta, so they wait for that switch.
+        let wanted = { let s = self.s.borrow(); s.data.beta && !s.data.widgets.is_empty() };
         if !wanted && self.strip.get().is_none() {
             return false;
         }
@@ -148,7 +149,7 @@ impl Nova {
             s.strip.scale = scale;
             let own = |x: i32| (x - bar.left) as f32 / scale;
             let taken: Vec<_> = s.strip.found.taken.iter().map(|(l, r)| (own(*l), own(*r))).collect();
-            let on: Vec<_> = bar::ALL.iter().filter(|w| s.data.widgets.contains(w.0)).collect();
+            let on: Vec<_> = bar::ALL.iter().filter(|w| s.data.beta && s.data.widgets.contains(w.0)).collect();
             let sizes: Vec<_> = on.iter().map(|w| (bar::width(w.0, s.strip.batteries, s.data.battery_names), s.data.widgets_at.get(w.0).copied())).collect();
             let spots = bar::lay(&sizes, &bar::gaps(own(bar.right), &taken));
             let known = bar.right > bar.left;

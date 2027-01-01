@@ -2,7 +2,7 @@
 
 Detail for finished work, by version. Search with grep.
 
-## After v1.0.0 (not released)
+## v1.1.0 (January 1, 2027)
 
 - **Credit:** "Built by NordStack Labs" at the bottom of the app window's sidebar, with a link to the website. Checked in six themes in the demo.
 

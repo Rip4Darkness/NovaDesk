@@ -196,17 +196,20 @@ component AlertsPanel inherits VerticalLayout {
 
 component WidgetsPanel inherits VerticalLayout {
     alignment: start; spacing: 16px;
-    VerticalLayout {
+    Card {
+        FlipRow { first: true; title: "Taskbar widgets are in beta"; detail: "Turning this on also brings beta builds"; on: Settings.beta; clicked => { Settings.beta = !Settings.beta; App.settings-changed(); } }
+    }
+    if Settings.beta: VerticalLayout {
         spacing: 8px;
         Txt { text: "Pin them to the free space on your taskbar"; font-size: 13px; font-weight: 600; quiet: true; }
         Card { for widget[i] in App.widgets: FlipRow { first: i == 0; title: widget.name; detail: widget.detail; on: widget.on; clicked => { App.switch-widget(widget.id); } } }
     }
-    Card {
+    if Settings.beta: Card {
         FlipRow { first: true; title: "Lock in place"; detail: "Off: drag a widget to move it along the taskbar"; on: Settings.widgets-locked; clicked => { Settings.widgets-locked = !Settings.widgets-locked; App.settings-changed(); } }
         FlipRow { title: "Names beside batteries"; detail: "Off: only an icon and the level"; on: Settings.battery-names; clicked => { Settings.battery-names = !Settings.battery-names; App.settings-changed(); } }
         Row { title: "Positions"; detail: "Line them all up again"; SmallButton { x: parent.width - self.width - 16px; y: 12px; text: "Reset"; label: "Reset positions"; clicked => { App.reset-widgets(); } } }
     }
-    Txt { text: App.widget-note; font-size: 13px; quiet: true; wrap: word-wrap; visible: App.widget-note != ""; }
+    if Settings.beta: Txt { text: App.widget-note; font-size: 13px; quiet: true; wrap: word-wrap; visible: App.widget-note != ""; }
 }
 
 component Keycap inherits Rectangle {
@@ -442,7 +445,7 @@ component UpdatesPanel inherits VerticalLayout {
             first: true; height: 68px; title: App.update-text; detail: App.installed-in; room: 200px;
             SmallButton { x: parent.width - self.width - 16px; height: 36px; primary: App.update-ready; text: App.update-ready ? "Install and restart" : "Check for updates"; clicked => { App.check-updates(); } }
         }
-        FlipRow { title: "Beta builds"; detail: "Get new things early, with more bugs"; on: Settings.beta; clicked => { Settings.beta = !Settings.beta; App.settings-changed(); } }
+        FlipRow { title: "Beta builds"; detail: "Get new things early, such as taskbar widgets, with more bugs"; on: Settings.beta; clicked => { Settings.beta = !Settings.beta; App.settings-changed(); } }
     }
     Card {
         Rectangle {

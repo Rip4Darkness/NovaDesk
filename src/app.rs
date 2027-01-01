@@ -439,10 +439,11 @@ impl Nova {
 
     /// The app window is the only place settings are changed, so it is the one that is read.
     fn settings_changed(&self) {
+        let early;
         {
             let set = self.desk.global::<Settings>();
             let s = &mut *self.s.borrow_mut();
-            let boot = s.data.boot;
+            let (boot, beta) = (s.data.boot, s.data.beta);
             s.data = Data {
                 show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), small: set.get_small(), big: set.get_big(),
                 calls: set.get_calls(), messages: set.get_messages(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
@@ -452,12 +453,16 @@ impl Nova {
                 theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(), pills_off: s.data.pills_off.clone(),
                 widgets: s.data.widgets.clone(), widgets_at: s.data.widgets_at.clone(), widgets_locked: set.get_widgets_locked(), battery_names: set.get_battery_names(),
             }.tidy();
+            early = s.data.beta && !beta;
             if boot != s.data.boot {
                 desktop::start_with_windows(s.data.boot);
             }
             s.unsaved = Some(Instant::now());
         }
         self.apply();
+        if early {
+            self.check_updates(true);
+        }
         let app = self.app();
         let (view, set) = (app.get_view(), self.notch.global::<Settings>());
         if (view == "discord" && !set.get_discord()) || (view == "steam" && !set.get_steam()) || (view == "jarvis" && !app.get_show_jarvis()) {

@@ -43,7 +43,7 @@ jobs:
           notes="release-notes/$TAG.md"
           title=$(head -n 1 "$notes" | tr -d '\r')
           gh release create "$TAG" "NovaDesk-Setup-$TAG.exe" NovaDesk-Setup.exe --target "$GITHUB_SHA" --title "${title#\# }" --notes-file "$notes" --latest
-          # The version is out, so its rolling beta is done.
-          gh release delete "$TAG-beta" --cleanup-tag --yes || true
+          # The version is newer than any beta, so the last one is done.
+          gh release delete beta-build --cleanup-tag --yes || true
           # Fast-forward only: GitHub refuses if main has commits that the release lacks.
           gh api -X PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false
