@@ -6,9 +6,10 @@ Planned work only. Finished work moves to [ARCHIVE.md](ARCHIVE.md).
 
 Planned for v1.0.0 but not in it. The app says that calls come later.
 
-- Batteries of more devices. HyperX headsets and nameless 2.4 GHz dongles tell Windows nothing, and their makers don't publish how to ask.
+- **Batteries of more brands** (owner): HyperX and Razer next to the Logitech and Bluetooth devices that work now. Windows gets no level from HyperX headsets or nameless 2.4 GHz dongles, so each brand needs its own way in: ask the device directly, or ask the brand's own app if it is installed and shares it. Start with the owner's HyperX Cloud III S. Work out the messages ourselves, because the known HyperX code is GPL. A nameless dongle may never work.
+- **Spotify connection** (owner), optional beside the Windows media controls, which stay for every other player. It can add the exact song for lyrics, the queue, liking a song and choosing the device. On Spotify's Personal tier an app works for its owner, who needs Premium, and five people added by hand. Everyone else needs the Business tier, which takes a verified registered business (checked January 1, 2027 in Spotify's access tiers page). Decide how other people get it before building.
 - Taskbar widgets on the other displays' taskbars. Only the main one has them.
-- Discord calls: who is in the call, mute, deafen, leave, alerts.
+- **Discord connection** (owner): who is in the call, mute, deafen, leave, alerts. Through the Discord app on the PC, never a bot. Needs a Discord application made by the owner.
 - Real blur behind the notch in the Liquid Glass theme. The app window asks Windows for blur already, but the notch is only see-through, because blur would cover its whole empty window.
 
 ## After the app
