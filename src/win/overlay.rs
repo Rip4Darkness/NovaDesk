@@ -5,7 +5,7 @@ use windows::{Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::{Dwm::*, Gdi::*},
     System::{LibraryLoader::{GetModuleHandleW, GetProcAddress}, Threading::GetCurrentThreadId},
-    UI::{Controls::MARGINS, Input::KeyboardAndMouse::ReleaseCapture, WindowsAndMessaging::*},
+    UI::{Controls::MARGINS, Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, VK_LBUTTON, VK_RBUTTON}, WindowsAndMessaging::*},
 }, core::{s, w}};
 
 pub fn handle(window: &slint::Window) -> Option<HWND> {
@@ -168,6 +168,11 @@ pub fn cursor() -> (i32, i32) {
         let _ = GetCursorPos(&mut at);
     }
     (at.x, at.y)
+}
+
+/// True while a mouse button is down. Both are asked, because people can swap them.
+pub fn pressing() -> bool {
+    [VK_LBUTTON, VK_RBUTTON].iter().any(|b| unsafe { GetAsyncKeyState(b.0 as i32) } < 0)
 }
 
 pub fn in_front() -> HWND {

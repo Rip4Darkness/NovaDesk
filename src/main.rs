@@ -14,6 +14,8 @@ mod lyrics;
 mod settings;
 #[cfg(windows)]
 mod setup;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod spot;
 mod steam;
 mod tasks;
 #[cfg(windows)]

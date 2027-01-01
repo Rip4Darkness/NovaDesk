@@ -718,47 +718,58 @@ export component NotchWindow inherits Window {
     out property <length> body-height: page-height(App.view) * scale;
     out property <length> body-top: App.tucked ? -body-height - 60px : floats ? 12px : 0px;
 
+    // The window stays around the open notch. In a corner, smaller sizes line up with the edge of the display instead.
+    property <length> gap: floats ? 12px : 0px;
+    pure function place(w: length) -> length {
+        return App.corner < 0 ? App.edge-left + gap : App.corner > 0 ? App.edge-right - gap - w : (root.width - w) / 2;
+    }
+    out property <length> body-left: place(body-width);
+
     property <length> w: body-width;
     property <length> h: body-height;
     property <length> t: body-top;
-    property <length> ear: floats ? 0px : 18px;
+    property <length> l: App.corner < 0 ? App.edge-left + gap-now : App.corner > 0 ? App.edge-right - gap-now - w : (root.width - w) / 2;
+    property <length> gap-now: gap;
     property <length> low: (resting ? 18px : banner ? 30px : 34px) * scale;
-    property <length> high: floats ? low : 0px;
+    // How each corner is cut. Above zero it is rounded, below zero it flares out to meet the edge of the display.
+    property <length> top-left: floats ? low : App.corner < 0 ? 0px : -18px;
+    property <length> top-right: floats ? low : App.corner > 0 ? 0px : -18px;
+    property <length> low-left: !floats && App.corner < 0 ? -18px : low;
+    property <length> low-right: !floats && App.corner > 0 ? -18px : low;
     animate w, h { duration: resting ? 280ms : 420ms; easing: resting ? cubic-bezier(0.65, 0, 0.35, 1) : Theme.glide; }
-    animate t { duration: 320ms; easing: Theme.settle; }
-    animate ear { duration: 140ms; easing: Theme.settle; }
-    animate high, low { duration: 320ms; easing: Theme.settle; }
+    animate t, gap-now { duration: 320ms; easing: Theme.settle; }
+    animate top-left, top-right, low-left, low-right { duration: 320ms; easing: Theme.settle; }
 
-    pure function outline(w: float, h: float, e: float, r: float, c: float) -> string {
-        // Ears curve out to the screen edge on a dock. On an island the same corners round inwards.
-        return "M " + (c > 0.5 ? 18 + c : 18 - e) + " 0 "
-            + (c > 0.5 ? "A " + c + " " + c + " 0 0 0 18 " + c : "A " + max(e, 0.01) + " " + max(e, 0.01) + " 0 0 1 18 " + e)
-            + " L 18 " + (h - r) + " A " + r + " " + r + " 0 0 0 " + (18 + r) + " " + h
-            + " L " + (18 + w - r) + " " + h + " A " + r + " " + r + " 0 0 0 " + (18 + w) + " " + (h - r)
-            + (c > 0.5 ? " L " + (18 + w) + " " + c + " A " + c + " " + c + " 0 0 0 " + (18 + w - c) + " 0"
-                       : " L " + (18 + w) + " " + e + " A " + max(e, 0.01) + " " + max(e, 0.01) + " 0 0 1 " + (18 + w + e) + " 0")
-            + " Z";
+    // Drawn 18 from the left of its picture, which leaves room for the flares.
+    pure function outline(w: float, h: float, tl: float, tr: float, bl: float, br: float) -> string {
+        return "M " + (18 + tl) + " 0 A " + max(abs(tl), 0.01) + " " + max(abs(tl), 0.01) + " 0 0 " + (tl > 0 ? 0 : 1) + " 18 " + abs(tl)
+            + " L 18 " + (h - bl) + " A " + max(abs(bl), 0.01) + " " + max(abs(bl), 0.01) + " 0 0 " + (bl > 0 ? 0 : 1) + " " + (18 + abs(bl)) + " " + h
+            + " L " + (18 + w - abs(br)) + " " + h + " A " + max(abs(br), 0.01) + " " + max(abs(br), 0.01) + " 0 0 " + (br > 0 ? 0 : 1) + " " + (18 + w) + " " + (h - br)
+            + " L " + (18 + w) + " " + abs(tr) + " A " + max(abs(tr), 0.01) + " " + max(abs(tr), 0.01) + " 0 0 " + (tr > 0 ? 0 : 1) + " " + (18 + w - tr) + " 0 Z";
     }
 
     Rectangle { // shadow
-        x: (parent.width - root.w) / 2; y: root.t; width: root.w; height: root.h;
+        x: root.l; y: root.t; width: root.w; height: root.h;
         border-radius: root.low;
         background: Theme.glass > 0 ? transparent : Theme.bot;
         drop-shadow-color: #04091266; drop-shadow-blur: 28px; drop-shadow-offset-y: 8px;
     }
     Path {
-        x: (parent.width - root.w) / 2 - 18px; y: root.t; width: root.w + 36px; height: root.h;
+        x: root.l - 18px; y: root.t; width: root.w + 36px; height: root.h + 18px;
         viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
-        commands: outline(root.w / 1px, root.h / 1px, root.ear / 1px, min(root.low, root.h / 2) / 1px, min(root.high, root.h / 2) / 1px);
-        fill: @linear-gradient(180deg, Theme.top 0%, Theme.mid 30%, Theme.bot 100%);
+        property <length> most: root.h / 2;
+        commands: outline(root.w / 1px, root.h / 1px, min(root.top-left, most) / 1px, min(root.top-right, most) / 1px, min(root.low-left, most) / 1px, min(root.low-right, most) / 1px);
+        property <float> part: root.h / self.height; // the flares below carry on in the last colour
+        fill: @linear-gradient(180deg, Theme.top 0%, Theme.mid 30% * part, Theme.bot 100% * part);
     }
     if Theme.glass > 0: Rectangle { // light caught in the rim of the glass
-        x: (parent.width - root.w) / 2; y: root.t - (root.floats ? 0px : 40px); width: root.w; height: root.h + (root.floats ? 0px : 40px);
+        property <length> past: root.floats ? 0px : 40px; // the sides that touch the display's edge have no rim
+        x: root.l - (App.corner < 0 ? past : 0px); y: root.t - past; width: root.w + (App.corner == 0 ? 0px : past); height: root.h + past;
         border-radius: root.low; border-width: 1px; opacity: Theme.glass;
         border-color: @linear-gradient(165deg, #ffffff66 0%, #ffffff1a 45%, #ffffff8c 100%);
     }
     Rectangle {
-        x: (parent.width - root.w) / 2; y: root.t; width: root.w; height: root.h;
+        x: root.l; y: root.t; width: root.w; height: root.h;
         border-radius: root.low;
         clip: true;
         Rectangle {
@@ -797,6 +808,21 @@ export component NotchWindow inherits Window {
                     PageTab { id: "pc"; label: "This PC"; icon: @image-url("icons/pc.svg"); }
                     PageTab { id: "quick"; label: "Quick buttons"; icon: @image-url("icons/quick.svg"); }
                     if Settings.steam: PageTab { id: "steam"; label: "Steam"; icon: @image-url("icons/steam.svg"); }
+                }
+                // Drags the notch along the top of the display.
+                grip := TouchArea {
+                    x: 0; y: 0; width: 100%; height: 14px;
+                    mouse-cursor: self.pressed ? grabbing : grab;
+                    accessible-role: button; accessible-label: "Move the notch";
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { App.grab-notch(); }
+                        if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { App.drop-notch(); }
+                    }
+                    Rectangle {
+                        width: grip.pressed ? 56px : 40px; height: 4px; y: 6px; border-radius: 2px; background: Theme.ink;
+                        opacity: grip.pressed ? 0.8 : grip.has-hover ? 0.55 : 0.22;
+                        animate width, opacity { duration: Theme.fade; easing: Theme.settle; }
+                    }
                 }
                 // At the far right, apart from the pages, because it opens the app window.
                 Tab { x: parent.width - 63px; y: 14px; label: "Settings"; icon: @image-url("icons/gear.svg"); clicked => { App.open-settings(); } }

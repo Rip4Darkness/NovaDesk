@@ -44,6 +44,12 @@ export global App {
     in property <bool> playing-game: false;
     in property <bool> near: false; // the mouse is on it
     in property <bool> tucked: false; // slid off the screen
+    // Where the display ends, seen from the notch's window, and the corner the notch sits in: -1 left, 1 right, 0 neither.
+    in property <length> edge-left: 0px;
+    in property <length> edge-right: 1040px;
+    in property <int> corner: 0;
+    callback grab-notch;
+    callback drop-notch;
     in property <string> time: "";
     in property <Pill> pill; // no id: nothing to show
     in property <[PillSwitch]> pills;

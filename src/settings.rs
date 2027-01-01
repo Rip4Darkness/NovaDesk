@@ -11,6 +11,8 @@ pub struct Data {
     pub shape: i32,
     /// The display's own id, so it is still right after monitors are unplugged or reordered.
     pub display: String,
+    /// Where the notch sits along the top edge, from the left corner (0) to the right one (1).
+    pub spot: f32,
     pub stay: f32,
     pub small: f32,
     pub big: f32,
@@ -47,7 +49,7 @@ pub struct Data {
 impl Default for Data {
     fn default() -> Self {
         Data {
-            show: true, games: true, hover: false, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
+            show: true, games: true, hover: false, shape: 0, display: String::new(), spot: 0.5, stay: 5.0, small: 100.0, big: 100.0,
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, lyrics: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
             game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(), pills_off: BTreeSet::new(),
@@ -61,6 +63,7 @@ impl Data {
         let fit = |v: f32, low: f32, high: f32, usual: f32| if v.is_finite() { v.clamp(low, high) } else { usual };
         self.focus = self.focus.clamp(1, 99);
         self.stay = fit(self.stay, 0.25, 30.0, 5.0);
+        self.spot = fit(self.spot, 0.0, 1.0, 0.5);
         self.small = fit(self.small, 80.0, 150.0, 100.0);
         self.big = fit(self.big, 60.0, 150.0, 100.0);
         self.shape = self.shape.clamp(0, 2);

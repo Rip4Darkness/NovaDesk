@@ -35,6 +35,15 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - Connections shows the real Discord and Steam logos.
 - Eight themes with Jarvis's names, each a slight gradient, and a ninth of our own: **Liquid Glass**, see-through with a bright rim. Dialogs and the welcome screen stay solid in it so they can be read.
 
+## Quick pop-ups
+
+- Volume, mute, microphone, Caps Lock, Num Lock, headphones and charging take the small notch's place for a second and a half: what it is on the left, how it stands on the right. Each has its own switch, and off means it isn't listened for at all. They never open the notch and never show over an open page.
+
+## Moving the notch
+
+- A small handle at the top of the open notch drags it along the top edge. It snaps to the centre and to both corners, and the small notch then rests where the open one was left.
+- In a corner, a dock has no curve into the top on the side that touches the display's edge, and curves into that side edge below instead. An island keeps its round corners and a gap on both sides.
+
 ## Lyrics
 
 - A button on the Music page, off at first because it needs the internet. While a song plays, the small notch shows its cover and the line being sung: the part that is over is bright, and a long line slides along. The Music page shows the line and the next one.

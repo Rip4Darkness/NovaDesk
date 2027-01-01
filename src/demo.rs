@@ -130,6 +130,10 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
         for app in [n.global::<App>(), d.global::<App>()] {
             let pill = extras.split(',').find_map(|e| pills::Seen::sample(e.strip_prefix("pill=")?)).map(|seen| { let w = seen.words(); Pill { id: seen.id().into(), name: w.name.into(), state: w.state.into(), on: w.on, part: w.part } });
             app.set_pill(pill.unwrap_or_default());
+            let (corner, half) = (number("corner").unwrap_or(0), 3.19 * number("big").unwrap_or(100) as f32 + if number("shape").unwrap_or(0) > 0 { 12.0 } else { 0.0 });
+            app.set_corner(corner);
+            app.set_edge_left(520.0 - half);
+            app.set_edge_right(520.0 + half);
             app.set_look(if has("none") { 0 } else { 2 });
             app.set_jarvis_open(has("jarvis"));
             app.set_in_call(has("call"));

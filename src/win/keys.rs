@@ -65,9 +65,11 @@ pub fn battery() -> Option<(bool, u8)> {
     (now.BatteryFlag & 128 == 0 && now.BatteryLifePercent <= 100).then_some((now.ACLineStatus == 1, now.BatteryLifePercent))
 }
 
-/// Caps Lock and Num Lock. A thread's own view of them goes stale while another app has the keyboard, and a new thread starts with the true one.
-fn locks() -> [bool; 2] {
-    std::thread::spawn(|| [VK_CAPITAL, VK_NUMLOCK].map(|key| unsafe { GetKeyState(key.0 as i32) } & 1 != 0)).join().unwrap_or_default()
+/// Caps Lock and Num Lock, as a new thread sees them and as this one does. This thread's own view can go stale while another app
+/// has the keyboard. A new thread starts with the true one on Windows, but with nothing under Wine.
+fn locks() -> [[bool; 2]; 2] {
+    let look = || [VK_CAPITAL, VK_NUMLOCK].map(|key| unsafe { GetKeyState(key.0 as i32) } & 1 != 0);
+    [std::thread::spawn(look).join().unwrap_or_default(), look()]
 }
 
 /// Has Windows report key presses to this window, or stops it. Only the two lock keys are ever looked at.
@@ -141,11 +143,10 @@ fn run(keys: Receiver<(u32, Vec<Wanted>)>, ready: Sender<u32>, heard: impl Fn(He
                         std::thread::sleep(std::time::Duration::from_millis(30));
                         let new = locks();
                         let old = std::mem::replace(known, new);
-                        if new[0] != old[0] {
-                            heard(Heard::Saw(Seen::Caps(new[0])));
-                        }
-                        if new[1] != old[1] {
-                            heard(Heard::Saw(Seen::Num(new[1])));
+                        for (key, seen) in [Seen::Caps, Seen::Num].into_iter().enumerate() {
+                            if let Some(view) = (0..2).find(|v| new[*v][key] != old[*v][key]) {
+                                heard(Heard::Saw(seen(new[view][key])));
+                            }
                         }
                     }
                     DispatchMessageW(&msg);
@@ -235,5 +236,34 @@ pub fn copy(text: &str) -> bool {
         let done = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(memory.0))).is_ok();
         let _ = CloseClipboard();
         done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn press(key: VIRTUAL_KEY) {
+        let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() } } };
+        unsafe { SendInput(&[key(Default::default()), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
+    }
+
+    #[test]
+    fn hears_caps_lock_only_while_asked_to() {
+        let (send, heard) = channel();
+        let keys = Keys::listen(move |h| if let Heard::Saw(seen) = h { let _ = send.send(seen); });
+        keys.watch(true, false);
+        std::thread::sleep(Duration::from_millis(300));
+        press(VK_CAPITAL);
+        let first = heard.recv_timeout(Duration::from_secs(2));
+        press(VK_CAPITAL);
+        let second = heard.recv_timeout(Duration::from_secs(2));
+        assert!(matches!((&first, &second), (Ok(Seen::Caps(a)), Ok(Seen::Caps(b))) if a != b), "{first:?} {second:?}");
+        keys.watch(false, false);
+        std::thread::sleep(Duration::from_millis(300));
+        press(VK_CAPITAL);
+        press(VK_CAPITAL);
+        assert!(heard.recv_timeout(Duration::from_millis(500)).is_err());
     }
 }

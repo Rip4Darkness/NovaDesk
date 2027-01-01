@@ -16,6 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Pop-ups and a movable notch
+
+- On `dev/v1.0.0`. The owner picked three builds from reference videos, in this order: quick pop-ups in the small notch (done), dropping files on the notch, and a home page with widgets. They then asked to be able to move the notch (done).
+- Pop-ups: `src/pills.rs` (names and words), `src/win/sounds.rs` (volume, microphone, headphones), `src/win/keys.rs` (`watch`: lock keys through raw input, charger), `Popped` in `ui/notch.slint`, switches in `AlertsPanel`. All of it is events. A pop-up that is off isn't asked for from Windows.
+- Moving: `src/spot.rs`, and `grab` and `glide` in `src/app.rs`. The whole window moves. `App.corner` and `App.edge-left/right` tell the interface how to line up and shape a corner.
+- Checked under Wine: dragging, snapping to the centre and both corners, reopening there, and that Caps Lock is heard (a test does this). Wine has no sound device or battery, so volume, mute, microphone, headphones and charging pop-ups have only been seen with made-up data. The owner has to confirm those on real Windows.
+- Headphones show no battery level: Windows has no dependable, documented way to read it.
+- Next: file targets when a file is dragged to the notch (keep, copy, convert), then the home page.
+
 ### 2027-01-01 · Claude (cloud) · NordStack Labs credit
 
 - The app window says "Built by NordStack Labs" at the bottom of the sidebar, and the name opens the website (`App.open-maker`). It is blue in every theme (`Theme.link`) with a small arrow, as the owner asked. It is on `dev/v1.0.0` only, not in the v1.0.0 release.

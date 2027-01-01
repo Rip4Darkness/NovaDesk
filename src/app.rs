@@ -1,5 +1,5 @@
 //! Joins the interface to Windows: what opens, when it closes, and what each button does.
-use crate::{gauge, pills::{self, Seen}, 
+use crate::{gauge, pills::{self, Seen}, spot, 
     focus::Focus,
     lyrics::{self, Line},
     steam::Installed,
@@ -19,6 +19,9 @@ use windows::Win32::{Foundation::{HWND, RECT}, System::WinRT::{RO_INIT_MULTITHRE
 
 /// The size of the see-through window the notch moves around in.
 const ROOM: (f32, f32) = (1040.0, 620.0);
+/// How wide the open notch is at 100%, and the space an island keeps around itself.
+const OPEN: f32 = 638.0;
+const GAP: f32 = 12.0;
 /// How far below the notch's edge still counts as being on it.
 const EDGE: f32 = 6.0;
 /// The Liquid Glass theme's place in the list.
@@ -31,6 +34,7 @@ struct Nova {
     ask: Sender<Ask>,
     keys: Option<Keys>,
     sounds: Sounds,
+    mover: Timer,
     /// Moves the lyrics along. It only runs while they can be seen.
     singer: Timer,
     s: RefCell<State>,
@@ -76,6 +80,8 @@ struct State {
     last_slow: Instant,
     unsaved: Option<Instant>,
     pill_ends: Option<Instant>,
+    /// Set while the notch is being dragged or is still gliding into place.
+    drag: Option<Drag>,
     /// What is playing and when that was read.
     song: Option<(Song, Instant)>,
     /// The song the words below belong to.
@@ -94,6 +100,16 @@ struct Look {
     on: [bool; PIECES.len()],
     /// Which parts are on in the person's own settings.
     own: [bool; PIECES.len()],
+}
+
+/// The open notch on its way along the top edge. Lengths are in the interface's own units.
+struct Drag {
+    held: bool,
+    moved: bool,
+    /// Where the mouse was, in the screen's pixels, and where the notch's middle was when it was picked up.
+    mouse: i32,
+    from: f32,
+    at: f32,
 }
 
 /// The shortcut being changed in the dialog.
@@ -218,11 +234,12 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
         sounds: Sounds::listen(|seen| on_ui(|n| n.saw(seen))),
         singer: Timer::default(),
+        mover: Timer::default(),
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             last_page: "music".into(), inside: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, drag: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -367,7 +384,7 @@ impl Nova {
                 show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), small: set.get_small(), big: set.get_big(),
                 calls: set.get_calls(), messages: set.get_messages(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
-                display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
+                spot: s.data.spot, display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !self.desk.global::<App>().get_welcome(),
                 theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(), pills_off: s.data.pills_off.clone(),
             }.tidy();
@@ -483,12 +500,13 @@ impl Nova {
             let scale = self.notch.window().scale_factor();
             let spot = self.notch.window().position();
             let (x, y) = overlay::cursor();
-            let middle = spot.x as f32 + ROOM.0 * scale / 2.0;
             let half = self.notch.get_body_width() * scale / 2.0;
+            let middle = spot.x as f32 + self.notch.get_body_left() * scale + half;
+            let held = self.s.borrow().drag.as_ref().is_some_and(|d| d.held);
             let bottom = (self.notch.get_body_top() + self.notch.get_body_height()) * scale;
             let (dx, dy) = ((x as f32 - middle).abs(), y as f32 - spot.y as f32);
             // The gap above an island belongs to it, so reaching for the screen edge can't make it flicker.
-            let on = !playing && !tucked && dx <= half && (-1.0..=bottom + if app.get_near() { EDGE * scale } else { 0.0 }).contains(&dy);
+            let on = held || !playing && !tucked && dx <= half && (-1.0..=bottom + if app.get_near() { EDGE * scale } else { 0.0 }).contains(&dy);
             near = dx <= half + 300.0 * scale && (-1.0..=bottom + 200.0 * scale).contains(&dy);
             if app.get_near() != on {
                 app.set_near(on);
@@ -570,16 +588,101 @@ impl Nova {
             self.desk.global::<Settings>().set_display(chosen as i32);
         }
         let (screen, typing) = (s.screens[chosen].clone(), s.typing);
+        if s.drag.is_some() {
+            return;
+        }
+        let middle = Self::middle(&s.data, &screen);
         // Moving a window makes Windows call back into this program, so the state can't still be borrowed.
         drop(state);
+        self.show_edges(&screen);
+        let left = Self::left(&screen, middle);
         let (w, h) = ((ROOM.0 * screen.scale).round() as i32, (ROOM.1 * screen.scale).round() as i32);
-        let left = screen.area.left + (screen.area.right - screen.area.left - w) / 2;
         let Some(hwnd) = overlay::handle(self.notch.window()) else {
             // Not made yet, so this is where it will start.
             return self.notch.window().set_position(slint::PhysicalPosition::new(left, screen.area.top));
         };
         overlay::style(hwnd, true, typing);
         overlay::place(hwnd, RECT { left, top: screen.area.top, right: left + w, bottom: screen.area.top + h });
+    }
+
+    /// Half the open notch's width, and how far an island stays from the edges.
+    fn open_size(data: &Data) -> (f32, f32) {
+        (OPEN * data.big / 200.0, if data.shape == 0 { 0.0 } else { GAP })
+    }
+
+    fn middle(data: &Data, screen: &Screen) -> f32 {
+        let (half, gap) = Self::open_size(data);
+        spot::middle(data.spot, (screen.area.right - screen.area.left) as f32 / screen.scale, half, gap)
+    }
+
+    /// The window is kept around the middle of the open notch, in the screen's pixels.
+    fn left(screen: &Screen, middle: f32) -> i32 {
+        screen.area.left + ((middle - ROOM.0 / 2.0) * screen.scale).round() as i32
+    }
+
+    /// Tells the interface where the display ends, because in a corner the small notch lines up with that and not with the middle.
+    fn show_edges(&self, screen: &Screen) {
+        let (corner, left) = {
+            let s = self.s.borrow();
+            (if s.data.spot <= 0.0 { -1 } else if s.data.spot >= 1.0 { 1 } else { 0 }, ROOM.0 / 2.0 - Self::middle(&s.data, screen))
+        };
+        let app = self.app();
+        app.set_corner(corner);
+        app.set_edge_left(left);
+        app.set_edge_right(left + (screen.area.right - screen.area.left) as f32 / screen.scale);
+    }
+
+    fn screen(&self) -> Option<Screen> {
+        let s = self.s.borrow();
+        s.screens.iter().find(|d| d.id == s.data.display).or_else(|| s.screens.iter().find(|d| d.main)).or(s.screens.first()).cloned()
+    }
+
+    fn grab(self: &Rc<Self>) {
+        let Some(screen) = self.screen() else { return };
+        {
+            let s = &mut *self.s.borrow_mut();
+            let at = s.drag.as_ref().map_or_else(|| Self::middle(&s.data, &screen), |d| d.at);
+            s.drag = Some(Drag { held: true, moved: false, mouse: overlay::cursor().0, from: at, at });
+        }
+        let weak = Rc::downgrade(self);
+        self.mover.start(TimerMode::Repeated, Duration::from_millis(8), move || {
+            if let Some(n) = weak.upgrade() {
+                n.glide(&screen);
+            }
+        });
+    }
+
+    /// The whole window moves, so the notch needs no redrawing on the way.
+    fn glide(&self, screen: &Screen) {
+        let (at, done) = {
+            let s = &mut *self.s.borrow_mut();
+            let Some(drag) = &mut s.drag else { return self.mover.stop() };
+            // In case the release never arrives, such as when the PC locks.
+            drag.held &= overlay::pressing();
+            if drag.held {
+                s.touched = Instant::now();
+                let by = overlay::cursor().0 - drag.mouse;
+                drag.moved |= by.abs() as f32 > 4.0 * screen.scale;
+                if drag.moved {
+                    let wide = (screen.area.right - screen.area.left) as f32 / screen.scale;
+                    s.data.spot = spot::snap(drag.from + by as f32 / screen.scale, wide, Self::open_size(&s.data).0);
+                }
+            }
+            let to = Self::middle(&s.data, screen);
+            drag.at = if (to - drag.at).abs() < 0.5 { to } else { drag.at + (to - drag.at) * 0.35 };
+            (drag.at, !drag.held && drag.at == to)
+        };
+        self.show_edges(screen);
+        if let Some(hwnd) = overlay::handle(self.notch.window()) {
+            let left = Self::left(screen, at);
+            let (w, h) = ((ROOM.0 * screen.scale).round() as i32, (ROOM.1 * screen.scale).round() as i32);
+            overlay::place(hwnd, RECT { left, top: screen.area.top, right: left + w, bottom: screen.area.top + h });
+        }
+        if done {
+            self.mover.stop();
+            self.s.borrow_mut().drag = None;
+            self.changed();
+        }
     }
 
     fn start_typing(&self) {
@@ -1395,6 +1498,8 @@ impl Nova {
             on_settings_changed => |n| n.settings_changed();
             on_size_changed => |n, big| if big { n.open() } else { n.go("rest") };
             on_preview => |n, kind| n.preview(&kind);
+            on_grab_notch => |n| n.grab();
+            on_drop_notch => |n| if let Some(drag) = &mut n.s.borrow_mut().drag { drag.held = false };
             on_switch_pill => |n, id| {
                 {
                     let off = &mut n.s.borrow_mut().data.pills_off;
