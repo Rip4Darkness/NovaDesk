@@ -3,6 +3,8 @@ slint::include_modules!();
 #[cfg(windows)]
 mod app;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod bar;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod convert;
 mod demo;
 mod focus;
@@ -14,6 +16,7 @@ mod pills;
 mod recent;
 mod lyrics;
 mod settings;
+mod shrink;
 #[cfg(windows)]
 mod setup;
 #[cfg_attr(not(windows), allow(dead_code))]

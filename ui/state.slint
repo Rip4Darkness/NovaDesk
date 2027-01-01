@@ -7,10 +7,15 @@ export struct Mix { name: string, value: float, has-icon: bool, icon: image }
 export struct ShelfFile { name: string, tint: color, has-icon: bool, icon: image }
 export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool, id: int, hidden: bool }
 export struct Display { name: string, size: string, wide: float, tall: float }
-export struct Reading { title: string, detail: string, value: int, line: string, area: string }
+export struct Reading { id: string, title: string, detail: string, value: int, line: string, area: string }
 // A small pop-up in the resting notch. `part`: how full its bar is, 0 to 1.
 export struct Pill { id: string, name: string, state: string, on: bool, part: float }
 export struct PillSwitch { id: string, name: string, detail: string, on: bool }
+// A widget on the taskbar. `held`: it is being dragged, so it follows the mouse exactly.
+export struct Capsule { id: string, x: float, wide: float, held: bool }
+export struct Drive { name: string, free: string, detail: string, part: float }
+// `kind` is the icon: mouse, keys, head, pad, phone, or battery for anything else.
+export struct Battery { name: string, kind: string, level: int, charging: bool }
 export struct Bind { id: string, name: string, keys: string, caps: [string], changed: bool, on: bool }
 
 export global Settings {
@@ -33,6 +38,8 @@ export global Settings {
     in-out property <bool> discord: true;
     in-out property <bool> steam: true;
     in-out property <bool> lyrics: false;
+    in-out property <bool> widgets-locked: false;
+    in-out property <bool> battery-names: false;
 }
 
 // One part of Windows that a look changes. `need`: its mod isn't in Windhawk yet.
@@ -65,7 +72,10 @@ export global App {
     in property <length> pan-y;
     in property <int> pan-step: 0;
     in property <float> pan-by: 0;
-    in property <Pill> pill; // no id: nothing to show
+    in property <Pill> pill;
+    in property <bool> popped; // the pill shows in place of the time
+    in property <bool> pill-turn;
+    in property <image> small-cover; // for the round covers in the small notch and on the taskbar
     in property <[PillSwitch]> pills;
     // Calls
     in property <bool> in-call: false;
@@ -138,6 +148,23 @@ export global App {
     in property <bool> any-games;
     // 0 recent, 1 all, 2 hidden
     in property <int> game-filter: 1;
+    // Widgets on the taskbar, and the card that one opens
+    in property <[Capsule]> capsules;
+    in property <bool> bar-shown: false;
+    in property <string> card: "";
+    in property <[PillSwitch]> widgets;
+    in property <string> widget-note: "";
+    in property <[Drive]> drives;
+    in property <[Battery]> batteries;
+    in property <string> timer-left: "";
+    in property <float> timer-part: 1;
+    callback open-card(string);
+    callback grab-widget(string);
+    callback switch-widget(string);
+    callback reset-widgets;
+    callback open-drive(string);
+    callback open-task-manager;
+    callback widget-settings;
     // The app window
     in-out property <string> panel: "notch";
     in-out property <bool> welcome: false;

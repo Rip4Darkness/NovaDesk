@@ -1,0 +1,178 @@
+// The widgets on the taskbar, and the card that a click on one opens above it.
+import { Theme } from "theme.slint";
+import { Icon, Txt, Press, MorphIcon, TextButton, Enter } from "controls.slint";
+import { App, Settings, Capsule, Battery } from "state.slint";
+import { Gauge, MusicWidget, TodoWidget } from "notch.slint";
+
+// A small dial around an icon. It fills clockwise from the top.
+component Ring inherits Rectangle {
+    in property <float> part;
+    in property <color> ink;
+    in property <image> icon;
+    property <float> shown: clamp(part, 0, 0.999);
+    animate shown { duration: 500ms; easing: Theme.settle; }
+    width: 24px; height: 24px;
+    Path { viewbox-width: 24; viewbox-height: 24; commands: "M 12 1.5 A 10.5 10.5 0 1 1 11.99 1.5 Z"; stroke: root.ink.with-alpha(0.22); stroke-width: 2.4px; }
+    Path {
+        viewbox-width: 24; viewbox-height: 24; stroke: root.ink; stroke-width: 2.4px; stroke-line-cap: round; visible: root.shown > 0.005;
+        MoveTo { x: 12; y: 1.5; }
+        ArcTo { radius-x: 10.5; radius-y: 10.5; sweep: true; large-arc: root.shown > 0.5; x: 12 + 10.5 * sin(root.shown * 360deg); y: 12 - 10.5 * cos(root.shown * 360deg); }
+    }
+    Icon { source: root.icon; size: 13px; ink: root.ink; }
+}
+
+component DeviceIcon inherits Icon {
+    in property <Battery> device;
+    source: device.kind == "mouse" ? @image-url("icons/mouse.svg") : device.kind == "keys" ? @image-url("icons/keys.svg") : device.kind == "head" ? @image-url("icons/head.svg") : device.kind == "pad" ? @image-url("icons/pad.svg") : device.kind == "phone" ? @image-url("icons/handset.svg") : @image-url("icons/battery.svg");
+}
+
+component Dial inherits Rectangle {
+    in property <string> id;
+    in property <int> at;
+    in property <image> icon;
+    Ring { x: 8px; part: App.gauges[root.at].value / 100; ink: App.gauges[root.at].value >= 90 ? Theme.bad : Theme.hue(root.id); icon: root.icon; }
+    Txt { x: 39px; height: 100%; text: App.gauges.length > root.at ? App.gauges[root.at].value + "%" : "–"; font-size: 13px; font-weight: 600; }
+}
+
+component Pinned inherits Press {
+    in property <Capsule> state;
+    in property <length> room;
+    label: state.id == "cpu" ? "Processor" : state.id == "ram" ? "Memory" : state.id == "gpu" ? "Graphics card" : state.id == "disk" ? "Storage" : state.id == "timer" ? "Focus timer" : state.id == "todo" ? "To-do" : state.id == "battery" ? "Batteries" : "Music";
+    x: state.x * 1px; width: state.wide * 1px; height: min(36px, room - 8px); y: (room - self.height) / 2;
+    animate x { duration: state.held ? 0ms : 260ms; easing: Theme.settle; }
+    animate width { duration: 260ms; easing: Theme.settle; }
+    background: Theme.top.with-alpha(0.62);
+    border-width: 1px; border-color: App.card == state.id ? Theme.hue(state.id).with-alpha(0.7) : Theme.line;
+    clip: true;
+    drags: !Settings.widgets-locked;
+    pulled => { App.grab-widget(state.id); }
+    clicked => { App.open-card(state.id); }
+    menu => { App.widget-settings(); }
+    if state.id == "cpu": Dial { id: "cpu"; at: 0; icon: @image-url("icons/cpu.svg"); }
+    if state.id == "ram": Dial { id: "ram"; at: 1; icon: @image-url("icons/ram.svg"); }
+    if state.id == "gpu": Dial { id: "gpu"; at: 2; icon: @image-url("icons/gpu.svg"); }
+    if state.id == "disk": Rectangle {
+        Ring { x: 8px; part: App.drives[0].part; ink: App.drives[0].part >= 0.9 ? Theme.bad : Theme.hue("disk"); icon: @image-url("icons/disk.svg"); }
+        free := Txt { x: 39px; height: 100%; text: App.drives[0].free; font-size: 13px; font-weight: 600; }
+        Txt { x: free.x + free.preferred-width + 5px; height: 100%; text: "free"; font-size: 13px; quiet: true; }
+    }
+    if state.id == "timer": Rectangle {
+        Ring { x: 8px; part: App.timer-part; ink: Theme.hue("timer"); icon: @image-url("icons/focus.svg"); }
+        Txt { x: 39px; height: 100%; text: App.timer-left; font-size: 13px; font-weight: 600; quiet: !App.timer-on; }
+    }
+    if state.id == "todo": Rectangle {
+        Ring { x: 8px; part: 0; ink: Theme.hue("todo"); icon: @image-url("icons/todo.svg"); }
+        Txt { x: 39px; height: 100%; width: parent.width - 52px; overflow: elide; text: App.next-tasks.length > 0 ? App.next-tasks[0].text : "All done"; font-size: 13px; font-weight: 500; quiet: App.next-tasks.length == 0; }
+    }
+    if state.id == "music": Rectangle {
+        Rectangle {
+            x: 5px; width: 26px; height: 26px; border-radius: 13px; clip: true; background: Theme.fill;
+            if App.has-cover && App.has-song: Image { source: App.small-cover; width: 100%; height: 100%; image-fit: cover; }
+            if !(App.has-cover && App.has-song): Icon { source: @image-url("icons/music.svg"); size: 14px; ink: Theme.sub; }
+        }
+        Txt { x: 39px; height: 100%; width: parent.width - 79px; overflow: elide; text: App.has-song ? App.song : "Nothing playing"; font-size: 13px; font-weight: 500; quiet: !App.has-song; }
+        if App.has-song: Press {
+            x: parent.width - 33px; width: 28px; height: 28px; label: App.playing ? "Pause" : "Play";
+            clicked => { App.play-pause(); }
+            MorphIcon { on: App.playing; off-icon: @image-url("icons/play.svg"); on-icon: @image-url("icons/pause.svg"); ink: Theme.ink; size: 16px; }
+        }
+    }
+    if state.id == "battery": Rectangle {
+        property <length> each: App.batteries.length == 0 ? 0px : (root.width - 12px) / min(4, App.batteries.length);
+        for device[i] in App.batteries: Rectangle {
+            x: 6px + i * parent.each; width: parent.each; height: 100%;
+            property <color> ink: Theme.charge(device.level);
+            DeviceIcon { x: 7px; device: device; size: 17px; ink: parent.ink; }
+            if Settings.battery-names: Txt { x: 30px; height: 100%; width: parent.width - 74px; overflow: elide; text: device.name; font-size: 13px; }
+            Txt { x: parent.width - self.width - 5px; width: 38px; height: 100%; horizontal-alignment: right; text: device.level + "%"; color: parent.ink; font-size: 13px; font-weight: 600; }
+        }
+        if App.batteries.length == 0: Icon { source: @image-url("icons/battery.svg"); size: 17px; ink: Theme.sub; }
+    }
+}
+
+export component StripWindow inherits Window {
+    title: "Nova Desk taskbar";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    preferred-width: 1920px;
+    preferred-height: 48px;
+    default-font-family: Theme.font;
+    default-font-size: 15px;
+    property <float> turning: Theme.turn;
+    animate turning { duration: 400ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    changed turning => { Theme.blend = clamp(1 - (Theme.turn - turning), 0, 1); }
+    Rectangle {
+        opacity: App.bar-shown ? 1 : 0;
+        animate opacity { duration: App.bar-shown ? 180ms : 0ms; easing: Theme.settle; }
+        for capsule in App.capsules: Pinned { state: capsule; room: root.height; opacity: capsule.held ? 0 : 1; }
+        // The one being dragged passes over the others.
+        for capsule in App.capsules: Rectangle { if capsule.held: Pinned { state: capsule; room: root.height; background: Theme.solid; } }
+    }
+}
+
+component CardRow inherits Press {
+    in property <string> name;
+    in property <string> detail;
+    in property <float> part;
+    in property <color> ink;
+    label: name + ", " + detail;
+    height: 50px; radius: 12px; sinks: false;
+    Txt { x: 46px; y: 8px; width: parent.width - 56px - d.preferred-width - 8px; text: root.name; font-size: 14px; font-weight: 500; overflow: elide; }
+    d := Txt { x: parent.width - self.width - 10px; y: 8px; width: self.preferred-width; text: root.detail; font-size: 13px; quiet: true; }
+    Rectangle { x: 46px; y: 34px; width: parent.width - 56px; height: 5px; border-radius: 2.5px; background: root.ink.with-alpha(0.2); Rectangle { x: 0; width: parent.width * clamp(root.part, 0, 1); border-radius: 2.5px; background: root.ink; } }
+    @children
+}
+
+export component CardWindow inherits Window {
+    title: "Nova Desk card";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    default-font-size: 15px;
+    property <float> turning: Theme.turn;
+    animate turning { duration: 400ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    changed turning => { Theme.blend = clamp(1 - (Theme.turn - turning), 0, 1); }
+    preferred-width: 321px;
+    preferred-height: 200px;
+    // How tall the window has to be for what is in it.
+    out property <length> need:
+        App.card == "cpu" || App.card == "ram" ? 192px : App.card == "gpu" ? 318px : App.card == "disk" ? 24px + App.drives.length * 54px :
+        App.card == "battery" ? 24px + max(1, App.batteries.length) * 54px : App.card == "timer" ? 176px : App.card == "todo" ? 176px : 176px;
+    Rectangle {
+        border-radius: 22px; clip: true; border-width: 1px; border-color: Theme.line;
+        background: @linear-gradient(180deg, Theme.top 0%, Theme.mid 40%, Theme.bot 100%);
+        if App.card == "cpu" || App.card == "ram" || App.card == "gpu": Enter {
+            Gauge { x: 16px; y: 16px; state: App.gauges[App.card == "cpu" ? 0 : App.card == "ram" ? 1 : 2]; }
+            if App.card == "gpu": Gauge { x: 16px; y: 142px; state: App.gauges[3]; }
+            TextButton { x: 16px; y: parent.height - 50px; width: 289px; height: 36px; size: 14px; weight: 500; text: "Open Task Manager"; clicked => { App.open-task-manager(); } }
+        }
+        if App.card == "disk": Enter {
+            for drive[i] in App.drives: CardRow {
+                x: 12px; y: 12px + i * 54px; width: parent.width - 24px; name: drive.name; detail: drive.detail; part: drive.part; ink: drive.part >= 0.9 ? Theme.bad : Theme.hue("disk");
+                clicked => { App.open-drive(drive.name); }
+                Icon { x: 12px; source: @image-url("icons/disk.svg"); ink: parent.ink; }
+            }
+        }
+        if App.card == "battery": Enter {
+            for device[i] in App.batteries: CardRow {
+                x: 12px; y: 12px + i * 54px; width: parent.width - 24px; glows: false; name: device.name; detail: (device.charging ? "Charging, " : "") + device.level + "%"; part: device.level / 100; ink: Theme.charge(device.level);
+                DeviceIcon { x: 12px; device: device; ink: parent.ink; }
+            }
+            if App.batteries.length == 0: Txt { width: 100%; height: 100%; horizontal-alignment: center; text: "No batteries found"; font-size: 14px; quiet: true; }
+        }
+        if App.card == "timer": Enter {
+            Txt { x: 20px; y: 14px; height: 52px; text: App.timer-left; font-size: 42px; font-weight: 300; }
+            TextButton { x: parent.width - self.width - 16px; y: 20px; width: 96px; height: 40px; primary: true; text: "Start"; on-text: "Pause"; on: App.timer-on; clicked => { App.toggle-timer(); } }
+            Rectangle { x: 20px; y: 78px; width: parent.width - 40px; height: 5px; border-radius: 2.5px; background: Theme.hue("timer").with-alpha(0.2); Rectangle { x: 0; width: parent.width * App.timer-part; border-radius: 2.5px; background: Theme.hue("timer"); } }
+            HorizontalLayout {
+                x: 16px; y: 112px; width: parent.width - 32px; height: 36px; spacing: 6px;
+                for length in [15, 25, 50]: TextButton { height: 36px; size: 13px; pad: 10px; weight: 500; primary: App.timer-minutes == length; text: length + " min"; clicked => { App.set-timer(length); } }
+                TextButton { height: 36px; size: 13px; pad: 10px; weight: 500; text: "Reset"; clicked => { App.reset-timer(); } }
+            }
+        }
+        if App.card == "todo": Enter { TodoWidget { x: 16px; y: 16px; width: parent.width - 32px; height: 144px; } }
+        if App.card == "music": Enter { MusicWidget { x: 16px; y: 16px; width: parent.width - 32px; height: 144px; } }
+    }
+}

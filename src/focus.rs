@@ -17,6 +17,10 @@ impl Focus {
     pub fn left(&self, now: Instant) -> Duration {
         self.ends.map_or(self.length - self.spent, |e| e.saturating_duration_since(now))
     }
+    /// How much of the time is left, from 1 to 0.
+    pub fn part(&self, now: Instant) -> f32 {
+        self.left(now).as_secs_f32() / self.length.as_secs_f32()
+    }
     pub fn toggle(&mut self, now: Instant) {
         let left = self.left(now);
         match self.ends.take() {

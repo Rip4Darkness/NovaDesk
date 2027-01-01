@@ -16,7 +16,10 @@ pub fn handle(window: &slint::Window) -> Option<HWND> {
     })?
 }
 
-/// Makes the notch's window bare from its very first moment. Windows and apps that restyle windows look at a window
+/// Everything Nova Desk draws straight onto the screen. The app window is the only one that isn't bare.
+const BARE: [&str; 3] = ["Nova Desk notch", "Nova Desk taskbar", "Nova Desk card"];
+
+/// Makes those windows bare from its very first moment. Windows and apps that restyle windows look at a window
 /// while it is being made, and would give it a title bar or a blur. Call this on its thread before making it.
 pub fn bare_from_the_start() {
     unsafe {
@@ -31,8 +34,8 @@ unsafe extern "system" fn made(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         if code == HCBT_CREATEWND as i32 {
             let make = &*(*(l.0 as *const CBT_CREATEWNDW)).lpcs;
             let hwnd = HWND(w.0 as _);
-            // Names up to 0xffff are numbers and not text.
-            if make.lpszName.0 as usize > 0xffff && make.lpszName.to_string().is_ok_and(|n| n == "Nova Desk notch") {
+            // Names up to 0xffff are numbers and not text. All of these windows share one handler, so remembering one is enough.
+            if make.lpszName.0 as usize > 0xffff && make.lpszName.to_string().is_ok_and(|n| BARE.contains(&n.as_str())) {
                 BEFORE.store(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, bare as *const () as isize), Ordering::Relaxed);
             }
         }
@@ -153,6 +156,24 @@ pub fn drag(hwnd: HWND) {
 pub fn let_go(hwnd: HWND) {
     unsafe {
         let _ = PostMessageW(Some(hwnd), WM_LBUTTONUP, WPARAM(0), LPARAM(0));
+    }
+}
+
+pub fn shown(hwnd: HWND) -> bool {
+    unsafe { IsWindowVisible(hwnd).as_bool() }
+}
+
+/// Hides or shows a window without the window library, which would make a new one each time. A layered window counts as
+/// empty when it comes back and would stay out of sight, so it only becomes one again with the next call to `style`.
+pub fn show(hwnd: HWND, on: bool) {
+    unsafe {
+        if shown(hwnd) != on {
+            if on {
+                let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, old & !(WS_EX_LAYERED.0 as isize));
+            }
+            let _ = ShowWindow(hwnd, if on { SW_SHOWNA } else { SW_HIDE });
+        }
     }
 }
 

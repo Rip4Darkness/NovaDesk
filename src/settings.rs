@@ -44,6 +44,13 @@ pub struct Data {
     pub binds_off: BTreeSet<String>,
     /// Small pop-ups in the resting notch that are switched off.
     pub pills_off: BTreeSet<String>,
+    /// Widgets that are on the taskbar.
+    pub widgets: BTreeSet<String>,
+    /// Where a widget was dragged to, from the taskbar's left edge. The others line up by themselves.
+    pub widgets_at: BTreeMap<String, f32>,
+    pub widgets_locked: bool,
+    /// Names beside the batteries, and not only icons.
+    pub battery_names: bool,
 }
 
 impl Default for Data {
@@ -53,6 +60,7 @@ impl Default for Data {
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, lyrics: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
             game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(), pills_off: BTreeSet::new(),
+            widgets: BTreeSet::new(), widgets_at: BTreeMap::new(), widgets_locked: false, battery_names: false,
         }
     }
 }
@@ -69,6 +77,7 @@ impl Data {
         self.shape = self.shape.clamp(0, 2);
         self.game_filter = self.game_filter.clamp(0, 2);
         self.theme = self.theme.clamp(0, 8);
+        self.widgets_at.retain(|_, x| x.is_finite());
         self
     }
 }

@@ -11,6 +11,11 @@ Detail for finished work, by version. Search with grep.
 - **Scrolling:** scrollbars that can be dragged, scrolling with the middle mouse button, and panels in the app window that scroll when they don't fit. Checked under Wine.
 - **Dropping files:** holding a file over the notch offers Keep, Copy and Convert. Pictures become PNG or JPG, sound MP3, M4A or WAV, and video MP4 or MP3. Pictures checked under Wine with a real drag. Sound and video need real Windows.
 - **Movable notch:** drag the open notch by the handle at its top. It snaps to the centre and to both corners, where it takes a shape of its own, and stays where it was left. Checked under Wine.
+- **Graphics card reading:** some PCs list one card twice, once as a copy without counters. The page now picks the one Windows really counts. Tested with made-up counters. The owner's PC remains.
+- **Taskbar widgets:** music, processor, memory, graphics, storage, batteries, timer and to-do on the free part of the taskbar, each with a card. Dragged along the bar, lockable, and hidden with the taskbar or behind a fullscreen app. Checked under Wine with a stand-in taskbar: layout, dragging, lock, hide and return, cards, and clicks going through. A real taskbar, real batteries and Windhawk remain.
+- **Smoother pop-ups:** the time and the pop-up trade places while the notch changes width, where the text used to vanish at once. Checked frame by frame under Wine.
+- **Closing the notch:** Escape or a click outside makes it small. Checked under Wine.
+- **Sharp icons:** app icons, covers and file previews are shrunk to the exact size they are drawn at (`src/shrink.rs`). Tested for the shrinking itself. Real icons remain.
 
 ## v1.0.0 (January 1, 2027)
 

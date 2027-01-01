@@ -49,6 +49,13 @@ export global Theme {
     out property <color> link: now.light ? #0b62c4 : #7cc0ff;
     out property <color> bad: now.light ? #c62828 : #ff8d93;
     out property <color> good: now.light ? #2c7115 : #5fd48c;
+    out property <color> warn: now.light ? #946200 : #ffc94d;
+    // What is being measured keeps its colour everywhere, in every theme.
+    public pure function hue(what: string) -> color {
+        return what == "cpu" ? #5aa2ff : what == "ram" ? #ffb938 : what == "gpu" ? #3ed598 : what == "vram" ? #2cc4d8 : what == "disk" ? #b48cff : what == "timer" ? #ff8a5c : what == "todo" ? #ff7aa8 : accent;
+    }
+    // How full a battery is: green, yellow, then red.
+    public pure function charge(level: int) -> color { return level <= 20 ? bad : level <= 50 ? warn : good; }
     out property <color> leave: #f0616b;
     out property <color> leave-ink: #1f0508;
     out property <color> live: #46c97a;

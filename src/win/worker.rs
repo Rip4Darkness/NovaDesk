@@ -1,5 +1,5 @@
 //! One background thread for everything that could be slow. It only reads what the open page shows.
-use super::{Pixels, audio, desktop, media::{Order, Player, Song}, shell::{self, Found}, system::{self, Card, Load}};
+use super::{Pixels, audio, battery::{self, Battery}, desktop, media::{Order, Player, Song}, shell::{self, Found}, system::{self, Card, Load}};
 use crate::{gauge, recent, steam::{self, Installed}};
 use std::{collections::{HashMap, HashSet, VecDeque}, path::PathBuf, sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel}, time::{Duration, Instant}};
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
@@ -19,6 +19,8 @@ pub enum Ask {
     /// Mutes the microphone for every app, or unmutes it.
     Mic,
     FileIcon(PathBuf),
+    /// The widgets on the taskbar that can be seen, by id. None while it is hidden or covered.
+    Widgets(Vec<String>),
 }
 
 pub enum News {
@@ -32,26 +34,43 @@ pub enum News {
     Pinned(Vec<Found>),
     /// Name, detail and the readings so far for each box on the PC page.
     Load(Vec<Gauge>),
+    /// The same for the widgets on the taskbar, which read less often.
+    Small(Vec<Gauge>),
+    Drives(Vec<(String, u64, u64)>),
+    Batteries(Vec<Battery>),
     Games(Vec<(Installed, Option<Pixels>)>),
     FileIcon(PathBuf, Option<Pixels>),
 }
 
 #[derive(Clone, Default)]
 pub struct Gauge {
+    pub id: &'static str,
     pub title: &'static str,
     pub detail: String,
     pub values: VecDeque<f32>,
 }
 
-pub fn start(tell: impl Fn(News) + Send + 'static) -> Sender<Ask> {
+pub fn start(tell: impl Fn(News) + Copy + Send + 'static) -> Sender<Ask> {
     let (send, asks) = channel();
     std::thread::spawn(move || {
         unsafe {
             let _ = RoInitialize(RO_INIT_MULTITHREADED);
         }
-        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), covers: HashMap::new(), load: None, gauges: Vec::new(), follow: false, playing: false }.run(asks);
+        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), covers: HashMap::new(), load: None, gauges: Vec::new(), follow: false, playing: false, widgets: Vec::new(), small: Vec::new(), small_at: None, slow_at: None, slow_for: Vec::new() }.run(asks);
     });
     send
+}
+
+/// Puts the newest reading at the end of each graph.
+fn add(gauges: &mut Vec<Gauge>, now: Vec<(&'static str, &'static str, String, f32)>) {
+    gauges.resize_with(now.len(), Gauge::default);
+    for (gauge, (id, title, detail, value)) in gauges.iter_mut().zip(now) {
+        (gauge.id, gauge.title, gauge.detail) = (id, title, detail);
+        gauge.values.push_back(value);
+        if gauge.values.len() > gauge::KEEP {
+            gauge.values.pop_front();
+        }
+    }
 }
 
 struct Worker<T> {
@@ -69,9 +88,15 @@ struct Worker<T> {
     gauges: Vec<Gauge>,
     follow: bool,
     playing: bool,
+    widgets: Vec<String>,
+    small: Vec<Gauge>,
+    /// When the widgets were last read, and the ones that hardly change.
+    small_at: Option<Instant>,
+    slow_at: Option<Instant>,
+    slow_for: Vec<String>,
 }
 
-impl<T: Fn(News)> Worker<T> {
+impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
     fn run(mut self, asks: Receiver<Ask>) {
         let mut page = String::new();
         let (mut jarvis, mut looked) = (None, None::<Instant>);
@@ -86,13 +111,16 @@ impl<T: Fn(News)> Worker<T> {
                 }
             }
             let live = matches!(page.as_str(), "home" | "music" | "vol" | "pc");
-            match asks.recv_timeout(Duration::from_millis(match page.as_str() { "pc" => 500, _ if live || (self.follow && self.playing) => 1000, _ => 3000 })) {
+            let music = self.follow || self.pinned_here("music");
+            let pause = match page.as_str() { "pc" => 500, _ if live || (music && self.playing) => 1000, _ if self.widgets.is_empty() => 3000, _ => 2000 };
+            self.tend_widgets();
+            match asks.recv_timeout(Duration::from_millis(pause)) {
                 Ok(ask) => self.answer(ask, &mut page),
                 Err(RecvTimeoutError::Timeout) => {
                     if live {
                         self.refresh(&page);
                     }
-                    if self.follow && page != "music" && page != "home" {
+                    if music && page != "music" && page != "home" {
                         self.refresh("music");
                     }
                 }
@@ -106,11 +134,8 @@ impl<T: Fn(News)> Worker<T> {
             Ask::Page(new) => {
                 if new == "pc" {
                     self.gauges.clear();
-                    let mut load = Load::default();
-                    load.processor();
-                    self.load = Some((load, Card::find()));
-                    std::thread::sleep(Duration::from_millis(120));
-                } else {
+                    self.ready_load(true);
+                } else if !self.dials() {
                     self.load = None;
                 }
                 if new == "steam" {
@@ -157,9 +182,80 @@ impl<T: Fn(News)> Worker<T> {
                     self.refresh("music");
                 }
             }
+            Ask::Widgets(now) => {
+                let new = now.iter().any(|w| !self.widgets.contains(w));
+                self.widgets = now;
+                if self.dials() {
+                    self.ready_load(self.pinned_here("gpu"));
+                } else if page != "pc" {
+                    self.load = None;
+                }
+                if new {
+                    self.small_at = None;
+                    // A taskbar that hides itself brings the same ones back every time, and they don't change that fast.
+                    if self.widgets.iter().any(|w| !self.slow_for.contains(w)) {
+                        self.slow_at = None;
+                    }
+                    if self.pinned_here("music") {
+                        self.refresh("music");
+                    }
+                }
+            }
             Ask::FileIcon(path) => {
                 let icon = shell::file_icon(&path);
                 (self.tell)(News::FileIcon(path, icon));
+            }
+        }
+    }
+
+    fn pinned_here(&self, widget: &str) -> bool {
+        self.widgets.iter().any(|w| w == widget)
+    }
+
+    fn dials(&self) -> bool {
+        ["cpu", "ram", "gpu"].iter().any(|w| self.pinned_here(w))
+    }
+
+    /// Use is measured between two looks, so the first one is taken here.
+    fn ready_load(&mut self, card: bool) {
+        if self.load.is_none() {
+            let mut load = Load::default();
+            load.processor();
+            self.load = Some((load, None));
+            std::thread::sleep(Duration::from_millis(120));
+        }
+        if let Some((_, found)) = self.load.as_mut().filter(|l| card && l.1.is_none()) {
+            *found = Card::find();
+        }
+    }
+
+    fn read_load(&mut self) -> Vec<(&'static str, &'static str, String, f32)> {
+        let Some((load, card)) = &mut self.load else { return Vec::new() };
+        let (used, detail) = system::memory();
+        let mut now = vec![("cpu", "Processor", load.name.clone(), load.processor() as f32), ("ram", "Memory", detail, used as f32)];
+        if let Some(card) = card {
+            let (busy, filled, detail) = card.read();
+            now.extend([("gpu", "Graphics card", card.name.clone(), busy), ("vram", "Video memory", detail, filled)]);
+        }
+        now
+    }
+
+    /// Reads what the widgets on the taskbar show: the dials every two seconds, and the rest every minute.
+    fn tend_widgets(&mut self) {
+        let due = |last: Option<Instant>, ms| last.is_none_or(|l| l.elapsed() > Duration::from_millis(ms));
+        if self.dials() && due(self.small_at, 1900) {
+            self.small_at = Some(Instant::now());
+            let now = self.read_load();
+            add(&mut self.small, now);
+            (self.tell)(News::Small(self.small.clone()));
+        }
+        if !self.widgets.is_empty() && due(self.slow_at, 60_000) {
+            (self.slow_at, self.slow_for) = (Some(Instant::now()), self.widgets.clone());
+            (self.tell)(News::Drives(system::drives()));
+            if self.pinned_here("battery") {
+                // Devices can take a while to answer.
+                let tell = self.tell;
+                std::thread::spawn(move || tell(News::Batteries(battery::list())));
             }
         }
     }
@@ -197,21 +293,8 @@ impl<T: Fn(News)> Worker<T> {
                 (self.tell)(News::Mix(rows));
             }
             "pc" => {
-                let Some((load, card)) = &mut self.load else { return };
-                let (used, detail) = system::memory();
-                let mut now = vec![("Processor", load.name.clone(), load.processor() as f32), ("Memory", detail, used as f32)];
-                if let Some(card) = card {
-                    let (busy, filled, detail) = card.read();
-                    now.extend([("Graphics card", card.name.clone(), busy), ("Video memory", detail, filled)]);
-                }
-                self.gauges.resize_with(now.len(), Gauge::default);
-                for (gauge, (title, detail, value)) in self.gauges.iter_mut().zip(now) {
-                    (gauge.title, gauge.detail) = (title, detail);
-                    gauge.values.push_back(value);
-                    if gauge.values.len() > gauge::KEEP {
-                        gauge.values.pop_front();
-                    }
-                }
+                let now = self.read_load();
+                add(&mut self.gauges, now);
                 (self.tell)(News::Load(self.gauges.clone()));
             }
             _ => {}

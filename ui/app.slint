@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { App, Settings } from "state.slint";
 import { NotchWindow } from "notch.slint";
 import { DeskWindow } from "window.slint";
+import { StripWindow, CardWindow } from "strip.slint";
 import { SetupWindow, Step } from "setup.slint";
 
 export component Tray inherits SystemTrayIcon {
@@ -20,4 +21,4 @@ export component Tray inherits SystemTrayIcon {
     }
 }
 
-export { Theme, App, Settings, NotchWindow, DeskWindow, SetupWindow, Step }
+export { Theme, App, Settings, NotchWindow, DeskWindow, StripWindow, CardWindow, SetupWindow, Step }

@@ -10,6 +10,7 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - Each face carries a small red circle while that person is muted or deafened. Screen sharing and cameras are left out on purpose: seeing those needs a Discord bot, and Nova Desk must work without one.
 - It works over every app, including fullscreen games. While someone is playing, the mouse never hovers or clicks it and the game never pauses. In a game's menu, where the cursor is visible, it can be clicked.
 - "Stay open for" runs from 0.25 to 30 seconds. Small size 80 to 150%, open size 60 to 150%, both previewed live.
+- Escape or a click outside makes the open notch small. Escape is only taken from other apps while the notch or a widget's card is open, and never in a game.
 
 ## Controls
 
@@ -38,10 +39,19 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 ## Quick pop-ups
 
 - Volume, mute, microphone, Caps Lock, Num Lock, headphones and charging take the small notch's place for a second and a half: what it is on the left, how it stands on the right. Each has its own switch, and off means it isn't listened for at all. They never open the notch and never show over an open page.
+- The notch grows out of the time into the pop-up. Both keep their own width and fade and scale past each other, so no text jumps or vanishes (owner).
 
 ## Home page
 
 - The notch always opens here: music, a clock, the date, apps and the next to-dos, each in its own box. A click on a box opens its page, and the buttons inside work right there.
+
+## Taskbar widgets
+
+- The owner wants the app to be more than a notch. Small capsules lie over the free part of the main taskbar, each switched on by choice in the Widgets panel. None are on at first.
+- Each has a colour of its own, because the owner doesn't want everything black and white. Batteries are green, yellow or red by charge, compact or with the device's name.
+- They can be dragged along the taskbar and then locked in the app window. A widget never covers a button: it moves to the nearest free place, or hides and the Widgets panel says so.
+- They are a window of our own, never part of Explorer, so auto-hide, Windhawk and other taskbar apps keep working. They show only while the whole taskbar shows, and every click beside a widget reaches the taskbar.
+- A click opens a card above the widget, a right click opens the Widgets panel. Escape or a click outside closes the card.
 
 ## Scrolling
 

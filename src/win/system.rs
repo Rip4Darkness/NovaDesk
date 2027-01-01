@@ -6,9 +6,10 @@ use windows::{
         Foundation::*,
         Graphics::Dxgi::*,
         Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT},
+        Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
         System::{Performance::*, Registry::*, SystemInformation::*, Threading::*},
     },
-    core::{PCWSTR, w},
+    core::{HSTRING, PCWSTR, w},
 };
 
 pub struct Load {
@@ -49,6 +50,19 @@ pub fn memory() -> (i32, String) {
         let _ = GlobalMemoryStatusEx(&mut m);
     }
     (m.dwMemoryLoad as i32, gigabytes(m.ullTotalPhys - m.ullAvailPhys, m.ullTotalPhys))
+}
+
+/// Name, free and total bytes of every drive built into the PC. The one Windows is on comes first.
+pub fn drives() -> Vec<(String, u64, u64)> {
+    let own = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    let mut out: Vec<_> = ('A'..='Z').enumerate().filter(|(i, _)| unsafe { GetLogicalDrives() } & 1 << i != 0).filter_map(|(_, letter)| unsafe {
+        let root = HSTRING::from(format!("{letter}:\\"));
+        let (mut free, mut all) = (0, 0);
+        // 3 is a fixed drive, so a network share that is gone can't hold this up.
+        (GetDriveTypeW(&root) == 3 && GetDiskFreeSpaceExW(&root, Some(&mut free), Some(&mut all), None).is_ok() && all > 0).then(|| (format!("{letter}:"), free, all))
+    }).collect();
+    out.sort_by_key(|d| d.0 != own);
+    out
 }
 
 fn gigabytes(used: u64, all: u64) -> String {

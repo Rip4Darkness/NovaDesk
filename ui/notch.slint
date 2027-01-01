@@ -132,7 +132,7 @@ component Rest inherits Press {
         spacing: 10px;
         if App.singing: HorizontalLayout {
             spacing: 8px;
-            if App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; clip: true; Image { source: App.cover; width: 100%; height: 100%; image-fit: cover; } } }
+            if App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; clip: true; Image { source: App.small-cover; width: 100%; height: 100%; image-fit: cover; } } }
             if !App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; background: Theme.fill; Icon { source: @image-url("icons/music.svg"); size: 13px; ink: Theme.sub; } } }
             SungLine { width: 200px; }
         }
@@ -179,8 +179,9 @@ component Popped inherits Rectangle {
             }
         }
         // As wide as its longest word, so that nothing beside it moves while it changes.
-        Txt {
-            width: root.bar ? 26px : root.words ? self.preferred-width : 24px;
+        if !root.bar && !root.words: Swap { width: 24px; on: App.pill.on; off-text: "Off"; on-text: "On"; size: 14px; weight: 500; }
+        if root.bar || root.words: Txt {
+            width: root.bar ? 26px : self.preferred-width;
             text: App.pill.state; font-size: 14px; font-weight: root.bar ? 600 : 500; horizontal-alignment: right; vertical-alignment: center;
             color: root.words ? (App.pill.on ? Theme.good : Theme.sub) : Theme.ink;
         }
@@ -585,7 +586,7 @@ component ClockFace inherits Rectangle {
     Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.accent; }
 }
 
-component MusicWidget inherits Widget {
+export component MusicWidget inherits Widget {
     id: "music"; label: "Music";
     Rectangle {
         x: 14px; y: 14px; width: 60px; height: 60px; border-radius: 12px; background: Theme.fill; clip: true;
@@ -619,7 +620,7 @@ component SmallApp inherits Press {
     width: 40px; height: 40px; radius: 12px; label: "Open " + item.name; glows: false;
     background: item.has-icon ? (self.has-hover ? Theme.fill : transparent) : item.tint;
     clicked => { App.open-app(item.id); }
-    if item.has-icon: Image { source: item.icon; width: 30px; height: 30px; }
+    if item.has-icon: Image { source: item.icon; width: 32px; height: 32px; }
     if !item.has-icon: Text { text: item.initial; font-size: 17px; font-weight: 600; color: #14161a; }
 }
 
@@ -634,7 +635,7 @@ component AppsWidget inherits Widget {
     if !both && App.apps.length > 0: Txt { x: 16px; y: 100px; text: "Right-click an app on its page to pin it"; font-size: 13px; quiet: true; }
 }
 
-component TodoWidget inherits Widget {
+export component TodoWidget inherits Widget {
     id: "todo"; label: "To-do";
     Txt { x: 16px; y: 10px; text: "To-do"; font-size: 12px; font-weight: 600; quiet: true; }
     for task[i] in App.next-tasks: Press {
@@ -737,7 +738,7 @@ component AppsPage inherits Enter {
 }
 
 // One box on the PC page: the last half minute as a filled line, newest on the right.
-component Gauge inherits Rectangle {
+export component Gauge inherits Rectangle {
     in property <Reading> state;
     property <length> graph-height: 58px;
     width: 289px; height: 116px; border-radius: 16px;
@@ -753,13 +754,13 @@ component Gauge inherits Rectangle {
     Path {
         y: root.height - root.graph-height; width: 100%; height: root.graph-height;
         viewbox-width: 289; viewbox-height: 58;
-        commands: root.state.area; fill: Theme.accent; opacity: 0.22;
+        commands: root.state.area; fill: Theme.hue(root.state.id); opacity: 0.22;
     }
     Path {
         // Slint leaves room for the line's own thickness, so this is larger by that much to match the fill.
         x: -1px; y: root.height - root.graph-height - 1px; width: root.width + 2px; height: root.graph-height + 2px;
         viewbox-width: 289; viewbox-height: 58;
-        commands: root.state.line; stroke: Theme.accent; stroke-width: 2px;
+        commands: root.state.line; stroke: Theme.hue(root.state.id); stroke-width: 2px;
     }
 }
 
@@ -837,9 +838,10 @@ export component NotchWindow inherits Window {
     property <float> scale: (resting ? Settings.small : Settings.big) / 100;
     property <bool> floats: Settings.shape == 1 || (Settings.shape == 2 && (!resting || App.near));
 
-    property <bool> popped: resting && App.pill.id != "";
+    property <bool> popped: resting && App.popped;
     property <length> pill-width: App.pill.id == "volume" ? 258px : App.pill.id == "head" || App.pill.id == "copied" ? 300px : App.pill.id == "power" ? 190px : App.pill.id == "mic" ? 222px : 206px;
-    property <length> rest-width: popped ? pill-width : 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
+    property <length> idle-width: 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
+    property <length> rest-width: popped ? pill-width : idle-width;
     pure function page-height(view: string) -> length {
         if (view == "rest") { return 36px; }
         if (view == "ring") { return 96px; }
@@ -882,7 +884,7 @@ export component NotchWindow inherits Window {
     property <length> top-right: floats ? low : App.corner > 0 ? 0px : -18px;
     property <length> low-left: !floats && App.corner < 0 ? -18px : low;
     property <length> low-right: !floats && App.corner > 0 ? -18px : low;
-    animate w, h { duration: resting ? 280ms : 420ms; easing: resting ? cubic-bezier(0.65, 0, 0.35, 1) : Theme.glide; }
+    animate w, h { duration: popped ? 380ms : resting ? 300ms : 420ms; easing: popped || !resting ? Theme.glide : Theme.settle; }
     animate t, gap-now { duration: 320ms; easing: Theme.settle; }
     animate top-left, top-right, low-left, low-right { duration: 320ms; easing: Theme.settle; }
 
@@ -924,9 +926,25 @@ export component NotchWindow inherits Window {
             transform-origin: { x: self.width / 2, y: 0px };
             transform-scale: root.scale;
 
-            if root.resting && !root.popped: Enter { Rest { width: 100%; height: 100%; } }
-            // Still opens the notch when clicked.
-            if root.popped: Press { label: "Open Nova Desk"; sinks: false; glows: false; radius: 0px; clicked => { App.open-view(""); } Enter { Popped { width: 100%; height: 100%; } } }
+            // The time and the pill keep their own width and trade places while the notch grows or shrinks around them.
+            if root.resting: Enter {
+                Rest {
+                    x: (parent.width - self.width) / 2; width: root.idle-width; height: 100%;
+                    opacity: root.popped ? 0 : 1; transform-scale: root.popped ? 0.9 : 1;
+                    animate opacity { duration: root.popped ? 110ms : 240ms; delay: root.popped ? 0ms : 70ms; easing: Theme.settle; }
+                    animate transform-scale { duration: 300ms; easing: Theme.settle; }
+                }
+                // Still opens the notch when clicked.
+                if root.popped: TouchArea { clicked => { App.open-view(""); } }
+                Rectangle {
+                    x: (parent.width - self.width) / 2; width: root.pill-width; height: 100%;
+                    opacity: root.popped ? 1 : 0; transform-scale: root.popped ? 1 : 0.9; visible: self.opacity > 0;
+                    animate opacity { duration: root.popped ? 240ms : 110ms; delay: root.popped ? 70ms : 0ms; easing: Theme.settle; }
+                    animate transform-scale { duration: 380ms; easing: Theme.glide; }
+                    if App.pill-turn: Enter { Popped { width: 100%; height: 100%; } }
+                    if !App.pill-turn: Enter { Popped { width: 100%; height: 100%; } }
+                }
+            }
             if App.view == "ring": Enter { Banner { kind: "ring"; title: App.caller; detail: "Incoming Discord call"; } }
             if App.view == "note": Enter { Banner { kind: "note"; title: App.caller; detail: App.message; } }
             if App.view == "due": Enter { Banner { kind: "due"; title: App.reminder; detail: App.reminder-at == "" ? "Reminder" : "Reminder, " + App.reminder-at; } }

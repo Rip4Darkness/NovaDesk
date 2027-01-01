@@ -66,12 +66,12 @@ fn fill(app: &App) {
     let item = |n: &str, tint: u32| AppItem { name: n.into(), initial: n[..1].into(), tint: Color::from_argb_encoded(tint), has_icon: false, icon: Image::default(), id: n.into(), favorite: false };
     app.set_favorites(list(vec![item("Mail", 0xffe0727f), item("Photos", 0xffb18de6), item("Maps", 0xff4bb3c4)]));
     app.set_apps(list(vec![item("Notepad", 0xff5b8def), item("Paint", 0xffe08a4f), item("Calculator", 0xff58b57a), item("Spotify", 0xff1db954)]));
-    let gauge = |title: &str, detail: &str, base: f32, swing: f32| {
+    let gauge = |id: &str, title: &str, detail: &str, base: f32, swing: f32| {
         let values: Vec<f32> = (0..gauge::KEEP).map(|i| base + swing * ((i as f32 * 0.35).sin() + (i as f32 * 1.3).sin() * 0.5)).collect();
         let (line, area) = gauge::graph(&values);
-        Reading { title: title.into(), detail: detail.into(), value: values[values.len() - 1] as i32, line: line.into(), area: area.into() }
+        Reading { id: id.into(), title: title.into(), detail: detail.into(), value: values[values.len() - 1] as i32, line: line.into(), area: area.into() }
     };
-    app.set_gauges(list(vec![gauge("Processor", "Example Core 7 1234", 30.0, 14.0), gauge("Memory", "9.8 of 16 GB", 61.0, 2.0), gauge("Graphics card", "Example Graphics 4000", 55.0, 22.0), gauge("Video memory", "3.4 of 8 GB", 42.0, 4.0)]));
+    app.set_gauges(list(vec![gauge("cpu", "Processor", "Example Core 7 1234", 30.0, 14.0), gauge("ram", "Memory", "9.8 of 16 GB", 61.0, 2.0), gauge("gpu", "Graphics card", "Example Graphics 4000", 55.0, 22.0), gauge("vram", "Video memory", "3.4 of 8 GB", 42.0, 4.0)]));
     let game = |n: &str, d: &str, tint: u32| Game { name: n.into(), detail: d.into(), tint: Color::from_argb_encoded(tint), has_cover: false, cover: Image::default(), starting: false, id: 0, hidden: false };
     app.set_any_games(true);
     app.set_games(list(vec![game("Example Game", "42 hours", 0xff44617b), game("Other Game", "7 hours", 0xff7b4461), game("Third Game", "63 minutes played", 0xff4b7b44), game("Fourth Game", "Installed", 0xff7b6a44), game("Fifth Game", "Installed", 0xff44757b)]));
@@ -79,6 +79,13 @@ fn fill(app: &App) {
     app.set_displays(list(vec![screen("Big screen", "2560 x 1440", 80.0, 45.0), screen("Side screen", "1920 x 1080", 60.0, 34.0), screen("Laptop", "1920 x 1200", 60.0, 38.0)]));
     app.set_binds(list(crate::keys::ALL.iter().enumerate().map(|(i, b)| Bind { id: b.0.into(), name: b.1.into(), keys: b.2.into(), caps: list(b.2.split(" + ").map(Into::into).collect()), changed: i == 1, on: i != 3 }).collect()));
     app.set_pills(list(pills::ALL.iter().map(|(id, name, detail)| PillSwitch { id: (*id).into(), name: (*name).into(), detail: (*detail).into(), on: *id != "num" }).collect()));
+    app.set_widgets(list(bar::ALL.iter().map(|(id, name, detail)| PillSwitch { id: (*id).into(), name: (*name).into(), detail: (*detail).into(), on: *id != "todo" }).collect()));
+    app.set_drives(list(vec![Drive { name: "C:".into(), free: "296 GB".into(), detail: "296 GB free of 931 GB".into(), part: 0.68 }, Drive { name: "D:".into(), free: "88 GB".into(), detail: "88 GB free of 1.8 TB".into(), part: 0.95 }]));
+    let battery = |name: &str, kind: &str, level, charging| Battery { name: name.into(), kind: kind.into(), level, charging };
+    app.set_batteries(list(vec![battery("Wireless Mouse", "mouse", 95, false), battery("Headset", "head", 41, true), battery("Controller", "pad", 14, false)]));
+    app.set_timer_left("18:42".into());
+    app.set_timer_part(0.75);
+    app.set_bar_shown(true);
     app.set_bind_name("Mute".into());
     app.set_version(VERSION.into());
     app.set_notes(plain(NOTES).into());
@@ -106,16 +113,21 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
     let desk = DeskWindow::new()?;
     fill(&notch.global::<App>());
     fill(&desk.global::<App>());
+    let (strip, card) = (StripWindow::new()?, CardWindow::new()?);
+    fill(&strip.global::<App>());
+    fill(&card.global::<App>());
+    strip.show()?;
+    card.show()?;
     notch.show()?;
     desk.show()?;
     let steps: Vec<String> = if steps.is_empty() {
         let pages = "rest home ring note due jarvis discord music vol focus todo clip files apps pc quick steam";
-        let panels = "notch alerts keys theme looks links general updates";
-        pages.split(' ').map(|p| format!("notch:{p}:jarvis,call")).chain(panels.split(' ').map(|p| format!("desk:{p}"))).collect()
+        let panels = "notch widgets alerts keys theme looks links general updates";
+        pages.split(' ').map(|p| format!("notch:{p}:jarvis,call")).chain("music cpu gpu disk battery timer todo".split(' ').map(|c| format!("card:{c}"))).chain(["strip:all".into()]).chain(panels.split(' ').map(|p| format!("desk:{p}"))).collect()
     } else {
         steps
     };
-    let (n, d) = (notch.clone_strong(), desk.clone_strong());
+    let (n, d, st, ca) = (notch.clone_strong(), desk.clone_strong(), strip.clone_strong(), card.clone_strong());
     let mut at = 0;
     let mut posed = false;
     let timer = Timer::default();
@@ -125,20 +137,21 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
         let (window, what, extras) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
         if posed {
             let name = step.replace([':', ',', '='], "-") + ".png";
-            if window == "desk" { save(d.window(), folder.join(name)) } else { save(n.window(), folder.join(name)) }
+            save(match window { "desk" => d.window(), "strip" => st.window(), "card" => ca.window(), _ => n.window() }, folder.join(name));
             at += 1;
             posed = false;
             return;
         }
         let has = |k: &str| extras.split(',').any(|e| e == k);
         let number = |k: &str| extras.split(',').find_map(|e| e.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
-        for app in [n.global::<App>(), d.global::<App>()] {
+        for app in [n.global::<App>(), d.global::<App>(), st.global(), ca.global()] {
             app.set_drop_step(number("step").unwrap_or(0));
             app.set_drop_over(number("over").unwrap_or(-1));
             app.set_drop_name("holiday.mov".into());
             app.set_drop_kinds(list(if has("zip") { Vec::new() } else { vec!["MP4".into(), "MP3".into()] }));
             app.set_drop_part(0.4);
             let pill = extras.split(',').find_map(|e| pills::Seen::sample(e.strip_prefix("pill=")?)).map(|seen| { let w = seen.words(); Pill { id: seen.id().into(), name: w.name.into(), state: w.state.into(), on: w.on, part: w.part } });
+            app.set_popped(pill.is_some());
             app.set_pill(pill.unwrap_or_default());
             let (corner, half) = (number("corner").unwrap_or(0), 3.19 * number("big").unwrap_or(100) as f32 + if number("shape").unwrap_or(0) > 0 { 12.0 } else { 0.0 });
             app.set_corner(corner);
@@ -156,17 +169,26 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_muted(has("muted") || has("deafened"));
             app.set_deafened(has("deafened"));
         }
-        for settings in [n.global::<Settings>(), d.global::<Settings>()] {
+        for settings in [n.global::<Settings>(), d.global::<Settings>(), st.global(), ca.global()] {
+            settings.set_battery_names(has("names"));
             settings.set_lyrics(has("lyrics") || has("nowords"));
             settings.set_shape(number("shape").unwrap_or(0));
             settings.set_big(number("big").unwrap_or(100) as f32);
             settings.set_small(number("small").unwrap_or(100) as f32);
         }
-        for theme in [n.global::<Theme>(), d.global::<Theme>()] {
+        for theme in [n.global::<Theme>(), d.global::<Theme>(), st.global(), ca.global()] {
             theme.invoke_pick(number("theme").unwrap_or(2));
         }
         let what: SharedString = what.into();
-        if window == "desk" { d.global::<App>().set_panel(what) } else { n.global::<App>().set_view(what) }
+        if window == "strip" {
+            // Every widget on a made-up taskbar with its buttons in the middle.
+            let wide: Vec<_> = bar::ALL.iter().map(|w| (bar::width(w.0, 3, has("names")), None)).collect();
+            let spots = bar::lay(&wide, &bar::gaps(1920.0, &[(900.0, 1100.0), (1502.0, 1920.0)]));
+            st.global::<App>().set_capsules(list(bar::ALL.iter().zip(&wide).zip(spots).filter_map(|((w, (wide, _)), x)| Some(Capsule { id: w.0.into(), x: x?, wide: *wide, held: false })).collect()));
+        } else if window == "card" {
+            ca.global::<App>().set_card(what);
+            ca.window().set_size(slint::LogicalSize::new(321.0, ca.get_need()));
+        } else if window == "desk" { d.global::<App>().set_panel(what) } else { n.global::<App>().set_view(what) }
         posed = true;
     });
     slint::run_event_loop()

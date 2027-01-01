@@ -1,5 +1,6 @@
 //! Everything that talks to Windows.
 pub mod audio;
+pub mod battery;
 pub mod convert;
 pub mod desktop;
 pub mod keys;
@@ -10,6 +11,7 @@ pub mod screens;
 pub mod shell;
 pub mod sounds;
 pub mod system;
+pub mod taskbar;
 pub mod worker;
 
 use windows::core::{HSTRING, PWSTR};

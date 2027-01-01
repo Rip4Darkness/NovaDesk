@@ -16,6 +16,16 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Taskbar widgets and polish
+
+- On `dev/v1.0.0`, build 1.0.0.009. Widgets on the taskbar: `src/bar.rs` (places, tested), `src/strip.rs` (behaviour, part of `app`), `src/win/taskbar.rs` (reads the taskbar through UI Automation), `src/win/battery.rs` (Bluetooth, Logitech HID++), `ui/strip.slint`, and `WidgetsPanel` in `ui/window.slint`.
+- The taskbar's buttons report wrong places while it is hidden, so it is only read while all of it shows, and the last good answer is kept.
+- A window hidden natively must lose `WS_EX_LAYERED` before it is shown again (`overlay::show`), or Wine never shows it.
+- Also: pop-ups morph, Escape and clicks outside close the notch (`escapes` and `down` in `tick`), icons are shrunk to size, the graphics card reading is fixed, and the Home tab shows the app icon.
+- Checked under Wine with a stand-in taskbar window of class `Shell_TrayWnd`. Debug builds read its child windows, because Wine's UI Automation finds nothing. Closing a card takes 2 seconds there, because Wine waits for a window manager that isn't there.
+- Open: try it on a real taskbar. Unknown: whether a taskbar that hides itself stays up while the mouse is on a widget.
+- Next: the owner's feedback on the widgets, then Discord calls or the Jarvis plugin.
+
 ### 2027-01-01 · Claude (cloud) · Home page and scrolling
 
 - On `dev/v1.0.0`. The notch now always opens on a home page with music, a clock, the date, apps and the next to-dos (`HomePage` in `ui/notch.slint`). It used to open on the last page.
