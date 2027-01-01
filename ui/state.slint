@@ -29,6 +29,7 @@ export global Settings {
     in-out property <bool> jarvis: true;
     in-out property <bool> discord: true;
     in-out property <bool> steam: true;
+    in-out property <bool> lyrics: false;
 }
 
 // One part of Windows that a look changes. `need`: its mod isn't in Windhawk yet.
@@ -74,6 +75,13 @@ export global App {
     in property <float> song-part: 0;
     in property <string> song-at: "";
     in property <string> song-length: "";
+    // The line being sung, how much of it is over, and the one after it. `lyric-turn` flips with every new line.
+    in property <bool> lyrics-found: false;
+    in property <string> lyric: "";
+    in property <string> lyric-next: "";
+    in property <float> lyric-part: 0;
+    in property <bool> lyric-turn: false;
+    out property <bool> singing: Settings.lyrics && has-song && playing;
     // Everything else
     in property <[Mix]> mix;
     in property <[int]> clock: [2, 5, 0, 0];
@@ -101,13 +109,13 @@ export global App {
     in property <string> bind-note: "";
     in property <string> answer-keys: "";
     in property <[string]> looks;
-    in property <int> look: -1;
+    // 0 is what the person had before Nova Desk: "Custom", or "Original" if that was nothing.
+    in property <int> look: 0;
     in property <[LookPart]> look-parts;
     in property <bool> look-ready: false;
     in property <bool> look-adds: false;
     in property <bool> look-busy: false;
     in property <bool> look-changed: false;
-    in property <bool> look-back: false;
     in property <string> look-note: "";
     in property <string> version: "";
     in property <string> new-version: "";
@@ -127,6 +135,7 @@ export global App {
     callback ask(string);
     callback play-pause;
     callback next-song;
+    callback toggle-lyrics;
     callback toggle-shuffle;
     callback toggle-repeat;
     callback seek(float);
@@ -162,7 +171,6 @@ export global App {
     callback flip-look(int);
     callback get-look(int);
     callback apply-look;
-    callback undo-look;
     callback open-windhawk;
     callback record-bind(string);
     callback bind-key(string, bool, bool, bool);

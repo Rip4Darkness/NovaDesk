@@ -49,7 +49,7 @@ fn newest(list: &str, current: &str, beta: bool) -> Option<Update> {
     }).max_by(|a, b| a.0.cmp(&b.0)).map(|(_, u)| u)
 }
 
-fn client() -> windows::core::Result<HttpClient> {
+pub fn client() -> windows::core::Result<HttpClient> {
     let client = HttpClient::new()?;
     client.DefaultRequestHeaders()?.UserAgent()?.TryParseAdd(&"NovaDesk".into())?;
     Ok(client)

@@ -13,6 +13,8 @@ pub enum Ask {
     /// The pinned apps, whenever they change.
     Pinned(Vec<String>),
     Play(usize),
+    /// Whether to follow the song while its page is closed, for the lyrics.
+    Follow(bool),
     FileIcon(PathBuf),
 }
 
@@ -42,7 +44,7 @@ pub fn start(tell: impl Fn(News) + Send + 'static) -> Sender<Ask> {
         unsafe {
             let _ = RoInitialize(RO_INIT_MULTITHREADED);
         }
-        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), load: None, gauges: Vec::new() }.run(asks);
+        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), load: None, gauges: Vec::new(), follow: false, playing: false }.run(asks);
     });
     send
 }
@@ -59,6 +61,8 @@ struct Worker<T> {
     /// Only held while the PC page is open.
     load: Option<(Load, Option<Card>)>,
     gauges: Vec<Gauge>,
+    follow: bool,
+    playing: bool,
 }
 
 impl<T: Fn(News)> Worker<T> {
@@ -76,10 +80,16 @@ impl<T: Fn(News)> Worker<T> {
                 }
             }
             let live = matches!(page.as_str(), "music" | "vol" | "pc");
-            match asks.recv_timeout(Duration::from_millis(match page.as_str() { "pc" => 500, _ if live => 1000, _ => 3000 })) {
+            match asks.recv_timeout(Duration::from_millis(match page.as_str() { "pc" => 500, _ if live || (self.follow && self.playing) => 1000, _ => 3000 })) {
                 Ok(ask) => self.answer(ask, &mut page),
-                Err(RecvTimeoutError::Timeout) if live => self.refresh(&page),
-                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    if live {
+                        self.refresh(&page);
+                    }
+                    if self.follow && page != "music" {
+                        self.refresh("music");
+                    }
+                }
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         }
@@ -133,6 +143,12 @@ impl<T: Fn(News)> Worker<T> {
                     shell::open(format!("steam://rungameid/{}", game.id), "");
                 }
             }
+            Ask::Follow(on) => {
+                self.follow = on;
+                if on {
+                    self.refresh("music");
+                }
+            }
             Ask::FileIcon(path) => {
                 let icon = shell::file_icon(&path);
                 (self.tell)(News::FileIcon(path, icon));
@@ -146,8 +162,10 @@ impl<T: Fn(News)> Worker<T> {
                 if self.player.is_none() {
                     self.player = Player::new().ok();
                 }
+                self.playing = false;
                 match self.player.as_mut().and_then(|p| p.now().ok()) {
                     Some((song, art)) if !song.title.is_empty() => {
+                        self.playing = song.playing;
                         (self.tell)(News::Song(Some(song)));
                         if let Some(art) = art {
                             (self.tell)(News::Cover(art));

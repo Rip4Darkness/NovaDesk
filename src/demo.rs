@@ -21,11 +21,10 @@ fn fill(app: &App) {
     };
     app.set_time("9:12 PM".into());
     app.set_people(list(vec![person("Maya", 0x5b8def, "speaking"), person("Leo", 0xe08a4f, "muted"), person("Sam", 0x58b57a, "deafened")]));
-    app.set_looks(list(looks::LOOKS.map(Into::into).to_vec()));
-    app.set_look(1);
+    app.set_looks(list(["Custom"].into_iter().chain(looks::LOOKS).map(Into::into).collect()));
+    app.set_look(2);
     app.set_look_ready(true);
     app.set_look_changed(true);
-    app.set_look_back(true);
     app.set_look_note("Some games with anti-cheat may not like Windhawk.".into());
     app.set_look_parts(list(looks::PIECES.iter().enumerate().map(|(i, p)| LookPart { name: p.name.into(), detail: p.what.into(), on: i < 5, need: i == 6 }).collect()));
     app.set_call_name("General".into());
@@ -47,6 +46,10 @@ fn fill(app: &App) {
     app.set_song_part(0.42);
     app.set_song_at("1:33".into());
     app.set_song_length("3:41".into());
+    app.set_lyric("And every window down the street is wide awake tonight".into());
+    app.set_lyric_next("We could walk until the morning".into());
+    app.set_lyric_part(0.62);
+    app.set_lyrics_found(true);
     let mix = |n: &str, v| Mix { name: n.into(), value: v, has_icon: false, icon: Image::default() };
     app.set_mix(list(vec![mix("Master", 64.0), mix("Spotify", 40.0), mix("Discord", 80.0)]));
     let task = |t: &str, at: &str, done| Task { text: t.into(), at: at.into(), done };
@@ -123,15 +126,18 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
         let has = |k: &str| extras.split(',').any(|e| e == k);
         let number = |k: &str| extras.split(',').find_map(|e| e.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
         for app in [n.global::<App>(), d.global::<App>()] {
-            app.set_look(if has("none") { -1 } else { 1 });
+            app.set_look(if has("none") { 0 } else { 2 });
             app.set_jarvis_open(has("jarvis"));
             app.set_in_call(has("call"));
+            app.set_timer_on(has("timer"));
+            app.set_lyrics_found(!has("nowords"));
             app.set_bind_open(has("dialog"));
             app.set_bind_error(if has("error") { "Alt + N is already used for Open or close the notch." } else { "" }.into());
             app.set_muted(has("muted") || has("deafened"));
             app.set_deafened(has("deafened"));
         }
         for settings in [n.global::<Settings>(), d.global::<Settings>()] {
+            settings.set_lyrics(has("lyrics") || has("nowords"));
             settings.set_shape(number("shape").unwrap_or(0));
             settings.set_big(number("big").unwrap_or(100) as f32);
             settings.set_small(number("small").unwrap_or(100) as f32);

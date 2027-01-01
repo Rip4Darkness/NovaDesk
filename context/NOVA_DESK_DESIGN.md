@@ -33,10 +33,16 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - Connections shows the real Discord and Steam logos.
 - Eight themes with Jarvis's names, each a slight gradient, and a ninth of our own: **Liquid Glass**, see-through with a bright rim. Dialogs and the welcome screen stay solid in it so they can be read.
 
+## Lyrics
+
+- A button on the Music page, off at first because it needs the internet. While a song plays, the small notch shows its cover and the line being sung: the part that is over is bright, and a long line slides along. The Music page shows the line and the next one.
+- Words come from LRCLIB, which is free, needs no key and is only told the song and artist. Nothing is saved.
+- A running focus timer is also shown in the small notch.
+
 ## Windows look
 
-- A section of the app window, never a page in the notch. The person picks one look (Translucent, Liquid Glass, Mac Glass or Tinted Glass), sees in plain words what each part does, and presses Apply. They never see a mod's settings.
-- It works through Windhawk, which has to be installed. Nothing changes until Apply, Windows asks for permission once, and **Put back** restores every mod to how it was before Nova Desk touched it.
+- A section of the app window, never a page in the notch. The first card is **Custom**, the person's own Windhawk settings, and it is the one chosen until Nova Desk has changed something. It is called **Original** if they had none. They can pick one look (Translucent, Liquid Glass, Mac Glass or Tinted Glass), sees in plain words what each part does, and presses Apply. They never see a mod's settings.
+- It works through Windhawk, which has to be installed. Nothing changes until Apply, Windows asks for permission once, and picking **Custom** again restores every mod to how it was. A theme that isn't one of ours is always kept as their own, also if they changed it later.
 
 ## Icon
 

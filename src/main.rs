@@ -9,6 +9,7 @@ mod keys;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod looks;
 mod recent;
+mod lyrics;
 mod settings;
 mod steam;
 mod tasks;

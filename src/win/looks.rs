@@ -64,8 +64,9 @@ fn tool() -> Option<PathBuf> {
 pub struct Found {
     pub windhawk: bool,
     pub can_add: bool,
-    pub can_put_back: bool,
     pub mods: Vec<Now>,
+    /// Whether each mod was on before Nova Desk changed it. None if it never did.
+    pub before: Vec<Option<bool>>,
 }
 
 fn now(id: &str, key: Option<&str>) -> Now {
@@ -82,7 +83,7 @@ pub fn look() -> Found {
     Found {
         windhawk: home().is_some(),
         can_add: tool().is_some(),
-        can_put_back: PIECES.iter().any(|p| read(BEFORE, p.id).is_some()),
+        before: PIECES.iter().map(|p| before(p.id).map(|b| b.on)).collect(),
         mods: PIECES.iter().map(|p| now(p.id, p.key())).collect(),
     }
 }
@@ -95,6 +96,14 @@ pub fn open_windhawk() -> bool {
 struct Before {
     on: bool,
     value: Option<String>,
+}
+
+fn before(id: &str) -> Option<Before> {
+    serde_json::from_str(&read(BEFORE, id)?).ok()
+}
+
+fn forget(id: &str) {
+    let _ = unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(BEFORE), &HSTRING::from(id)) };
 }
 
 fn set(id: &str, key: Option<&str>, value: Option<&str>, on: bool) -> Result<(), Trouble> {
@@ -118,39 +127,36 @@ fn set(id: &str, key: Option<&str>, value: Option<&str>, on: bool) -> Result<(),
 
 /// Runs as administrator.
 pub fn run(job: &Job) -> Result<(), Trouble> {
-    let Job::Apply { look, on } = job else {
-        for piece in &PIECES {
-            let Some(before) = read(BEFORE, piece.id) else { continue };
-            if let Ok(before) = serde_json::from_str::<Before>(&before) && now(piece.id, piece.key()).installed {
-                set(piece.id, piece.key(), before.value.as_deref(), before.on)?;
-            }
-            done(unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(BEFORE), &HSTRING::from(piece.id)) })?;
-        }
-        return Ok(());
-    };
     let mut missing = false;
-    for (piece, on) in PIECES.iter().zip(on) {
+    for (piece, on) in PIECES.iter().zip(job.on) {
         let was = now(piece.id, piece.key());
-        if !was.installed && !on {
-            continue;
-        }
-        let value = look.and_then(|l| piece.setting(l)).map(|s| s.1.to_string()).filter(|_| *on).or(was.value.clone());
-        if was.installed && was.on == *on && was.value == value {
-            continue;
-        }
-        if read(BEFORE, piece.id).is_none() {
-            let before = Before { on: was.on, value: was.value };
-            write(BEFORE, piece.id, &serde_json::to_string(&before).unwrap_or_default())?;
-        }
-        if !was.installed {
+        let kept = before(piece.id);
+        // A value that isn't from one of our looks is the person's own, so it is never thrown away.
+        let own = !piece.is_ours(was.value.as_deref());
+        let value = match job.look {
+            Some(look) => {
+                if kept.is_none() || own {
+                    write(BEFORE, piece.id, &serde_json::to_string(&Before { on: was.on, value: was.value.clone() }).unwrap_or_default())?;
+                }
+                piece.setting(look).map(|s| s.1.to_string()).filter(|_| on).or(was.value)
+            }
+            None if own => was.value,
+            None => kept.map_or(was.value, |k| k.value),
+        };
+        if !was.installed && on {
             let added = tool().is_some_and(|t| Command::new(t).args(["--json", "--quiet", "mod", "install", piece.id]).creation_flags(0x0800_0000).status().is_ok_and(|s| s.success()));
             if !added || !now(piece.id, None).installed {
                 missing = true;
-                let _ = unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(BEFORE), &HSTRING::from(piece.id)) };
+                forget(piece.id);
                 continue;
             }
         }
-        set(piece.id, piece.key(), value.as_deref(), *on)?;
+        if was.installed || on {
+            set(piece.id, piece.key(), value.as_deref(), on)?;
+        }
+        if job.look.is_none() {
+            forget(piece.id);
+        }
     }
     if missing { Err(Trouble::SomeMissing) } else { Ok(()) }
 }

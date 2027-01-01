@@ -83,6 +83,40 @@ component Mark inherits Rectangle {
     Image { source: @image-url("icons/jarvis.svg"); width: 100%; height: 100%; opacity: App.show-jarvis ? 1 : 0; animate opacity { duration: Theme.fade; } }
 }
 
+// The line being sung. The part that is over is bright, and a line that is too long slides along with the singer.
+component Sung inherits Rectangle {
+    in property <length> size: 14px;
+    in property <length> depth; // how far down the notch this is, and how tall the notch is
+    in property <length> tall;
+    pure function shade(y: length) -> color {
+        return y < root.tall * 0.3 ? Theme.mid.mix(Theme.top, y / (root.tall * 0.3)) : Theme.bot.mix(Theme.mid, (y / root.tall - 0.3) / 0.7);
+    }
+    property <length> slide: clamp(self.width * 0.6 - dim.preferred-width * App.lyric-part, min(0px, self.width - dim.preferred-width), 0px);
+    clip: true;
+    dim := Txt { x: root.slide; width: self.preferred-width; height: 100%; text: App.lyric; font-size: root.size; font-weight: 600; opacity: 0.42; }
+    Rectangle {
+        x: root.slide; width: dim.preferred-width * App.lyric-part; height: 100%; clip: true;
+        Txt { x: 0; width: dim.preferred-width; height: 100%; text: App.lyric; font-size: root.size; font-weight: 600; }
+    }
+    // Soft ends. The glass theme has no colour of its own to fade into.
+    // Drawn in thin strips, because the notch's own colour changes from top to bottom.
+    for i in Theme.glass == 0 && dim.preferred-width > root.width ? 10 : 0: Rectangle {
+        property <color> fill: root.shade(root.depth + i * 2px + 1px);
+        y: (parent.height - 20px) / 2 + i * 2px; height: 2px;
+        Rectangle { x: 0; width: 18px; opacity: root.slide < 0px ? 1 : 0; background: @linear-gradient(90deg, parent.fill, parent.fill.with-alpha(0)); }
+        Rectangle { x: parent.width - 18px; width: 18px; opacity: root.slide + dim.preferred-width > root.width ? 1 : 0; background: @linear-gradient(90deg, parent.fill.with-alpha(0), parent.fill); }
+    }
+}
+
+// Every new line comes in softly, because each turn makes a fresh one.
+component SungLine inherits Rectangle {
+    in property <length> size: 14px;
+    in property <length> depth: 8px;
+    in property <length> tall: 36px;
+    if App.lyric-turn: Enter { Sung { width: 100%; height: 100%; size: root.size; depth: root.depth; tall: root.tall; } }
+    if !App.lyric-turn: Enter { Sung { width: 100%; height: 100%; size: root.size; depth: root.depth; tall: root.tall; } }
+}
+
 // What the notch shows while it is small.
 component Rest inherits Press {
     label: "Open Nova Desk";
@@ -96,6 +130,17 @@ component Rest inherits Press {
         width: self.preferred-width;
         height: 100%;
         spacing: 10px;
+        if App.singing: HorizontalLayout {
+            spacing: 8px;
+            if App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; clip: true; Image { source: App.cover; width: 100%; height: 100%; image-fit: cover; } } }
+            if !App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; background: Theme.fill; Icon { source: @image-url("icons/music.svg"); size: 13px; ink: Theme.sub; } } }
+            SungLine { width: 200px; }
+        }
+        if App.timer-on: HorizontalLayout {
+            spacing: 5px; width: 62px;
+            VerticalLayout { alignment: center; Icon { width: 15px; height: 15px; source: @image-url("icons/focus.svg"); size: 15px; ink: Theme.accent; } }
+            Txt { height: 100%; text: App.clock[0] + "" + App.clock[1] + ":" + App.clock[2] + App.clock[3]; font-size: 14px; font-weight: 600; }
+        }
         if App.in-call: HorizontalLayout {
             spacing: 7px;
             for person in App.people: VerticalLayout { alignment: center; Face { who: person; size: 18px; letters: 10px; halo: 2px; } }
@@ -258,9 +303,17 @@ component MusicPage inherits Enter {
             BareButton { x: 158px; y: 4px; label: "Next"; icon: @image-url("icons/next.svg"); clicked => { App.next-song(); } }
             BareButton { x: 208px; y: 4px; label: "Repeat"; icon: @image-url("icons/repeat.svg"); glyph: 19px; on: App.repeat; clicked => { App.toggle-repeat(); } }
         }
+        TextButton { x: parent.width - self.width; y: 58px; height: 36px; size: 14px; pad: 16px; primary: Settings.lyrics; text: "Lyrics"; clicked => { App.toggle-lyrics(); } }
         Txt { x: 0; y: 110px; width: 36px; text: App.song-at; font-size: 12px; quiet: true; }
         Seek { x: 40px; y: 110px; width: parent.width - 80px; }
         Txt { x: parent.width - 36px; y: 110px; width: 36px; horizontal-alignment: right; text: App.song-length; font-size: 12px; quiet: true; }
+    }
+    if Settings.lyrics: Enter {
+        if App.lyrics-found: SungLine { x: 0; y: 142px; width: 100%; height: 24px; size: 17px; depth: 218px; tall: 286px; }
+        Txt {
+            x: 0; y: App.lyrics-found ? 168px : 148px; width: 100%; height: 20px; font-size: 14px; quiet: true; overflow: elide;
+            text: App.lyrics-found ? App.lyric-next : App.has-song ? "No lyrics for this one" : "Lyrics show up here and in the small notch";
+        }
     }
 }
 
@@ -547,14 +600,14 @@ export component NotchWindow inherits Window {
     property <float> scale: (resting ? Settings.small : Settings.big) / 100;
     property <bool> floats: Settings.shape == 1 || (Settings.shape == 2 && (!resting || App.near));
 
-    property <length> rest-width: 126px + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
+    property <length> rest-width: 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
     pure function page-height(view: string) -> length {
         if (view == "rest") { return 36px; }
         if (view == "ring") { return 96px; }
         if (view == "note" || view == "due") { return 88px; }
         if (view == "jarvis") { return 314px; }
         if (view == "discord") { return App.in-call ? 262px : 194px; }
-        if (view == "music") { return 226px; }
+        if (view == "music") { return Settings.lyrics ? 286px : 226px; }
         if (view == "vol") { return 158px + max(1, App.mix.length - 1) * 44px; }
         if (view == "focus") { return 200px; }
         if (view == "todo") { return 296px; }

@@ -1,8 +1,9 @@
 //! Whatever is playing, from any app that tells Windows about it: Spotify, browsers and most players.
 use super::Pixels;
+use crate::lyrics::{self, Line};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use windows::{
-    Foundation::TimeSpan,
+    Foundation::{TimeSpan, Uri},
     Media::{Control::*, MediaPlaybackAutoRepeatMode as Repeat},
     Storage::Streams::DataReader,
     core::Result,
@@ -88,6 +89,16 @@ impl Player {
         }.join()?;
         Ok(())
     }
+}
+
+/// Asks LRCLIB, a free and open lyrics library, for the song's timed words. It is only told the song and the artist.
+pub fn words(title: &str, artist: &str, length: Duration) -> Option<Vec<Line>> {
+    let (title, artist) = lyrics::tidy(title, artist);
+    let ask = |address: String| -> Result<String> { Ok(crate::update::client()?.GetStringAsync(&Uri::CreateUri(&address.into())?)?.join()?.to_string()) };
+    let safe = |t: &str| Uri::EscapeComponent(&t.into()).map(|t| t.to_string()).ok();
+    let song = format!("track_name={}&artist_name={}", safe(&title)?, safe(&artist)?);
+    ask(format!("https://lrclib.net/api/get?{song}&duration={}", length.as_secs())).ok().and_then(|a| lyrics::pick(&a, length))
+        .or_else(|| lyrics::pick(&ask(format!("https://lrclib.net/api/search?{song}")).ok()?, length))
 }
 
 fn cover(info: &GlobalSystemMediaTransportControlsSessionMediaProperties) -> Result<Pixels> {

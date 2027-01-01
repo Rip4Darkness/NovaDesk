@@ -16,6 +16,14 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Lyrics, Custom look
+
+- Branch `claude/project-thread-s8synq`, in progress and pushed.
+- Lyrics in the small notch and on the Music page (`src/lyrics.rs`, `media::words`), and the focus timer in the small notch. The idea came from a video the owner shared of another notch app.
+- Windows look has a Custom card in place of "Put back" (`src/looks.rs`, `src/win/looks.rs`). `Job` now always names a look or the person's own settings.
+- Checks: `cargo test` passes, pictures of every state, and the Windhawk changes against a made-up registry in Wine. Not checked: real lyrics, because neither LRCLIB nor Windows' media controls can be reached from the cloud.
+- Next: copy the owner's own Windhawk settings into Translucent, then confirm lyrics on their PC.
+
 ### 2027-01-01 · Claude (cloud) · PC page, blue bar, repository
 
 - Branch `claude/project-thread-s8synq`, pull request open against `main`.

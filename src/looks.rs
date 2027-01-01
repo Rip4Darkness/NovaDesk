@@ -62,29 +62,31 @@ pub fn current(now: &[Now]) -> Option<usize> {
     (0..LOOKS.len()).find(|l| styled().next().is_some() && styled().all(|(p, n)| n.value.as_deref() == Some(p.values[*l])))
 }
 
+impl Piece {
+    /// Whether this value came from one of our looks, so it isn't the person's own.
+    pub fn is_ours(&self, value: Option<&str>) -> bool {
+        self.key.is_empty() || value.is_some_and(|v| self.values.contains(&v))
+    }
+}
+
 /// What to do, as it is handed to the copy of Nova Desk that runs as administrator. That copy only accepts these words.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Job {
-    Apply { look: Option<usize>, on: [bool; PIECES.len()] },
-    PutBack,
+pub struct Job {
+    /// None: the person's own settings.
+    pub look: Option<usize>,
+    pub on: [bool; PIECES.len()],
 }
 
 impl Job {
     pub fn words(&self) -> String {
-        match self {
-            Job::PutBack => "back".into(),
-            Job::Apply { look, on } => format!("{}:{}", look.map_or("-".into(), |l| l.to_string()), on.map(|o| if o { '1' } else { '0' }).iter().collect::<String>()),
-        }
+        format!("{}:{}", self.look.map_or("own".into(), |l| l.to_string()), self.on.map(|o| if o { '1' } else { '0' }).iter().collect::<String>())
     }
 
     pub fn from_words(words: &str) -> Option<Job> {
-        if words == "back" {
-            return Some(Job::PutBack);
-        }
         let (look, bits) = words.split_once(':')?;
-        let look = if look == "-" { None } else { Some(look.parse::<usize>().ok().filter(|l| *l < LOOKS.len())?) };
+        let look = if look == "own" { None } else { Some(look.parse::<usize>().ok().filter(|l| *l < LOOKS.len())?) };
         let bits: Vec<bool> = bits.chars().map(|c| match c { '1' => Some(true), '0' => Some(false), _ => None }).collect::<Option<_>>()?;
-        Some(Job::Apply { look, on: bits.try_into().ok()? })
+        Some(Job { look, on: bits.try_into().ok()? })
     }
 }
 
@@ -105,11 +107,18 @@ mod tests {
     }
 
     #[test]
+    fn a_theme_of_their_own_is_told_from_ours() {
+        assert!(PIECES[0].is_ours(Some("LiquidGlass2")));
+        assert!(!PIECES[0].is_ours(Some("WinXP")) && !PIECES[0].is_ours(None));
+        assert!(PIECES[5].is_ours(None), "a mod without a setting has nothing to keep");
+    }
+
+    #[test]
     fn jobs_survive_the_trip_and_nothing_else_is_accepted() {
-        for job in [Job::PutBack, Job::Apply { look: Some(2), on: [true, false, true, true, false, false, true] }, Job::Apply { look: None, on: [false; 7] }] {
+        for job in [Job { look: Some(2), on: [true, false, true, true, false, false, true] }, Job { look: None, on: [false; 7] }] {
             assert_eq!(Job::from_words(&job.words()), Some(job));
         }
-        for bad in ["", "9:1111111", "1:111", "1:11111112", "1:11111x1", "back;x"] {
+        for bad in ["", "9:1111111", "1:111", "1:11111112", "1:11111x1", "own", "own;x:1111111"] {
             assert_eq!(Job::from_words(bad), None, "{bad}");
         }
     }

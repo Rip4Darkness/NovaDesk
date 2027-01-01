@@ -24,6 +24,8 @@ pub struct Data {
     pub jarvis: bool,
     pub discord: bool,
     pub steam: bool,
+    /// Lyrics in the notch while music plays. They come from the internet, so this starts off.
+    pub lyrics: bool,
     pub theme: i32,
     pub welcomed: bool,
     /// How long the focus timer runs, in minutes.
@@ -41,7 +43,7 @@ impl Default for Data {
         Data {
             show: true, games: true, hover: false, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
-            jarvis: true, discord: true, steam: true, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
+            jarvis: true, discord: true, steam: true, lyrics: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
             binds: BTreeMap::new(), binds_off: BTreeSet::new(),
         }
     }

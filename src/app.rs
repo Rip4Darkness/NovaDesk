@@ -1,10 +1,11 @@
 //! Joins the interface to Windows: what opens, when it closes, and what each button does.
 use crate::{gauge, 
     focus::Focus,
+    lyrics::{self, Line},
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::Order, overlay, screens::{self, Screen}, shell, system, worker::{self, Ask, News}},
+    win::{Pixels, desktop, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, overlay, screens::{self, Screen}, shell, system, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta};
@@ -13,7 +14,7 @@ use slint::{
     winit_030::{EventResult, WinitWindowAccessor, winit::{event::WindowEvent, platform::windows::{CornerPreference, WindowAttributesExtWindows}}},
 };
 use std::{cell::RefCell, collections::VecDeque, fs, path::PathBuf, rc::Rc, sync::mpsc::Sender, time::{Duration, Instant}};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::{Foundation::{HWND, RECT}, System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize}};
 
 /// The size of the see-through window the notch moves around in.
 const ROOM: (f32, f32) = (1040.0, 620.0);
@@ -28,6 +29,8 @@ struct Nova {
     _tray: Tray,
     ask: Sender<Ask>,
     keys: Option<Keys>,
+    /// Moves the lyrics along. It only runs while they can be seen.
+    singer: Timer,
     s: RefCell<State>,
 }
 
@@ -64,6 +67,11 @@ struct State {
     last_wall: std::time::SystemTime,
     last_slow: Instant,
     unsaved: Option<Instant>,
+    /// What is playing and when that was read.
+    song: Option<(Song, Instant)>,
+    /// The song the words below belong to.
+    words_for: (String, String),
+    words: Vec<Line>,
     look: Look,
 }
 
@@ -71,9 +79,12 @@ struct State {
 #[derive(Default)]
 struct Look {
     now: Vec<Now>,
+    /// None: the person's own settings.
     found: Option<usize>,
     pick: Option<usize>,
     on: [bool; PIECES.len()],
+    /// Which parts are on in the person's own settings.
+    own: [bool; PIECES.len()],
 }
 
 /// The shortcut being changed in the dialog.
@@ -166,11 +177,12 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
         _tray: tray,
         ask: worker::start(|news| on_ui(|n| n.hear(news))),
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
+        singer: Timer::default(),
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, files: files.into_iter().map(|f| (f, None)).collect(), focus,
             last_page: "music".into(), touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, look: Look::default(),
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -196,6 +208,7 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
     }
     let (pinned, files) = { let s = n.s.borrow(); (s.data.pinned.clone(), s.files.iter().map(|f| f.0.clone()).collect::<Vec<_>>()) };
     let _ = n.ask.send(Ask::Pinned(pinned));
+    let _ = n.ask.send(Ask::Follow(n.s.borrow().data.lyrics));
     for file in files {
         let _ = n.ask.send(Ask::FileIcon(file));
     }
@@ -246,6 +259,7 @@ impl Nova {
             set.set_jarvis(data.jarvis);
             set.set_discord(data.discord);
             set.set_steam(data.steam);
+            set.set_lyrics(data.lyrics);
         }
         for theme in [self.notch.global::<Theme>(), self.desk.global::<Theme>()] {
             theme.invoke_pick(data.theme);
@@ -271,7 +285,7 @@ impl Nova {
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
                 display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !self.desk.global::<App>().get_welcome(),
-                theme: s.data.theme, focus: s.data.focus, pinned: s.data.pinned.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(),
+                theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, pinned: s.data.pinned.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(),
             }.tidy();
             if boot != s.data.boot {
                 desktop::start_with_windows(s.data.boot);
@@ -551,7 +565,7 @@ impl Nova {
             self.app().set_reminder("Focus time is over".into());
             self.app().set_reminder_at("".into());
         }
-        if over || (self.app().get_view() == "focus" && self.s.borrow().focus.on()) {
+        if over || (matches!(self.app().get_view().as_str(), "focus" | "rest") && self.s.borrow().focus.on()) {
             self.show_timer();
         }
     }
@@ -742,6 +756,69 @@ impl Nova {
         }
     }
 
+    // ---- Lyrics ----
+
+    /// Keeps the lyrics in step with the song, and fetches them for a new one.
+    fn follow(&self, song: &Song) {
+        let fetch = {
+            let s = &mut *self.s.borrow_mut();
+            s.song = Some((song.clone(), Instant::now()));
+            let name = (song.title.clone(), song.artist.clone());
+            // Some players say how long a song is a moment after they start it.
+            let new = s.data.lyrics && !song.length.is_zero() && s.words_for != name;
+            if new {
+                s.words_for = name;
+                s.words.clear();
+            }
+            new
+        };
+        if fetch {
+            let song = song.clone();
+            std::thread::spawn(move || {
+                unsafe {
+                    let _ = RoInitialize(RO_INIT_MULTITHREADED);
+                }
+                let words = media::words(&song.title, &song.artist, song.length).unwrap_or_default();
+                on_ui(move |n| {
+                    {
+                        let s = &mut *n.s.borrow_mut();
+                        if s.words_for != (song.title, song.artist) {
+                            return;
+                        }
+                        s.words = words;
+                    }
+                    n.sing();
+                });
+            });
+        }
+        self.sing();
+        if !self.singer.running() {
+            self.singer.start(TimerMode::Repeated, Duration::from_millis(40), || if let Some(n) = nova() { n.sing() });
+        }
+    }
+
+    fn sing(&self) {
+        let (app, s) = (self.app(), self.s.borrow());
+        let Some((song, read)) = s.song.as_ref().filter(|_| s.data.lyrics) else { return self.singer.stop() };
+        if !song.playing || app.get_tucked() || !matches!(app.get_view().as_str(), "rest" | "music") {
+            self.singer.stop();
+        }
+        let now = song.at + if song.playing { read.elapsed() } else { Duration::ZERO };
+        let sung = lyrics::sung(&s.words, now);
+        // Before the first line and between verses there is nothing to sing, so the song's name stands in.
+        let (text, part) = match sung.map(|(i, part)| (&s.words[i].text, part)) {
+            Some((text, part)) if !text.is_empty() => (text, part),
+            _ => (&song.title, 1.0),
+        };
+        if app.get_lyric() != text {
+            app.set_lyric(text.into());
+            app.set_lyric_turn(!app.get_lyric_turn());
+        }
+        app.set_lyric_part(part);
+        app.set_lyric_next(s.words[sung.map_or(0, |(i, _)| i + 1)..].iter().find(|l| !l.text.is_empty()).map_or("", |l| &l.text).into());
+        app.set_lyrics_found(!s.words.is_empty());
+    }
+
     // ---- News from the worker ----
 
     fn hear(&self, news: News) {
@@ -755,8 +832,12 @@ impl Nova {
                     self.go("music");
                 }
             }
-            News::Song(None) => app.set_has_song(false),
+            News::Song(None) => {
+                app.set_has_song(false);
+                self.s.borrow_mut().song = None;
+            }
             News::Song(Some(song)) => {
+                self.follow(&song);
                 app.set_has_song(true);
                 app.set_song(song.title.into());
                 app.set_artist(song.artist.into());
@@ -817,17 +898,23 @@ impl Nova {
     fn see_looks(&self, note: Option<&str>) {
         let found = windhawk::look();
         let app = self.desk.global::<App>();
-        app.set_looks(list(LOOKS.map(SharedString::from)));
         app.set_look_ready(found.windhawk);
         app.set_look_adds(found.can_add);
-        app.set_look_back(found.can_put_back);
-        app.set_look_note(note.unwrap_or("Some games with anti-cheat may not like Windhawk.").into());
         {
             let look = &mut self.s.borrow_mut().look;
-            look.found = looks::current(&found.mods);
+            // Until Nova Desk has changed something, whatever is there is the person's own, even if it matches a look.
+            look.found = looks::current(&found.mods).filter(|_| found.before.iter().any(Option::is_some));
             look.pick = look.found;
             look.on = std::array::from_fn(|i| found.mods[i].on);
+            look.own = std::array::from_fn(|i| found.before[i].filter(|_| look.found.is_some()).unwrap_or(look.on[i]));
             look.now = found.mods;
+            let own = look.own.contains(&true);
+            app.set_looks(list([if own { "Custom" } else { "Original" }].into_iter().chain(LOOKS).map(SharedString::from)));
+            app.set_look_note(note.unwrap_or(match look.found {
+                Some(_) => "Some games with anti-cheat may not like Windhawk.",
+                None if own => "These are your own Windhawk settings. Try any look, and Custom brings them back.",
+                None => "Pick a look to start. Nothing changes until you press Apply.",
+            }).into());
         }
         self.show_looks();
     }
@@ -835,7 +922,7 @@ impl Nova {
     fn show_looks(&self) {
         let s = self.s.borrow();
         let (look, app) = (&s.look, self.desk.global::<App>());
-        app.set_look(look.pick.map_or(-1, |p| p as i32));
+        app.set_look(look.pick.map_or(0, |p| p as i32 + 1));
         app.set_look_changed(look.pick != look.found || look.now.iter().zip(look.on).any(|(n, on)| n.on != on));
         app.set_look_parts(list(PIECES.iter().enumerate().map(|(i, p)| LookPart {
             name: p.name.into(), detail: p.what.into(), on: look.on[i], need: !look.now[i].installed,
@@ -1006,6 +1093,12 @@ impl Nova {
             on_decline_call => |n| n.go("rest");
             on_play_pause => |n| { n.app().set_playing(!n.app().get_playing()); order(&n, Order::PlayPause) };
             on_next_song => |n| order(&n, Order::Next);
+            on_toggle_lyrics => |n| {
+                let on = { let data = &mut n.s.borrow_mut().data; data.lyrics = !data.lyrics; data.lyrics };
+                for set in [n.notch.global::<Settings>(), n.desk.global::<Settings>()] { set.set_lyrics(on); }
+                n.changed();
+                let _ = n.ask.send(Ask::Follow(on));
+            };
             on_previous_song => |n| order(&n, Order::Previous);
             on_toggle_shuffle => |n| order(&n, Order::Shuffle);
             on_toggle_repeat => |n| order(&n, Order::Repeat);
@@ -1114,12 +1207,14 @@ impl Nova {
             on_pick_look => |n, i| {
                 {
                     let look = &mut n.s.borrow_mut().look;
-                    // The first look picked turns on the styled parts, or it would change nothing.
-                    if look.found.is_none() && look.pick.is_none() && !look.on[..4].contains(&true) {
+                    look.pick = usize::try_from(i - 1).ok();
+                    if look.pick.is_none() {
+                        look.on = look.own;
+                    } else if !look.on[..4].contains(&true) {
+                        // A look with none of the styled parts on would change nothing.
                         let adds = n.desk.global::<App>().get_look_adds();
                         for i in 0..5 { look.on[i] = adds || look.now[i].installed; }
                     }
-                    look.pick = Some(i as usize);
                 }
                 n.show_looks();
             };
@@ -1129,10 +1224,9 @@ impl Nova {
             };
             on_get_look => |n, i| { let _ = n; shell::open(format!("https://windhawk.net/mods/{}", PIECES[i as usize].id), ""); };
             on_apply_look => |n| {
-                let job = { let s = n.s.borrow(); Job::Apply { look: s.look.pick, on: s.look.on } };
+                let job = { let s = n.s.borrow(); Job { look: s.look.pick, on: s.look.on } };
                 n.change_looks(job);
             };
-            on_undo_look => |n| n.change_looks(Job::PutBack);
             on_open_windhawk => |n| { let _ = n; if !windhawk::open_windhawk() { shell::open("https://windhawk.net", ""); } };
             on_cancel_bind => |n| n.stop_recording();
             on_reset_bind => |n, id| if let Some(i) = keys::ALL.iter().position(|k| k.0 == id.as_str()) { n.reset_bind(i) };
