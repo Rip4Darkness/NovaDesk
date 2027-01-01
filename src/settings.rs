@@ -1,6 +1,6 @@
 //! What the person chose, kept in one small JSON file.
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::{collections::BTreeMap, fs, io, path::{Path, PathBuf}};
+use std::{collections::{BTreeMap, BTreeSet}, fs, io, path::{Path, PathBuf}};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -27,6 +27,8 @@ pub struct Data {
     pub welcomed: bool,
     /// Only the shortcuts that were changed.
     pub binds: BTreeMap<String, String>,
+    /// Shortcuts that are switched off. They keep their keys for when they come back on.
+    pub binds_off: BTreeSet<String>,
 }
 
 impl Default for Data {
@@ -35,7 +37,7 @@ impl Default for Data {
             show: true, games: true, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, theme: 2, welcomed: false,
-            binds: BTreeMap::new(),
+            binds: BTreeMap::new(), binds_off: BTreeSet::new(),
         }
     }
 }

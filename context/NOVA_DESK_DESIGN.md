@@ -7,6 +7,7 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - It sits at the top edge of the chosen display and opens into pages. Shape is a setting: **Dock** (attached to the edge), **Island** (floats below it) or **Both** (docked at rest, an island when hovered or opened). The gap above an island still counts as the notch, so hovering can't flicker.
 - At rest it shows the time and one icon. The icon is the **Jarvis tile only while Jarvis is running on this PC**, and the Nova Desk icon otherwise. The Jarvis tile is always the full original and never takes a theme colour. It is larger than the call faces.
 - In a call it also shows the callers' faces, and a crossed-out microphone or headphones while muted or deafened.
+- Each face carries small circles along its bottom edge: muted or deafened in red, screen sharing and camera in the theme's accent colour. The small notch shows one circle per face, with the microphone first.
 - It works over every app, including fullscreen games. While someone is playing, the mouse never hovers or clicks it and the game never pauses. In a game's menu, where the cursor is visible, it can be clicked.
 - "Stay open for" runs from 0.25 to 30 seconds. Small size 80 to 150%, open size 60 to 150%, both previewed live.
 
@@ -22,6 +23,8 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 ## The app window
 
 - A sidebar with Notch, Alerts, Keybinds, Themes, Connections, General and Updates. It must stay simple.
+- It has its own header with minimise, square and X on the right, drawn in the theme, and rounded corners that go square when maximised. Dragging the header moves the window and double-clicking it maximises.
+- Keybinds work like in Jarvis: press the keys in a dialog, taken keys are refused, each one has its own Reset. Each also has an on/off switch and keeps its keys while it is off.
 - Display choice shows this PC's real displays as a small map drawn to scale, any number of them.
 - Connections shows the real Discord and Steam logos.
 - Eight themes with Jarvis's names, each a slight gradient.

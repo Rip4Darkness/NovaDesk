@@ -69,15 +69,38 @@ pub fn tick() {
 }
 
 /// False if Nova Desk was already running, in which case that one was asked to open its window.
-pub fn only_one(opened: impl Fn() + Send + 'static) -> bool {
+pub fn only_one(opened: impl Fn() + Send + 'static, quit: impl Fn() + Send + 'static) -> bool {
     unsafe {
-        let Ok(event) = CreateEventW(None, false, false, w!("NovaDesk-Open")) else { return true };
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            let _ = SetEvent(event);
+        let (Ok(open), already) = (CreateEventW(None, false, false, w!("NovaDesk-Open")), GetLastError() == ERROR_ALREADY_EXISTS) else { return true };
+        if already {
+            let _ = SetEvent(open);
             return false;
         }
-        let event = event.0 as isize;
-        std::thread::spawn(move || while WaitForSingleObject(HANDLE(event as _), INFINITE) == WAIT_OBJECT_0 { opened() });
+        let Ok(close) = CreateEventW(None, false, false, w!("NovaDesk-Quit")) else { return true };
+        let (open, close) = (open.0 as isize, close.0 as isize);
+        std::thread::spawn(move || loop {
+            match WaitForMultipleObjects(&[HANDLE(open as _), HANDLE(close as _)], false, INFINITE).0 {
+                0 => opened(),
+                1 => quit(),
+                _ => return,
+            }
+        });
         true
+    }
+}
+
+/// Asks a running Nova Desk to close and waits a few seconds for it, before its files are replaced or removed.
+pub fn close_running() {
+    unsafe {
+        let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, w!("NovaDesk-Quit")) else { return };
+        let _ = SetEvent(event);
+        let _ = CloseHandle(event);
+        for _ in 0..50 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            match OpenEventW(EVENT_MODIFY_STATE, false, w!("NovaDesk-Quit")) {
+                Ok(event) => { let _ = CloseHandle(event); }
+                Err(_) => return,
+            }
+        }
     }
 }

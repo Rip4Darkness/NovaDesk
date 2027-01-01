@@ -1,6 +1,6 @@
 //! Installing into Documents\nova-desk, and updating from the project's GitHub releases.
 //! There is one exe: run from anywhere else, it installs itself.
-use crate::{settings, win::{desktop, shell, wide}};
+use crate::{settings, win::{desktop, shell, system, wide}};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{fs, path::{Path, PathBuf}, time::Duration};
@@ -86,6 +86,7 @@ fn link() -> Option<PathBuf> {
 pub fn install() -> Result<(), String> {
     let (home, me) = (home().ok_or("No Documents folder")?, std::env::current_exe().map_err(|e| e.to_string())?);
     let exe = home.join("Nova Desk.exe");
+    system::close_running();
     fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     swap(&me, &exe)?;
     if let Some(link) = link() {
@@ -119,6 +120,7 @@ fn swap(from: &Path, to: &Path) -> Result<(), String> {
 
 /// Takes away the program, shortcut and startup entry. Settings stay unless they are deleted by hand.
 pub fn uninstall() {
+    system::close_running();
     desktop::start_with_windows(false);
     desktop::remove(ENTRY, None);
     if let Some(link) = link() {

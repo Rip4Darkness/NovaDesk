@@ -107,21 +107,29 @@ component AlertsPanel inherits Rectangle {
 component KeysPanel inherits Rectangle {
     for bind[i] in App.binds: Rectangle {
         y: i * 52px; height: 48px;
-        Txt { x: 12px; height: 100%; text: bind.name; font-weight: 500; }
+        Txt { x: 12px; height: 100%; width: parent.width - 296px; overflow: elide; text: bind.name; font-weight: 500; opacity: bind.on ? 1 : 0.5; animate opacity { duration: Theme.fade; } }
         Press {
-            x: parent.width - self.width - 88px; y: 4px; width: 152px; height: 40px; background: Theme.fill;
+            opacity: bind.on ? 1 : 0.5;
+            animate opacity { duration: Theme.fade; }
+            x: parent.width - self.width - 134px; y: 4px; width: 140px; height: 40px; background: Theme.fill;
             label: "Change " + bind.name + ", now " + bind.keys;
             clicked => { App.record-bind(bind.id); }
             Txt { width: 100%; height: 100%; horizontal-alignment: center; font-size: 14px; font-weight: 500; text: bind.keys; }
         }
         // Keeps its place while there is nothing to reset, so the row never shifts.
         Press {
-            x: parent.width - self.width - 12px; y: 4px; width: 66px; height: 40px;
+            x: parent.width - self.width - 64px; y: 4px; width: 62px; height: 40px;
             label: "Reset " + bind.name;
             opacity: bind.changed ? 1 : 0.38;
             animate opacity { duration: Theme.fade; }
             clicked => { if (bind.changed) { App.reset-bind(bind.id); } }
             Txt { width: 100%; height: 100%; horizontal-alignment: center; font-size: 14px; font-weight: 500; quiet: true; text: "Reset"; }
+        }
+        Press {
+            x: parent.width - self.width - 12px; y: 11px; width: 46px; height: 26px; glows: false; sinks: false;
+            label: bind.name + " shortcut"; checkable: true; checked: bind.on;
+            clicked => { App.switch-bind(bind.id); }
+            Toggle { on: bind.on; lit: parent.has-hover; }
         }
     }
     Txt { x: 12px; y: App.binds.length * 52px + 12px; text: App.bind-note; font-size: 14px; quiet: true; }

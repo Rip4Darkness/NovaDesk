@@ -9,16 +9,20 @@ fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
 }
 
 fn fill(app: &App) {
-    let person = |name: &str, tint: u32, speaking| Person {
+    let person = |name: &str, tint: u32, state: &str| Person {
         name: name.into(),
         initial: name[..1].into(),
         tint: Color::from_argb_encoded(0xff00_0000 | tint),
-        speaking,
+        speaking: state.contains("speaking"),
+        muted: state.contains("muted"),
+        deafened: state.contains("deafened"),
+        sharing: state.contains("sharing"),
+        camera: state.contains("camera"),
         has_face: false,
         face: Image::default(),
     };
     app.set_time("9:12 PM".into());
-    app.set_people(list(vec![person("Maya", 0x5b8def, true), person("Leo", 0xe08a4f, false), person("Sam", 0x58b57a, false)]));
+    app.set_people(list(vec![person("Maya", 0x5b8def, "speaking sharing"), person("Leo", 0xe08a4f, "muted camera"), person("Sam", 0x58b57a, "deafened")]));
     app.set_call_name("General".into());
     app.set_call_time("12:04".into());
     app.set_call_ready(true);
@@ -58,7 +62,7 @@ fn fill(app: &App) {
     app.set_games(list(vec![game("Example Game", "42 hours", 0xff44617b), game("Other Game", "7 hours", 0xff7b4461)]));
     let screen = |n: &str, s: &str, w, t| Display { name: n.into(), size: s.into(), wide: w, tall: t };
     app.set_displays(list(vec![screen("Big screen", "2560 x 1440", 80.0, 45.0), screen("Side screen", "1920 x 1080", 60.0, 34.0), screen("Laptop", "1920 x 1200", 60.0, 38.0)]));
-    app.set_binds(list(crate::keys::ALL.iter().enumerate().map(|(i, b)| Bind { id: b.0.into(), name: b.1.into(), keys: b.2.into(), changed: i == 1 }).collect()));
+    app.set_binds(list(crate::keys::ALL.iter().enumerate().map(|(i, b)| Bind { id: b.0.into(), name: b.1.into(), keys: b.2.into(), changed: i == 1, on: i != 3 }).collect()));
     app.set_bind_name("Mute".into());
     app.set_version(env!("CARGO_PKG_VERSION").into());
     app.set_notes(crate::NOTES.replace("- ", "").trim().into());

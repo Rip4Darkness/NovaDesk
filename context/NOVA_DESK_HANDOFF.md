@@ -16,6 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2026-12-31 · Claude (cloud) · Windows side, window header, keybind switches, call circles
+
+- Branch `claude/project-thread-s8synq`, in progress and pushed.
+- The interface now runs on live Windows data (`src/app.rs`, `src/win/`). New: own window header, changeable keybinds with a switch each, status circles on call faces, installer and uninstaller.
+- Discord calls are not connected. That needs the owner to create a Discord application for its client ID. Camera and screen sharing will have to come from the Jarvis plugin.
+- Checks: 14 tests pass on Linux. Under Wine, see ARCHIVE. Under Wine the app used about 60% of a core while idle, in the event loop rather than in drawing or our own timer. Measure this on real Windows before anything else.
+- In Wine, maximise only works inside a virtual desktop (`wine explorer /desktop=...`), and there it covers the taskbar. Check the taskbar on real Windows.
+- Next: run the release build on a real Windows PC.
+
 ### 2026-12-31 · Claude (cloud) · Rust rebuild started
 
 - Branch `claude/project-thread-s8synq`, in progress.

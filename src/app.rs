@@ -118,7 +118,7 @@ fn tasks_file() -> PathBuf {
 }
 
 pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
-    if !system::only_one(|| on_ui(|n| n.open_desk())) {
+    if !system::only_one(|| on_ui(|n| n.open_desk()), || { let _ = slint::quit_event_loop(); }) {
         return Ok(());
     }
     let data = settings::load::<Data>(&settings_file()).tidy();
@@ -233,7 +233,7 @@ impl Nova {
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
                 display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !self.desk.global::<App>().get_welcome(),
-                theme: s.data.theme, binds: s.data.binds.clone(),
+                theme: s.data.theme, binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(),
             }.tidy();
             if boot != s.data.boot {
                 desktop::start_with_windows(s.data.boot);
@@ -521,7 +521,7 @@ impl Nova {
         // While new keys are being recorded, the old ones must reach the dialog instead of setting something off.
         let recording = s.recording.as_ref().is_some_and(|r| r.trying.is_none());
         listener.set(s.round, keys::ALL.iter().enumerate().map(|(i, (id, ..))| Wanted {
-            codes: if recording { None } else { keys::codes(s.bind(i)) },
+            codes: if recording || s.data.binds_off.contains(*id) { None } else { keys::codes(s.bind(i)) },
             live: match *id {
                 "mute" => app.get_in_call(),
                 "answer" | "decline" => app.get_view() == "ring",
@@ -534,8 +534,8 @@ impl Nova {
     fn show_binds(&self) {
         let s = self.s.borrow();
         let app = self.desk.global::<App>();
-        app.set_binds(list(keys::ALL.iter().enumerate().map(|(i, (id, name, usual))| Bind { id: (*id).into(), name: (*name).into(), keys: s.bind(i).into(), changed: s.bind(i) != *usual })));
-        self.app().set_answer_keys(s.bind(2).into());
+        app.set_binds(list(keys::ALL.iter().enumerate().map(|(i, (id, name, usual))| Bind { id: (*id).into(), name: (*name).into(), keys: s.bind(i).into(), changed: s.bind(i) != *usual, on: !s.data.binds_off.contains(*id) })));
+        self.app().set_answer_keys(if s.data.binds_off.contains("answer") { "" } else { s.bind(2) }.into());
         app.set_bind_open(s.recording.is_some());
         app.set_bind_note(s.taken.first().map(|i| format!("Another app already uses {}", s.bind(*i))).unwrap_or_default().into());
     }
@@ -601,6 +601,8 @@ impl Nova {
             let s = &mut *self.s.borrow_mut();
             let (name, _, usual) = keys::ALL[id];
             let old = if keys == usual { s.data.binds.remove(name) } else { s.data.binds.insert(name.into(), keys) };
+            // Choosing new keys for a shortcut that is off also turns it on.
+            s.data.binds_off.remove(name);
             s.recording = Some(Recording { id, pressed: None, trying: Some(old) });
         }
         self.set_keys();
@@ -926,6 +928,15 @@ impl Nova {
             on_record_bind => |n, id| n.record(&id);
             on_bind_key => |n, text, ctrl, alt, shift| n.bind_key(&text, ctrl, alt, shift);
             on_bind_release => |n| n.bind_release();
+            on_switch_bind => |n, id| {
+                {
+                    let off = &mut n.s.borrow_mut().data.binds_off;
+                    if !off.remove(id.as_str()) { off.insert(id.into()); }
+                }
+                n.changed();
+                n.show_binds();
+                n.set_keys();
+            };
             on_cancel_bind => |n| n.stop_recording();
             on_reset_bind => |n, id| if let Some(i) = keys::ALL.iter().position(|k| k.0 == id.as_str()) { n.reset_bind(i) };
             on_pick_theme => |n, i| { n.s.borrow_mut().data.theme = i; n.changed(); n.apply() };

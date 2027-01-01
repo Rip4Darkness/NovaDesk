@@ -1,5 +1,5 @@
 // Everything Rust writes into the interface, and every action the interface asks Rust for.
-export struct Person { name: string, initial: string, tint: color, speaking: bool, has-face: bool, face: image }
+export struct Person { name: string, initial: string, tint: color, speaking: bool, muted: bool, deafened: bool, sharing: bool, camera: bool, has-face: bool, face: image }
 export struct Task { text: string, at: string, done: bool }
 export struct ClipItem { text: string, copied: bool }
 export struct AppItem { name: string, initial: string, tint: color, has-icon: bool, icon: image }
@@ -7,7 +7,7 @@ export struct Mix { name: string, value: float }
 export struct ShelfFile { name: string, tint: color, has-icon: bool, icon: image }
 export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool }
 export struct Display { name: string, size: string, wide: float, tall: float }
-export struct Bind { id: string, name: string, keys: string, changed: bool }
+export struct Bind { id: string, name: string, keys: string, changed: bool, on: bool }
 
 export global Settings {
     in-out property <bool> show: true;
@@ -141,6 +141,7 @@ export global App {
     callback bind-release;
     callback cancel-bind;
     callback reset-bind(string);
+    callback switch-bind(string);
     callback pick-theme(int);
     callback check-updates;
     callback export-settings;
