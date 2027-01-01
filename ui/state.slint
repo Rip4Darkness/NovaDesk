@@ -8,6 +8,9 @@ export struct ShelfFile { name: string, tint: color, has-icon: bool, icon: image
 export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool, id: int, hidden: bool }
 export struct Display { name: string, size: string, wide: float, tall: float }
 export struct Reading { title: string, detail: string, value: int, line: string, area: string }
+// A small pop-up in the resting notch. `part`: how full its bar is, 0 to 1.
+export struct Pill { id: string, name: string, state: string, on: bool, part: float }
+export struct PillSwitch { id: string, name: string, detail: string, on: bool }
 export struct Bind { id: string, name: string, keys: string, caps: [string], changed: bool, on: bool }
 
 export global Settings {
@@ -42,6 +45,8 @@ export global App {
     in property <bool> near: false; // the mouse is on it
     in property <bool> tucked: false; // slid off the screen
     in property <string> time: "";
+    in property <Pill> pill; // no id: nothing to show
+    in property <[PillSwitch]> pills;
     // Calls
     in property <bool> in-call: false;
     in property <bool> call-ready: false;
@@ -172,6 +177,7 @@ export global App {
     callback play-game(int);
     callback filter-games(int);
     callback hide-game(int);
+    callback switch-pill(string);
     callback settings-changed;
     callback size-changed(bool);
     callback shape-changed;

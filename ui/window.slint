@@ -174,11 +174,16 @@ component AlertRow inherits FlipRow {
 }
 
 component AlertsPanel inherits VerticalLayout {
-    alignment: start;
+    alignment: start; spacing: 16px;
     Card {
         AlertRow { first: true; kind: "ring"; title: "Incoming calls"; detail: "Drop down when someone rings"; on: Settings.calls; clicked => { Settings.calls = !Settings.calls; App.settings-changed(); } }
         AlertRow { kind: "note"; title: "Message previews"; detail: "Show who sent it and what they said"; on: Settings.messages; clicked => { Settings.messages = !Settings.messages; App.settings-changed(); } }
         AlertRow { kind: "due"; title: "Reminders"; detail: "Drop down when one is due"; on: Settings.reminders; clicked => { Settings.reminders = !Settings.reminders; App.settings-changed(); } }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        Txt { text: "Quick pop-ups in the small notch"; font-size: 13px; font-weight: 600; quiet: true; }
+        Card { for pill[i] in App.pills: AlertRow { first: i == 0; kind: pill.id; title: pill.name; detail: pill.detail; on: pill.on; clicked => { App.switch-pill(pill.id); } } }
     }
 }
 

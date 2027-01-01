@@ -1,11 +1,12 @@
-//! Keyboard shortcuts and clipboard changes both arrive as window messages, so they share one quiet thread.
+//! Shortcuts, clipboard changes, the lock keys and the charger all arrive as window messages, so they share one quiet thread.
 use super::wide;
+use crate::pills::Seen;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use windows::{
     Win32::{
         Foundation::*,
-        System::{DataExchange::*, LibraryLoader::GetModuleHandleW, Memory::*, Ole::CF_UNICODETEXT, Threading::GetCurrentThreadId},
-        UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+        System::{DataExchange::*, LibraryLoader::GetModuleHandleW, Memory::*, Ole::CF_UNICODETEXT, Power::*, SystemServices::GUID_ACDC_POWER_SOURCE, Threading::GetCurrentThreadId},
+        UI::{Input::{KeyboardAndMouse::*, *}, WindowsAndMessaging::*},
     },
     core::w,
 };
@@ -13,6 +14,7 @@ use windows::{
 pub enum Heard {
     Key(usize),
     Copied(String),
+    Saw(Seen),
     /// Shortcuts that another app already owns, and which call to `set` this answers.
     Taken(u32, Vec<usize>),
 }
@@ -28,6 +30,7 @@ pub struct Keys {
 }
 
 const NEW_KEYS: u32 = WM_APP + 1;
+const WATCH: u32 = WM_APP + 2;
 
 impl Keys {
     pub fn listen(heard: impl Fn(Heard) + Send + 'static) -> Keys {
@@ -45,14 +48,54 @@ impl Keys {
             let _ = PostThreadMessageW(self.thread, NEW_KEYS, WPARAM(0), LPARAM(0));
         }
     }
+
+    /// What to tell about: the lock keys, and the charger.
+    pub fn watch(&self, locks: bool, power: bool) {
+        unsafe {
+            let _ = PostThreadMessageW(self.thread, WATCH, WPARAM(locks as usize), LPARAM(power as isize));
+        }
+    }
+}
+
+/// Plugged in, and how full the battery is. Nothing on a PC without a battery.
+pub fn battery() -> Option<(bool, u8)> {
+    let mut now = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut now).ok()? };
+    // 128 in the flag is "no battery", and 255 is "unknown".
+    (now.BatteryFlag & 128 == 0 && now.BatteryLifePercent <= 100).then_some((now.ACLineStatus == 1, now.BatteryLifePercent))
+}
+
+/// Caps Lock and Num Lock. A thread's own view of them goes stale while another app has the keyboard, and a new thread starts with the true one.
+fn locks() -> [bool; 2] {
+    std::thread::spawn(|| [VK_CAPITAL, VK_NUMLOCK].map(|key| unsafe { GetKeyState(key.0 as i32) } & 1 != 0)).join().unwrap_or_default()
+}
+
+/// Has Windows report key presses to this window, or stops it. Only the two lock keys are ever looked at.
+unsafe fn hear_keys(hwnd: HWND, on: bool) {
+    let (dwFlags, hwndTarget) = if on { (RIDEV_INPUTSINK, hwnd) } else { (RIDEV_REMOVE, HWND::default()) };
+    unsafe {
+        let _ = RegisterRawInputDevices(&[RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags, hwndTarget }], size_of::<RAWINPUTDEVICE>() as u32);
+    }
+}
+
+unsafe fn lock_pressed(input: LPARAM) -> bool {
+    let (mut raw, mut size) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
+    unsafe {
+        let got = GetRawInputData(HRAWINPUT(input.0 as _), RID_INPUT, Some(&mut raw as *mut _ as _), &mut size, size_of::<RAWINPUTHEADER>() as u32);
+        if got == u32::MAX || got == 0 || raw.header.dwType != RIM_TYPEKEYBOARD.0 {
+            return false;
+        }
+        let key = raw.data.keyboard;
+        key.Flags & RI_KEY_BREAK as u16 == 0 && [VK_CAPITAL.0, VK_NUMLOCK.0].contains(&key.VKey)
+    }
 }
 
 fn run(keys: Receiver<(u32, Vec<Wanted>)>, ready: Sender<u32>, heard: impl Fn(Heard)) {
     unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         unsafe {
-            if msg == WM_CLIPBOARDUPDATE {
+            if msg == WM_CLIPBOARDUPDATE || msg == WM_POWERBROADCAST {
                 // Handled in the loop below, where the callback is.
-                let _ = PostThreadMessageW(GetCurrentThreadId(), WM_CLIPBOARDUPDATE, w, l);
+                let _ = PostThreadMessageW(GetCurrentThreadId(), msg, w, LPARAM(0));
                 return LRESULT(0);
             }
             DefWindowProcW(hwnd, msg, w, l)
@@ -62,20 +105,55 @@ fn run(keys: Receiver<(u32, Vec<Wanted>)>, ready: Sender<u32>, heard: impl Fn(He
         let module = GetModuleHandleW(None).unwrap_or_default();
         let class = WNDCLASSW { lpfnWndProc: Some(window), hInstance: module.into(), lpszClassName: w!("NovaDeskListener"), ..Default::default() };
         RegisterClassW(&class);
-        if let Ok(hwnd) = CreateWindowExW(Default::default(), w!("NovaDeskListener"), w!(""), Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(module.into()), None) {
-            let _ = AddClipboardFormatListener(hwnd);
-        }
+        let hwnd = CreateWindowExW(Default::default(), w!("NovaDeskListener"), w!(""), Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(module.into()), None).unwrap_or_default();
+        let _ = AddClipboardFormatListener(hwnd);
         let mut msg = MSG::default();
         // Makes sure the message queue exists before anyone posts to it.
         let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
         let _ = ready.send(GetCurrentThreadId());
         let mut count = 0;
+        let (mut lock, mut plugged) = (None, None);
+        let mut power: Option<HPOWERNOTIFY> = None;
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             match msg.message {
                 WM_HOTKEY if msg.hwnd.is_invalid() => heard(Heard::Key(msg.wParam.0)),
                 WM_CLIPBOARDUPDATE if msg.hwnd.is_invalid() => {
                     if let Some(text) = copied() {
                         heard(Heard::Copied(text));
+                    }
+                }
+                WATCH => {
+                    let (locks_wanted, power_wanted) = (msg.wParam.0 != 0, msg.lParam.0 != 0);
+                    if locks_wanted != lock.is_some() {
+                        hear_keys(hwnd, locks_wanted);
+                        lock = locks_wanted.then(locks);
+                    }
+                    if power_wanted && power.is_none() {
+                        plugged = battery().map(|b| b.0);
+                        power = RegisterPowerSettingNotification(HANDLE(hwnd.0), &GUID_ACDC_POWER_SOURCE, DEVICE_NOTIFY_WINDOW_HANDLE).ok();
+                    } else if !power_wanted && let Some(old) = power.take() {
+                        let _ = UnregisterPowerSettingNotification(old);
+                    }
+                }
+                WM_INPUT => {
+                    if let Some(known) = &mut lock && lock_pressed(msg.lParam) {
+                        // This arrives just before Windows itself acts on the key.
+                        std::thread::sleep(std::time::Duration::from_millis(30));
+                        let new = locks();
+                        let old = std::mem::replace(known, new);
+                        if new[0] != old[0] {
+                            heard(Heard::Saw(Seen::Caps(new[0])));
+                        }
+                        if new[1] != old[1] {
+                            heard(Heard::Saw(Seen::Num(new[1])));
+                        }
+                    }
+                    DispatchMessageW(&msg);
+                }
+                WM_POWERBROADCAST if msg.hwnd.is_invalid() => {
+                    // Windows also sends one right after asking, which is not news.
+                    if let Some((on, full)) = battery() && plugged.replace(on) != Some(on) {
+                        heard(Heard::Saw(Seen::Power(on, full)));
                     }
                 }
                 NEW_KEYS => {

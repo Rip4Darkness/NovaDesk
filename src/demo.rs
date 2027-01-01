@@ -73,6 +73,7 @@ fn fill(app: &App) {
     let screen = |n: &str, s: &str, w, t| Display { name: n.into(), size: s.into(), wide: w, tall: t };
     app.set_displays(list(vec![screen("Big screen", "2560 x 1440", 80.0, 45.0), screen("Side screen", "1920 x 1080", 60.0, 34.0), screen("Laptop", "1920 x 1200", 60.0, 38.0)]));
     app.set_binds(list(crate::keys::ALL.iter().enumerate().map(|(i, b)| Bind { id: b.0.into(), name: b.1.into(), keys: b.2.into(), caps: list(b.2.split(" + ").map(Into::into).collect()), changed: i == 1, on: i != 3 }).collect()));
+    app.set_pills(list(pills::ALL.iter().map(|(id, name, detail)| PillSwitch { id: (*id).into(), name: (*name).into(), detail: (*detail).into(), on: *id != "num" }).collect()));
     app.set_bind_name("Mute".into());
     app.set_version(VERSION.into());
     app.set_notes(plain(NOTES).into());
@@ -127,6 +128,8 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
         let has = |k: &str| extras.split(',').any(|e| e == k);
         let number = |k: &str| extras.split(',').find_map(|e| e.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
         for app in [n.global::<App>(), d.global::<App>()] {
+            let pill = extras.split(',').find_map(|e| pills::Seen::sample(e.strip_prefix("pill=")?)).map(|seen| { let w = seen.words(); Pill { id: seen.id().into(), name: w.name.into(), state: w.state.into(), on: w.on, part: w.part } });
+            app.set_pill(pill.unwrap_or_default());
             app.set_look(if has("none") { 0 } else { 2 });
             app.set_jarvis_open(has("jarvis"));
             app.set_in_call(has("call"));

@@ -8,6 +8,7 @@ mod gauge;
 mod keys;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod looks;
+mod pills;
 mod recent;
 mod lyrics;
 mod settings;

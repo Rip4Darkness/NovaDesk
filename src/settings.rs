@@ -40,6 +40,8 @@ pub struct Data {
     pub binds: BTreeMap<String, String>,
     /// Shortcuts that are switched off. They keep their keys for when they come back on.
     pub binds_off: BTreeSet<String>,
+    /// Small pop-ups in the resting notch that are switched off.
+    pub pills_off: BTreeSet<String>,
 }
 
 impl Default for Data {
@@ -48,7 +50,7 @@ impl Default for Data {
             show: true, games: true, hover: false, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, lyrics: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
-            game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(),
+            game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(), pills_off: BTreeSet::new(),
         }
     }
 }

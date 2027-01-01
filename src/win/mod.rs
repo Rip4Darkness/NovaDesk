@@ -7,6 +7,7 @@ pub mod media;
 pub mod overlay;
 pub mod screens;
 pub mod shell;
+pub mod sounds;
 pub mod system;
 pub mod worker;
 

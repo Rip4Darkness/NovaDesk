@@ -1,12 +1,12 @@
 //! Joins the interface to Windows: what opens, when it closes, and what each button does.
-use crate::{gauge, 
+use crate::{gauge, pills::{self, Seen}, 
     focus::Focus,
     lyrics::{self, Line},
     steam::Installed,
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, overlay, screens::{self, Screen}, shell, system, worker::{self, Ask, News}},
+    win::{Pixels, desktop, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, overlay, screens::{self, Screen}, shell, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta};
@@ -30,6 +30,7 @@ struct Nova {
     _tray: Tray,
     ask: Sender<Ask>,
     keys: Option<Keys>,
+    sounds: Sounds,
     /// Moves the lyrics along. It only runs while they can be seen.
     singer: Timer,
     s: RefCell<State>,
@@ -74,6 +75,7 @@ struct State {
     last_wall: std::time::SystemTime,
     last_slow: Instant,
     unsaved: Option<Instant>,
+    pill_ends: Option<Instant>,
     /// What is playing and when that was read.
     song: Option<(Song, Instant)>,
     /// The song the words below belong to.
@@ -214,12 +216,13 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
         _tray: tray,
         ask: worker::start(|news| on_ui(|n| n.hear(news))),
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
+        sounds: Sounds::listen(|seen| on_ui(|n| n.saw(seen))),
         singer: Timer::default(),
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             last_page: "music".into(), inside: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -315,6 +318,43 @@ impl Nova {
         }
         self.find_screens(true);
         self.show_binds();
+        self.show_pills();
+    }
+
+    // ---- Small pop-ups ----
+
+    /// Fills the list of them, and has Windows report only the ones that are on.
+    fn show_pills(&self) {
+        let s = self.s.borrow();
+        let on = |id: &str| s.data.show && !s.data.pills_off.contains(id);
+        if let Some(keys) = &self.keys {
+            keys.watch(on("caps") || on("num"), on("power"));
+        }
+        self.sounds.set(sounds::Want { speakers: on("volume") || on("sound"), mic: on("mic"), headphones: on("head") });
+        // Charging means nothing on a PC without a battery.
+        let listed = pills::ALL.iter().filter(|p| p.0 != "power" || listener::battery().is_some());
+        self.desk.global::<App>().set_pills(list(listed.map(|(id, name, detail)| PillSwitch { id: (*id).into(), name: (*name).into(), detail: (*detail).into(), on: !s.data.pills_off.contains(*id) })));
+    }
+
+    fn saw(&self, seen: Seen) {
+        let wanted = { let s = self.s.borrow(); s.data.show && !s.data.pills_off.contains(seen.id()) };
+        if wanted && self.app().get_view() == "rest" {
+            self.show_pill(&seen);
+        }
+    }
+
+    fn show_pill(&self, seen: &Seen) {
+        let words = seen.words();
+        self.app().set_pill(Pill { id: seen.id().into(), name: words.name.into(), state: words.state.into(), on: words.on, part: words.part });
+        // A name takes longer to read than a switch.
+        let stay = if matches!(seen, Seen::Head(..) | Seen::Power(..)) { 2500 } else { 1500 };
+        self.s.borrow_mut().pill_ends = Some(Instant::now() + Duration::from_millis(stay));
+    }
+
+    fn end_pill(&self) {
+        if self.s.borrow_mut().pill_ends.take().is_some() {
+            self.app().set_pill(Pill::default());
+        }
     }
 
     /// The app window is the only place settings are changed, so it is the one that is read.
@@ -329,7 +369,7 @@ impl Nova {
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
                 display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !self.desk.global::<App>().get_welcome(),
-                theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(),
+                theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(), pills_off: s.data.pills_off.clone(),
             }.tidy();
             if boot != s.data.boot {
                 desktop::start_with_windows(s.data.boot);
@@ -369,6 +409,7 @@ impl Nova {
                 s.last_page = page.into();
             }
         }
+        self.end_pill();
         let was = app.get_view();
         if was != page {
             app.set_view(page.into());
@@ -492,6 +533,9 @@ impl Nova {
         let time: SharedString = tasks::clock(Local::now().naive_local()).into();
         if app.get_time() != time {
             self.apps().iter().for_each(|a| a.set_time(time.clone()));
+        }
+        if self.s.borrow().pill_ends.is_some_and(|end| now > end) {
+            self.end_pill();
         }
         self.run_timer(now);
         if slow {
@@ -823,6 +867,7 @@ impl Nova {
                 }
                 self.show_clips();
             }
+            Heard::Saw(seen) => self.saw(seen),
             Heard::Taken(round, taken) => if round == self.s.borrow().round { self.keys_taken(taken) },
         }
     }
@@ -1179,6 +1224,10 @@ impl Nova {
 
     fn preview(&self, kind: &str) {
         let app = self.app();
+        if let Some(seen) = Seen::sample(kind) {
+            self.go("rest");
+            return self.show_pill(&seen);
+        }
         match kind {
             "call" | "ring" => {
                 app.set_caller("Maya".into());
@@ -1346,6 +1395,14 @@ impl Nova {
             on_settings_changed => |n| n.settings_changed();
             on_size_changed => |n, big| if big { n.open() } else { n.go("rest") };
             on_preview => |n, kind| n.preview(&kind);
+            on_switch_pill => |n, id| {
+                {
+                    let off = &mut n.s.borrow_mut().data.pills_off;
+                    if !off.remove(id.as_str()) { off.insert(id.into()); }
+                }
+                n.changed();
+                n.show_pills();
+            };
             on_record_bind => |n, id| n.record(&id);
             on_bind_key => |n, text, ctrl, alt, shift| n.bind_key(&text, ctrl, alt, shift);
             on_bind_release => |n| n.bind_release();

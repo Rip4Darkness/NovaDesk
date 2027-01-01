@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon, Txt, Press, Segment, Skeleton, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
+import { Icon, Txt, Press, Toggle, Segment, Skeleton, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
 import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix, Reading } from "state.slint";
 
 // A small red circle on someone's picture while they are muted or deafened.
@@ -148,6 +148,46 @@ component Rest inherits Press {
         if App.muted || App.deafened: VerticalLayout { alignment: center; Off { icon: @image-url("icons/mic.svg"); } }
         if App.deafened: VerticalLayout { alignment: center; Off { icon: @image-url("icons/head.svg"); } }
         VerticalLayout { alignment: center; Mark { } }
+    }
+}
+
+// Something that just changed, in place of the time for a moment: what it is on the left, how it stands on the right.
+component Popped inherits Rectangle {
+    property <bool> bar: App.pill.id == "volume";
+    property <bool> words: App.pill.id == "head" || App.pill.id == "power";
+    property <bool> crossed: !App.pill.on && (App.pill.id == "sound" || App.pill.id == "mic");
+    HorizontalLayout {
+        padding-left: 16px; padding-right: 14px; spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 17px; height: 17px;
+                Icon {
+                    size: 17px; ink: root.crossed ? Theme.bad : Theme.ink;
+                    source: App.pill.id == "mic" ? @image-url("icons/mic.svg") : App.pill.id == "caps" ? @image-url("icons/caps.svg") : App.pill.id == "num" ? @image-url("icons/num.svg") :
+                        App.pill.id == "head" ? @image-url("icons/head.svg") : App.pill.id == "power" ? @image-url("icons/plug.svg") : @image-url("icons/vol.svg");
+                }
+                if root.crossed: Icon { source: @image-url("icons/slash.svg"); size: 17px; ink: Theme.bad; }
+            }
+        }
+        Txt { horizontal-stretch: 1; text: App.pill.name; font-size: 14px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+        if root.bar: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 96px; height: 5px; border-radius: 2.5px; background: Theme.fill;
+                Rectangle { x: 0; width: parent.width * clamp(App.pill.part, 0, 1); border-radius: 2.5px; background: Theme.ink; animate width { duration: 140ms; easing: Theme.settle; } }
+            }
+        }
+        // As wide as its longest word, so that nothing beside it moves while it changes.
+        Txt {
+            width: root.bar ? 26px : root.words ? self.preferred-width : 24px;
+            text: App.pill.state; font-size: 14px; font-weight: root.bar ? 600 : 500; horizontal-alignment: right; vertical-alignment: center;
+            color: root.words ? (App.pill.on ? Theme.good : Theme.sub) : Theme.ink;
+        }
+        if !root.bar && !root.words: VerticalLayout {
+            alignment: center;
+            Rectangle { width: 35px; height: 20px; Toggle { on: App.pill.on; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; transform-scale: 0.76; } }
+        }
     }
 }
 
@@ -653,7 +693,9 @@ export component NotchWindow inherits Window {
     property <float> scale: (resting ? Settings.small : Settings.big) / 100;
     property <bool> floats: Settings.shape == 1 || (Settings.shape == 2 && (!resting || App.near));
 
-    property <length> rest-width: 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
+    property <bool> popped: resting && App.pill.id != "";
+    property <length> pill-width: App.pill.id == "volume" ? 258px : App.pill.id == "head" ? 300px : App.pill.id == "power" ? 190px : App.pill.id == "mic" ? 222px : 206px;
+    property <length> rest-width: popped ? pill-width : 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
     pure function page-height(view: string) -> length {
         if (view == "rest") { return 36px; }
         if (view == "ring") { return 96px; }
@@ -725,7 +767,9 @@ export component NotchWindow inherits Window {
             transform-origin: { x: self.width / 2, y: 0px };
             transform-scale: root.scale;
 
-            if root.resting: Enter { Rest { width: 100%; height: 100%; } }
+            if root.resting && !root.popped: Enter { Rest { width: 100%; height: 100%; } }
+            // Still opens the notch when clicked.
+            if root.popped: Press { label: "Open Nova Desk"; sinks: false; glows: false; radius: 0px; clicked => { App.open-view(""); } Enter { Popped { width: 100%; height: 100%; } } }
             if App.view == "ring": Enter { Banner { kind: "ring"; title: App.caller; detail: "Incoming Discord call"; } }
             if App.view == "note": Enter { Banner { kind: "note"; title: App.caller; detail: App.message; } }
             if App.view == "due": Enter { Banner { kind: "due"; title: App.reminder; detail: App.reminder-at == "" ? "Reminder" : "Reminder, " + App.reminder-at; } }
