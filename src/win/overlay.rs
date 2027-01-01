@@ -1,8 +1,8 @@
 //! Keeps the notch above everything without ever taking the mouse or keyboard from a game.
 use super::text;
 use windows::Win32::{
-    Foundation::{HWND, POINT, RECT},
-    Graphics::{Dwm::*, Gdi::*},
+    Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
+    Graphics::Gdi::*,
     UI::WindowsAndMessaging::*,
 };
 
@@ -29,6 +29,15 @@ pub fn style(hwnd: HWND, through: bool, typing: bool) {
         }
         if new.0 != old as u32 {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new.0 as isize);
+            // Windows keeps part of the old style until it is told to look again.
+            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            if !through && old as u32 & WS_EX_TRANSPARENT.0 != 0 {
+                // The mouse got here while the window was ignoring it, so it has to be told where the mouse is.
+                let (x, y) = cursor();
+                let mut at = POINT { x, y };
+                let _ = ScreenToClient(hwnd, &mut at);
+                let _ = PostMessageW(Some(hwnd), WM_MOUSEMOVE, WPARAM(0), LPARAM(((at.y << 16) | (at.x & 0xffff)) as isize));
+            }
         }
     }
 }
@@ -94,12 +103,5 @@ pub fn fullscreen(front: HWND) -> Fullscreen {
         let mut pointer = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
         let hidden = GetCursorInfo(&mut pointer).is_ok() && pointer.flags.0 == 0;
         Fullscreen { covered, playing: covered && hidden }
-    }
-}
-
-/// Windows 11 rounds ordinary windows, but has to be asked for one without a frame.
-pub fn round(hwnd: HWND) {
-    unsafe {
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND as *const _ as _, size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32);
     }
 }

@@ -7,7 +7,7 @@ export struct Mix { name: string, value: float }
 export struct ShelfFile { name: string, tint: color, has-icon: bool, icon: image }
 export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool }
 export struct Display { name: string, size: string, wide: float, tall: float }
-export struct Bind { id: string, name: string, keys: string, recording: bool }
+export struct Bind { id: string, name: string, keys: string, changed: bool }
 
 export global Settings {
     in-out property <bool> show: true;
@@ -91,6 +91,9 @@ export global App {
     in-out property <bool> welcome: false;
     in property <[Display]> displays;
     in property <[Bind]> binds;
+    in property <bool> bind-open: false;
+    in property <string> bind-name: "";
+    in property <string> bind-error: "";
     in property <string> bind-note: "";
     in property <string> answer-keys: "";
     in property <string> version: "";
@@ -134,7 +137,10 @@ export global App {
     callback shape-changed;
     callback preview(string);
     callback record-bind(string);
-    callback bind-key(string, bool, bool, bool) -> bool;
+    callback bind-key(string, bool, bool, bool);
+    callback bind-release;
+    callback cancel-bind;
+    callback reset-bind(string);
     callback pick-theme(int);
     callback check-updates;
     callback export-settings;

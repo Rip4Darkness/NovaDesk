@@ -13,13 +13,18 @@ use windows::{
 pub enum Heard {
     Key(usize),
     Copied(String),
-    /// Shortcuts that another app already owns.
-    Taken(Vec<usize>),
+    /// Shortcuts that another app already owns, and which call to `set` this answers.
+    Taken(u32, Vec<usize>),
+}
+
+pub struct Wanted {
+    pub codes: Option<(u32, u32)>,
+    pub live: bool,
 }
 
 pub struct Keys {
     thread: u32,
-    send: Sender<Vec<Option<(u32, u32)>>>,
+    send: Sender<(u32, Vec<Wanted>)>,
 }
 
 const NEW_KEYS: u32 = WM_APP + 1;
@@ -32,16 +37,17 @@ impl Keys {
         Keys { thread: thread.recv().unwrap_or(0), send }
     }
 
-    /// One entry per action, in order. Also called after sleep, when Windows may have dropped them.
-    pub fn set(&self, keys: Vec<Option<(u32, u32)>>) {
-        let _ = self.send.send(keys);
+    /// One entry per action, in order. Keys that have nothing to do right now are only tried out and then let go,
+    /// so other apps can keep using them. Also called after sleep, when Windows may have dropped them.
+    pub fn set(&self, round: u32, keys: Vec<Wanted>) {
+        let _ = self.send.send((round, keys));
         unsafe {
             let _ = PostThreadMessageW(self.thread, NEW_KEYS, WPARAM(0), LPARAM(0));
         }
     }
 }
 
-fn run(keys: Receiver<Vec<Option<(u32, u32)>>>, ready: Sender<u32>, heard: impl Fn(Heard)) {
+fn run(keys: Receiver<(u32, Vec<Wanted>)>, ready: Sender<u32>, heard: impl Fn(Heard)) {
     unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         unsafe {
             if msg == WM_CLIPBOARDUPDATE {
@@ -73,16 +79,20 @@ fn run(keys: Receiver<Vec<Option<(u32, u32)>>>, ready: Sender<u32>, heard: impl 
                     }
                 }
                 NEW_KEYS => {
-                    let Some(wanted) = keys.try_iter().last() else { continue };
+                    let Some((round, wanted)) = keys.try_iter().last() else { continue };
                     for id in 0..count {
                         let _ = UnregisterHotKey(None, id);
                     }
                     count = wanted.len() as i32;
                     let taken = wanted.iter().enumerate().filter_map(|(id, key)| {
-                        let (mods, code) = (*key)?;
-                        RegisterHotKey(None, id as i32, HOT_KEY_MODIFIERS(mods) | MOD_NOREPEAT, code).is_err().then_some(id)
+                        let (mods, code) = key.codes?;
+                        let taken = RegisterHotKey(None, id as i32, HOT_KEY_MODIFIERS(mods) | MOD_NOREPEAT, code).is_err();
+                        if !taken && !key.live {
+                            let _ = UnregisterHotKey(None, id as i32);
+                        }
+                        taken.then_some(id)
                     }).collect();
-                    heard(Heard::Taken(taken));
+                    heard(Heard::Taken(round, taken));
                 }
                 _ => {
                     DispatchMessageW(&msg);

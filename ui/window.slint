@@ -109,19 +109,56 @@ component KeysPanel inherits Rectangle {
         y: i * 52px; height: 48px;
         Txt { x: 12px; height: 100%; text: bind.name; font-weight: 500; }
         Press {
-            x: parent.width - self.width - 12px; y: 4px; width: 144px; height: 40px; background: Theme.fill;
-            ring: bind.recording;
-            label: bind.name + ", " + (bind.recording ? "press the new keys" : bind.keys + ", click to change");
-            clicked => { App.record-bind(bind.id); catch.focus(); }
-            Swap { width: 100%; height: 100%; size: 14px; weight: 500; off-text: bind.keys; on-text: "Press keys"; on: bind.recording; }
+            x: parent.width - self.width - 88px; y: 4px; width: 152px; height: 40px; background: Theme.fill;
+            label: "Change " + bind.name + ", now " + bind.keys;
+            clicked => { App.record-bind(bind.id); }
+            Txt { width: 100%; height: 100%; horizontal-alignment: center; font-size: 14px; font-weight: 500; text: bind.keys; }
+        }
+        // Keeps its place while there is nothing to reset, so the row never shifts.
+        Press {
+            x: parent.width - self.width - 12px; y: 4px; width: 66px; height: 40px;
+            label: "Reset " + bind.name;
+            opacity: bind.changed ? 1 : 0.38;
+            animate opacity { duration: Theme.fade; }
+            clicked => { if (bind.changed) { App.reset-bind(bind.id); } }
+            Txt { width: 100%; height: 100%; horizontal-alignment: center; font-size: 14px; font-weight: 500; quiet: true; text: "Reset"; }
         }
     }
+    Txt { x: 12px; y: App.binds.length * 52px + 12px; text: App.bind-note; font-size: 14px; quiet: true; }
+}
+
+// Waits for the new keys, the same way Jarvis does.
+component BindDialog inherits Rectangle {
+    property <bool> up: App.bind-open;
+    opacity: up ? 1 : 0;
+    visible: self.opacity > 0;
+    background: #00000099;
+    animate opacity { duration: Theme.fade; easing: Theme.settle; }
+    changed up => { if (up) { catch.focus(); } else { catch.clear-focus(); } }
+    TouchArea { clicked => { App.cancel-bind(); } }
     catch := FocusScope {
         focus-on-click: false;
-        width: 0; height: 0;
-        key-pressed(e) => { return App.bind-key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift) ? accept : reject; }
+        key-pressed(e) => {
+            if (!App.bind-open) { return reject; }
+            App.bind-key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
+            return accept;
+        }
+        key-released(e) => { App.bind-release(); return accept; }
     }
-    Txt { x: 12px; y: App.binds.length * 52px + 12px; text: App.bind-note; font-size: 14px; quiet: true; }
+    Rectangle {
+        width: 400px; height: 176px; border-radius: 24px;
+        background: Theme.mid; border-width: 1px; border-color: Theme.line;
+        transform-scale: root.up ? 1 : 0.96;
+        animate transform-scale { duration: Theme.release; easing: Theme.settle; }
+        TouchArea { }
+        Txt { x: 24px; y: 22px; text: App.bind-name; font-size: 18px; font-weight: 600; }
+        Text {
+            x: 24px; y: 54px; width: parent.width - 48px; height: 44px; wrap: word-wrap; font-size: 15px;
+            text: App.bind-error == "" ? "Press your new shortcut." : App.bind-error;
+            color: App.bind-error == "" ? Theme.sub : Theme.bad;
+        }
+        TextButton { x: parent.width - self.width - 20px; y: parent.height - self.height - 18px; height: 40px; size: 14px; pad: 18px; weight: 500; text: "Cancel"; clicked => { App.cancel-bind(); } }
+    }
 }
 
 component ThemesPanel inherits Rectangle {
@@ -205,22 +242,43 @@ component Welcome inherits Rectangle {
     TextButton { x: (parent.width - self.width) / 2; y: 330px; height: 48px; pad: 32px; primary: true; text: "Get started"; clicked => { App.welcome = false; App.settings-changed(); } }
 }
 
+// Minimise, maximise and close, drawn to match the theme. Close turns red, as it does everywhere in Windows.
+component HeadButton inherits Press {
+    in property <image> icon;
+    in property <bool> closes;
+    y: 0; width: 46px; height: 40px; radius: 0px; sinks: false; glows: !closes;
+    background: closes && self.has-hover ? #c42b1c : transparent;
+    Icon { source: root.icon; size: 17px; ink: root.closes && root.has-hover ? #ffffff : Theme.ink; }
+}
+
 export component DeskWindow inherits Window {
     title: "Nova Desk";
     icon: @image-url("../assets/nova-desk.svg");
     no-frame: true;
-    width: 740px;
-    height: 510px;
-    background: Theme.mid;
+    resize-border-width: 6px;
+    preferred-width: 740px;
+    preferred-height: 510px;
+    min-width: 740px;
+    min-height: 510px;
+    background: transparent;
+    // Square in the corners of the screen, rounded everywhere else.
+    property <length> corner: root.maximized ? 0px : 16px;
     default-font-family: Theme.font;
     default-font-size: 15px;
     property <float> turning: Theme.turn;
     animate turning { duration: 400ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
     changed turning => { Theme.blend = clamp(1 - (Theme.turn - turning), 0, 1); }
-    Rectangle { background: @linear-gradient(160deg, Theme.top 0%, Theme.mid 45%, Theme.bot 100%); }
+    shell := Rectangle {
+    border-radius: root.corner;
+    clip: true;
+    background: @linear-gradient(160deg, Theme.top 0%, Theme.mid 45%, Theme.bot 100%);
     Rectangle { // title bar
         y: 0; height: 40px;
-        TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { App.drag-window(); } } }
+        TouchArea {
+            // Dragging starts on the first move, so a double-click can still reach the title bar.
+            moved => { if (self.pressed) { App.drag-window(); } }
+            double-clicked => { root.maximized = !root.maximized; }
+        }
         Image { source: @image-url("../assets/nova-desk.svg"); x: 18px; width: 18px; height: 18px; }
         Txt { x: 46px; height: 100%; text: "Nova Desk"; font-size: 13px; }
     }
@@ -237,7 +295,7 @@ export component DeskWindow inherits Window {
         Rail { y: 264px; id: "updates"; name: "Updates"; icon: @image-url("icons/update.svg"); }
     }
     Rectangle {
-        x: 208px; y: 54px; width: 508px; height: 446px;
+        x: max(208px, (parent.width - self.width) / 2); y: 54px; width: min(parent.width - 232px, 760px); height: parent.height - 64px;
         Panel { id: "notch"; name: "Notch"; NotchPanel { } }
         Panel { id: "alerts"; name: "Alerts"; AlertsPanel { } }
         Panel { id: "keys"; name: "Keybinds"; KeysPanel { } }
@@ -246,6 +304,11 @@ export component DeskWindow inherits Window {
         Panel { id: "general"; name: "General"; GeneralPanel { } }
         Panel { id: "updates"; name: "Updates"; UpdatesPanel { } }
     }
+    BindDialog { }
     Welcome { }
-    Press { x: parent.width - 48px; y: 0; width: 48px; height: 40px; radius: 0px; sinks: false; label: "Close"; clicked => { App.close-window(); } Icon { source: @image-url("icons/x.svg"); size: 16px; } }
+    HeadButton { x: parent.width - 138px; label: "Minimise"; icon: @image-url("icons/min.svg"); clicked => { root.minimized = true; } }
+    HeadButton { x: parent.width - 92px; label: root.maximized ? "Restore" : "Maximise"; icon: root.maximized ? @image-url("icons/restore.svg") : @image-url("icons/square.svg"); clicked => { root.maximized = !root.maximized; } }
+    HeadButton { x: parent.width - 46px; label: "Close"; icon: @image-url("icons/x.svg"); closes: true; clicked => { App.close-window(); } }
+    }
+    Rectangle { border-radius: root.corner; border-width: root.maximized ? 0px : 1px; border-color: Theme.line; }
 }

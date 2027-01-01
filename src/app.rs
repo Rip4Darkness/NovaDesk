@@ -4,7 +4,7 @@ use crate::{
     keys, settings::{self, Data},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, keys::{self as listener, Heard, Keys}, media::Order, overlay, screens::{self, Screen}, shell, system, worker::{self, Ask, News}},
+    win::{Pixels, desktop, keys::{self as listener, Heard, Keys, Wanted}, media::Order, overlay, screens::{self, Screen}, shell, system, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta};
@@ -46,14 +46,30 @@ struct State {
     reminding: Option<usize>,
     /// The banner on show is only a preview from the Alerts panel.
     sample: bool,
-    recording: Option<String>,
+    recording: Option<Recording>,
     taken: Vec<usize>,
+    /// Counts the lists of shortcuts sent to Windows, so a late answer to an old one is ignored.
+    round: u32,
     update: Option<Update>,
     busy: bool,
     last_tick: Instant,
     last_wall: std::time::SystemTime,
     last_slow: Instant,
     unsaved: Option<Instant>,
+}
+
+/// The shortcut being changed in the dialog.
+struct Recording {
+    id: usize,
+    pressed: Option<Result<String, &'static str>>,
+    /// Set while Windows is being asked whether the new keys are free: what to go back to if not.
+    trying: Option<Option<String>>,
+}
+
+impl State {
+    fn bind(&self, i: usize) -> &str {
+        self.data.binds.get(keys::ALL[i].0).map_or(keys::ALL[i].2, |k| k)
+    }
 }
 
 thread_local!(static NOVA: RefCell<Option<Rc<Nova>>> = const { RefCell::new(None) });
@@ -121,7 +137,7 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, files: Vec::new(), focus: Focus::default(),
             last_page: "music".into(), touched: now, typing: false, before_typing: HWND::default(), front: HWND::default(),
-            reminding: None, sample: false, recording: None, taken: Vec::new(), update: None, busy: false,
+            reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
             last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None,
         }),
     });
@@ -256,13 +272,17 @@ impl Nova {
                 s.last_page = page.into();
             }
         }
-        if app.get_view() != page {
+        let was = app.get_view();
+        if was != page {
             app.set_view(page.into());
         }
         if page == "rest" {
             self.stop_typing(true);
         }
         let _ = self.ask.send(Ask::Page(page.into()));
+        if was != page && (was == "ring" || page == "ring") {
+            self.set_keys();
+        }
     }
 
     /// Opens the page that was open last, unless it is gone by now.
@@ -495,66 +515,119 @@ impl Nova {
     // ---- Keybinds ----
 
     fn set_keys(&self) {
-        if let Some(listener) = &self.keys {
-            let s = self.s.borrow();
-            listener.set(keys::ALL.iter().map(|(id, _)| s.data.binds.get(*id).and_then(|k| keys::codes(k))).collect());
-        }
+        let Some(listener) = &self.keys else { return };
+        self.s.borrow_mut().round += 1;
+        let (app, s) = (self.app(), self.s.borrow());
+        // While new keys are being recorded, the old ones must reach the dialog instead of setting something off.
+        let recording = s.recording.as_ref().is_some_and(|r| r.trying.is_none());
+        listener.set(s.round, keys::ALL.iter().enumerate().map(|(i, (id, ..))| Wanted {
+            codes: if recording { None } else { keys::codes(s.bind(i)) },
+            live: match *id {
+                "mute" => app.get_in_call(),
+                "answer" | "decline" => app.get_view() == "ring",
+                "clip" => app.get_clip_ready(),
+                _ => true,
+            },
+        }).collect());
     }
 
     fn show_binds(&self) {
         let s = self.s.borrow();
         let app = self.desk.global::<App>();
-        app.set_binds(list(keys::ALL.iter().map(|(id, name)| Bind {
-            id: (*id).into(),
-            name: (*name).into(),
-            keys: s.data.binds.get(*id).map_or("Not set", |k| k).into(),
-            recording: s.recording.as_deref() == Some(*id),
-        })));
-        self.app().set_answer_keys(s.data.binds.get("answer").map_or("", |k| k).into());
-        if s.recording.is_some() {
-            app.set_bind_note("Press the new keys. Esc cancels, Delete clears it.".into());
-        } else if let Some(i) = s.taken.first() {
-            app.set_bind_note(format!("Another app already uses {}", s.data.binds.get(keys::ALL[*i].0).map_or("those keys", |k| k)).into());
-        } else {
-            app.set_bind_note("".into());
+        app.set_binds(list(keys::ALL.iter().enumerate().map(|(i, (id, name, usual))| Bind { id: (*id).into(), name: (*name).into(), keys: s.bind(i).into(), changed: s.bind(i) != *usual })));
+        self.app().set_answer_keys(s.bind(2).into());
+        app.set_bind_open(s.recording.is_some());
+        app.set_bind_note(s.taken.first().map(|i| format!("Another app already uses {}", s.bind(*i))).unwrap_or_default().into());
+    }
+
+    fn record(&self, id: &str) {
+        let Some(id) = keys::ALL.iter().position(|k| k.0 == id) else { return };
+        self.s.borrow_mut().recording = Some(Recording { id, pressed: None, trying: None });
+        let app = self.desk.global::<App>();
+        app.set_bind_name(keys::ALL[id].1.into());
+        app.set_bind_error("".into());
+        self.show_binds();
+        self.set_keys();
+    }
+
+    fn stop_recording(&self) {
+        if self.s.borrow_mut().recording.take().is_some() {
+            self.show_binds();
+            self.set_keys();
         }
     }
 
-    /// A key was pressed while a new shortcut is being recorded.
-    fn bind(&self, text: &str, ctrl: bool, alt: bool, shift: bool) -> bool {
-        let Some(id) = self.s.borrow().recording.clone() else { return false };
-        // The modifiers arrive as keys of their own first.
-        if text.chars().next().is_none_or(|c| matches!(c, '\u{10}'..='\u{18}')) && !ctrl && !alt {
-            return true;
+    fn bind_key(&self, text: &str, ctrl: bool, alt: bool, shift: bool) {
+        use slint::platform::Key;
+        let is = |k: Key| SharedString::from(k) == text;
+        if is(Key::Escape) && !(ctrl || alt || shift) {
+            return self.stop_recording();
         }
-        let only_modifier = [slint::platform::Key::Shift, slint::platform::Key::ShiftR, slint::platform::Key::Control, slint::platform::Key::ControlR, slint::platform::Key::Alt, slint::platform::Key::AltGr, slint::platform::Key::Meta, slint::platform::Key::MetaR];
-        if only_modifier.into_iter().any(|k| SharedString::from(k) == text) {
-            return true;
+        if [Key::Shift, Key::ShiftR, Key::Control, Key::ControlR, Key::Alt, Key::AltGr, Key::Meta, Key::MetaR].into_iter().any(is) {
+            return;
         }
-        let is = |k: slint::platform::Key| SharedString::from(k) == text;
-        let mut note = None;
-        if is(slint::platform::Key::Delete) || is(slint::platform::Key::Backspace) {
-            self.s.borrow_mut().data.binds.remove(&id);
-        } else if !is(slint::platform::Key::Escape) {
-            match keys::read(text, ctrl, alt, shift) {
-                Ok(keys) => {
-                    let s = &mut *self.s.borrow_mut();
-                    // The newest choice wins, so two actions can never share keys.
-                    s.data.binds.retain(|_, k| *k != keys);
-                    s.data.binds.insert(id, keys);
+        if let Some(r) = &mut self.s.borrow_mut().recording {
+            r.pressed = Some(keys::read(text, ctrl, alt, shift));
+        }
+    }
+
+    /// The keys are only taken once they are let go, or the new shortcut would go off straight away.
+    fn bind_release(&self) {
+        let Some((id, pressed)) = self.s.borrow_mut().recording.as_mut().and_then(|r| Some((r.id, r.pressed.take()?))) else { return };
+        let why = match pressed {
+            Err(why) => why.to_string(),
+            Ok(keys) => {
+                let used = { let s = self.s.borrow(); (0..keys::ALL.len()).find(|i| *i != id && s.bind(*i) == keys) };
+                match used {
+                    Some(i) => format!("{keys} is already used for {}.", keys::ALL[i].1),
+                    None => return self.try_bind(id, keys),
                 }
-                Err(why) => note = Some(why),
+            }
+        };
+        self.desk.global::<App>().set_bind_error(why.into());
+    }
+
+    /// Goes through the same checks as choosing new keys, and opens the dialog if they can't be used.
+    fn reset_bind(&self, id: usize) {
+        self.record(keys::ALL[id].0);
+        if let Some(r) = &mut self.s.borrow_mut().recording {
+            r.pressed = Some(Ok(keys::ALL[id].2.into()));
+        }
+        self.bind_release();
+    }
+
+    fn try_bind(&self, id: usize, keys: String) {
+        {
+            let s = &mut *self.s.borrow_mut();
+            let (name, _, usual) = keys::ALL[id];
+            let old = if keys == usual { s.data.binds.remove(name) } else { s.data.binds.insert(name.into(), keys) };
+            s.recording = Some(Recording { id, pressed: None, trying: Some(old) });
+        }
+        self.set_keys();
+    }
+
+    /// Windows has answered which shortcuts another app already owns.
+    fn keys_taken(&self, taken: Vec<usize>) {
+        let trying = self.s.borrow_mut().recording.as_mut().and_then(|r| Some((r.id, r.trying.take()?)));
+        self.s.borrow_mut().taken = taken.clone();
+        if let Some((id, old)) = trying {
+            if taken.contains(&id) {
+                {
+                    let s = &mut *self.s.borrow_mut();
+                    s.taken.retain(|i| *i != id);
+                    match old {
+                        Some(old) => s.data.binds.insert(keys::ALL[id].0.into(), old),
+                        None => s.data.binds.remove(keys::ALL[id].0),
+                    };
+                }
+                self.desk.global::<App>().set_bind_error("Another app already uses those keys. Try different ones.".into());
+                self.set_keys();
+            } else {
+                self.s.borrow_mut().recording = None;
+                self.changed();
             }
         }
-        if let Some(why) = note {
-            self.desk.global::<App>().set_bind_note(why.into());
-            return true;
-        }
-        self.s.borrow_mut().recording = None;
-        self.changed();
-        self.set_keys();
         self.show_binds();
-        true
     }
 
     fn pressed(&self, heard: Heard) {
@@ -576,12 +649,7 @@ impl Nova {
                 }
                 self.show_clips();
             }
-            Heard::Taken(taken) => {
-                self.s.borrow_mut().taken = taken;
-                if self.s.borrow().recording.is_none() {
-                    self.show_binds();
-                }
-            }
+            Heard::Taken(round, taken) => if round == self.s.borrow().round { self.keys_taken(taken) },
         }
     }
 
@@ -656,15 +724,27 @@ impl Nova {
     // ---- The app window ----
 
     fn open_desk(&self) {
-        let _ = self.desk.show();
+        if !self.desk.window().is_visible() {
+            let _ = self.desk.show();
+            let s = self.s.borrow();
+            // In the middle of the main display, not wherever Windows happens to drop it.
+            let spot = s.screens.iter().find(|d| d.main).map(|d| {
+                let (w, h) = ((740.0 * d.scale) as i32, (510.0 * d.scale) as i32);
+                slint::PhysicalPosition::new((d.area.left + d.area.right - w) / 2, (d.area.top + d.area.bottom - h) / 2)
+            });
+            drop(s);
+            if let Some(spot) = spot {
+                self.desk.window().set_position(spot);
+            }
+        }
         if let Some(hwnd) = overlay::handle(self.desk.window()) {
-            overlay::round(hwnd);
+            self.desk.window().set_minimized(false);
             overlay::bring_to_front(hwnd);
         }
     }
 
     fn close_desk(&self) {
-        self.s.borrow_mut().recording = None;
+        self.stop_recording();
         if self.s.borrow().data.tray {
             let _ = self.desk.hide();
         } else {
@@ -843,8 +923,11 @@ impl Nova {
             on_settings_changed => |n| n.settings_changed();
             on_size_changed => |n, big| if big { n.open() } else { n.go("rest") };
             on_preview => |n, kind| n.preview(&kind);
-            on_record_bind => |n, id| { n.s.borrow_mut().recording = Some(id.into()); n.show_binds() };
-            on_bind_key => |n, text, ctrl, alt, shift| n.bind(&text, ctrl, alt, shift);
+            on_record_bind => |n, id| n.record(&id);
+            on_bind_key => |n, text, ctrl, alt, shift| n.bind_key(&text, ctrl, alt, shift);
+            on_bind_release => |n| n.bind_release();
+            on_cancel_bind => |n| n.stop_recording();
+            on_reset_bind => |n, id| if let Some(i) = keys::ALL.iter().position(|k| k.0 == id.as_str()) { n.reset_bind(i) };
             on_pick_theme => |n, i| { n.s.borrow_mut().data.theme = i; n.changed(); n.apply() };
             on_check_updates => |n| n.check_updates(false);
             on_export_settings => |n| n.move_settings(true);

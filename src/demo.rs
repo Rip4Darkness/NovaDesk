@@ -58,8 +58,8 @@ fn fill(app: &App) {
     app.set_games(list(vec![game("Example Game", "42 hours", 0xff44617b), game("Other Game", "7 hours", 0xff7b4461)]));
     let screen = |n: &str, s: &str, w, t| Display { name: n.into(), size: s.into(), wide: w, tall: t };
     app.set_displays(list(vec![screen("Big screen", "2560 x 1440", 80.0, 45.0), screen("Side screen", "1920 x 1080", 60.0, 34.0), screen("Laptop", "1920 x 1200", 60.0, 38.0)]));
-    let bind = |id: &str, n: &str, k: &str| Bind { id: id.into(), name: n.into(), keys: k.into(), recording: false };
-    app.set_binds(list(vec![bind("open", "Open the notch", "Alt + N"), bind("mute", "Mute", "Ctrl + Alt + M"), bind("answer", "Answer a call", "Not set"), bind("decline", "Decline a call", "Not set"), bind("clip", "Save a clip", "Not set")]));
+    app.set_binds(list(crate::keys::ALL.iter().enumerate().map(|(i, b)| Bind { id: b.0.into(), name: b.1.into(), keys: b.2.into(), changed: i == 1 }).collect()));
+    app.set_bind_name("Mute".into());
     app.set_version(env!("CARGO_PKG_VERSION").into());
     app.set_notes(crate::NOTES.replace("- ", "").trim().into());
     app.set_update_text("Nova Desk is up to date".into());
@@ -115,6 +115,8 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
         for app in [n.global::<App>(), d.global::<App>()] {
             app.set_jarvis_open(has("jarvis"));
             app.set_in_call(has("call"));
+            app.set_bind_open(has("dialog"));
+            app.set_bind_error(if has("error") { "Alt + N is already used for Open or close the notch." } else { "" }.into());
             app.set_muted(has("muted") || has("deafened"));
             app.set_deafened(has("deafened"));
         }

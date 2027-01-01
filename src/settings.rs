@@ -25,6 +25,7 @@ pub struct Data {
     pub steam: bool,
     pub theme: i32,
     pub welcomed: bool,
+    /// Only the shortcuts that were changed.
     pub binds: BTreeMap<String, String>,
 }
 
@@ -34,7 +35,7 @@ impl Default for Data {
             show: true, games: true, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, theme: 2, welcomed: false,
-            binds: BTreeMap::from([("open".into(), "Alt + N".into())]),
+            binds: BTreeMap::new(),
         }
     }
 }
