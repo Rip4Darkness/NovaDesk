@@ -24,7 +24,7 @@ Add new entries directly below this template.
 - Discord calls are not connected. That needs the owner to create a Discord application for its client ID.
 - Checks: 14 tests pass on Linux. Under Wine, see ARCHIVE. Under Wine the app used about 60% of a core while idle, in the event loop rather than in drawing or our own timer. Measure this on real Windows before anything else.
 - In Wine, maximise only works inside a virtual desktop (`wine explorer /desktop=...`), and there it covers the taskbar. Check the taskbar on real Windows.
-- Next: confirm the fix on that PC, then the Liquid Glass theme.
+- Next: confirm the fix on that PC, then check the Liquid Glass theme there, including the blur behind the app window.
 
 ### 2026-12-31 · Claude (cloud) · Rust rebuild started
 

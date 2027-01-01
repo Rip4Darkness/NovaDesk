@@ -7,7 +7,7 @@ component Sign inherits Rectangle {
     in property <image> icon;
     in property <length> size;
     width: size; height: size; border-radius: size / 2;
-    background: Theme.mid;
+    background: Theme.solid;
     Rectangle {
         property <length> edge: max(1px, root.size / 12);
         x: edge; y: edge; width: root.size - 2 * edge; height: self.width; border-radius: self.width / 2;
@@ -106,7 +106,7 @@ component Rest inherits Press {
 component Badge inherits Rectangle {
     width: 24px; height: 24px; border-radius: 12px;
     background: #5865f2;
-    border-width: 3px; border-color: Theme.mid;
+    border-width: 3px; border-color: Theme.solid;
     Icon { source: @image-url("icons/discord.svg"); size: 12px; ink: #ffffff; }
 }
 
@@ -472,7 +472,7 @@ export component NotchWindow inherits Window {
     Rectangle { // shadow
         x: (parent.width - root.w) / 2; y: root.t; width: root.w; height: root.h;
         border-radius: root.low;
-        background: Theme.bot;
+        background: Theme.glass > 0 ? transparent : Theme.bot;
         drop-shadow-color: #04091266; drop-shadow-blur: 28px; drop-shadow-offset-y: 8px;
     }
     Path {
@@ -480,6 +480,11 @@ export component NotchWindow inherits Window {
         viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
         commands: outline(root.w / 1px, root.h / 1px, root.ear / 1px, min(root.low, root.h / 2) / 1px, min(root.high, root.h / 2) / 1px);
         fill: @linear-gradient(180deg, Theme.top 0%, Theme.mid 30%, Theme.bot 100%);
+    }
+    if Theme.glass > 0: Rectangle { // light caught in the rim of the glass
+        x: (parent.width - root.w) / 2; y: root.t - (root.floats ? 0px : 40px); width: root.w; height: root.h + (root.floats ? 0px : 40px);
+        border-radius: root.low; border-width: 1px; opacity: Theme.glass;
+        border-color: @linear-gradient(165deg, #ffffff66 0%, #ffffff1a 45%, #ffffff8c 100%);
     }
     Rectangle {
         x: (parent.width - root.w) / 2; y: root.t; width: root.w; height: root.h;

@@ -1,4 +1,4 @@
-// Colours and timings shared by the notch and the app window. The eight themes match Jarvis by name.
+// Colours and timings shared by the notch and the app window. The first eight themes match Jarvis by name.
 export struct Palette {
     name: string,
     top: color,
@@ -9,18 +9,21 @@ export struct Palette {
     accent: color,
     accent-ink: color,
     light: bool,
+    // See-through, with a bright rim.
+    glass: bool,
 }
 
 export global Theme {
     out property <[Palette]> all: [
-        { name: "Dark", top: #0e0e0e, mid: #141414, bot: #303030, ink: #efefef, sub: #b4b4b4, accent: #dcdcdc, accent-ink: #1e1e1e, light: false },
-        { name: "Light", top: #ffffff, mid: #fafafa, bot: #e6e6e6, ink: #141414, sub: #4f4f4f, accent: #1c1c1c, accent-ink: #ffffff, light: true },
-        { name: "Ocean", top: #0b0e11, mid: #101820, bot: #1f4260, ink: #e9f0f5, sub: #b0c0cd, accent: #8dbee6, accent-ink: #121f2a, light: false },
-        { name: "Lavender", top: #0d0b11, mid: #171221, bot: #432f6b, ink: #eee9f5, sub: #bfb3d0, accent: #b18de6, accent-ink: #1c122a, light: false },
-        { name: "Evergreen", top: #0b110e, mid: #121d16, bot: #2f5235, ink: #f0f5e9, sub: #b4c7b7, accent: #cbe68d, accent-ink: #1d2a12, light: false },
-        { name: "Linen", top: #fffcf5, mid: #f8f2e9, bot: #e6d3b5, ink: #19140f, sub: #644e3a, accent: #7a4f32, accent-ink: #fffaf0, light: true },
-        { name: "Stark", top: #01060e, mid: #031120, bot: #0d4a68, ink: #e4f8ff, sub: #9dd6ed, accent: #49bbdf, accent-ink: #02131f, light: false },
-        { name: "Rose", top: #0c0309, mid: #1b0816, bot: #64214f, ink: #fbe8f5, sub: #dda6cc, accent: #ff85cf, accent-ink: #2b071e, light: false },
+        { name: "Dark", top: #0e0e0e, mid: #141414, bot: #303030, ink: #efefef, sub: #b4b4b4, accent: #dcdcdc, accent-ink: #1e1e1e, light: false, glass: false },
+        { name: "Light", top: #ffffff, mid: #fafafa, bot: #e6e6e6, ink: #141414, sub: #4f4f4f, accent: #1c1c1c, accent-ink: #ffffff, light: true, glass: false },
+        { name: "Ocean", top: #0b0e11, mid: #101820, bot: #1f4260, ink: #e9f0f5, sub: #b0c0cd, accent: #8dbee6, accent-ink: #121f2a, light: false, glass: false },
+        { name: "Lavender", top: #0d0b11, mid: #171221, bot: #432f6b, ink: #eee9f5, sub: #bfb3d0, accent: #b18de6, accent-ink: #1c122a, light: false, glass: false },
+        { name: "Evergreen", top: #0b110e, mid: #121d16, bot: #2f5235, ink: #f0f5e9, sub: #b4c7b7, accent: #cbe68d, accent-ink: #1d2a12, light: false, glass: false },
+        { name: "Linen", top: #fffcf5, mid: #f8f2e9, bot: #e6d3b5, ink: #19140f, sub: #644e3a, accent: #7a4f32, accent-ink: #fffaf0, light: true, glass: false },
+        { name: "Stark", top: #01060e, mid: #031120, bot: #0d4a68, ink: #e4f8ff, sub: #9dd6ed, accent: #49bbdf, accent-ink: #02131f, light: false, glass: false },
+        { name: "Rose", top: #0c0309, mid: #1b0816, bot: #64214f, ink: #fbe8f5, sub: #dda6cc, accent: #ff85cf, accent-ink: #2b071e, light: false, glass: false },
+        { name: "Liquid Glass", top: #1a222bc4, mid: #18212bb8, bot: #31465ca8, ink: #ffffff, sub: #d8e4ee, accent: #d9efff, accent-ink: #12212d, light: false, glass: true },
     ];
     in-out property <int> index: 2;
     in-out property <int> from: 2;
@@ -32,6 +35,9 @@ export global Theme {
     out property <color> top: now.top.mix(was.top, blend);
     out property <color> mid: now.mid.mix(was.mid, blend);
     out property <color> bot: now.bot.mix(was.bot, blend);
+    // The same colour for the few places that must not be seen through, such as a dialog.
+    out property <color> solid: mid.with-alpha(100%);
+    out property <float> glass: now.glass ? (was.glass ? 1 : blend) : (was.glass ? 1 - blend : 0);
     out property <color> ink: now.ink.mix(was.ink, blend);
     out property <color> sub: now.sub.mix(was.sub, blend);
     out property <color> accent: now.accent.mix(was.accent, blend);

@@ -50,7 +50,7 @@ impl Data {
         self.small = fit(self.small, 80.0, 150.0, 100.0);
         self.big = fit(self.big, 60.0, 150.0, 100.0);
         self.shape = self.shape.clamp(0, 2);
-        self.theme = self.theme.clamp(0, 7);
+        self.theme = self.theme.clamp(0, 8);
         self
     }
 }
@@ -116,6 +116,6 @@ mod tests {
     #[test]
     fn silly_numbers_are_pulled_back() {
         let data = Data { big: 5.0, small: f32::NAN, stay: 900.0, theme: 99, ..Data::default() }.tidy();
-        assert_eq!((data.big, data.small, data.stay, data.theme), (60.0, 100.0, 30.0, 7));
+        assert_eq!((data.big, data.small, data.stay, data.theme), (60.0, 100.0, 30.0, 8));
     }
 }

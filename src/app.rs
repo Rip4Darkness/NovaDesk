@@ -19,6 +19,8 @@ use windows::Win32::Foundation::{HWND, RECT};
 const ROOM: (f32, f32) = (1040.0, 560.0);
 /// How far below the notch's edge still counts as being on it.
 const EDGE: f32 = 6.0;
+/// The Liquid Glass theme's place in the list.
+const GLASS: i32 = 8;
 
 struct Nova {
     notch: NotchWindow,
@@ -45,6 +47,8 @@ struct State {
     front: HWND,
     /// The notch window whose effects were already cleared. Hiding and showing the notch can make a new one.
     cleared: HWND,
+    /// Whether the app window has the glass theme's blur, and which window that was.
+    glass: (bool, HWND),
     reminding: Option<usize>,
     /// The banner on show is only a preview from the Alerts panel.
     sample: bool,
@@ -156,7 +160,7 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, files: Vec::new(), focus: Focus::default(),
-            last_page: "music".into(), touched: now, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(),
+            last_page: "music".into(), touched: now, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
             last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, look: Look::default(),
         }),
@@ -335,6 +339,16 @@ impl Nova {
         if woke || slow {
             self.find_screens(woke);
             self._tray.set_on_light(desktop::light_taskbar());
+        }
+
+        if let Some(hwnd) = overlay::handle(self.desk.window()) {
+            let s = &mut *self.s.borrow_mut();
+            let glass = s.data.theme == GLASS;
+            // Left alone unless it was ours, because other apps restyle windows too.
+            if s.glass != (glass, hwnd) && (glass || s.glass.0) {
+                overlay::blur(hwnd, glass);
+            }
+            s.glass = (glass, hwnd);
         }
 
         let view = app.get_view();

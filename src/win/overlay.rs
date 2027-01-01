@@ -50,18 +50,29 @@ pub fn style(hwnd: HWND, through: bool, typing: bool) {
     }
 }
 
-/// Takes off any blur, frame or rounding that another app put on the notch's window as it was made.
-/// Most of that window is empty, so it would show as a big blurred box. Windhawk's Translucent Windows does this.
-pub fn clear_effects(hwnd: HWND) {
+/// Sets what Windows draws behind a see-through window: the kind, flags, colour and animation. Four zeros are nothing.
+fn accent(hwnd: HWND, mut policy: [u32; 4]) {
     #[repr(C)]
     struct Attribute(u32, *mut [u32; 4], usize);
     unsafe {
         if let Ok(user) = GetModuleHandleW(w!("user32.dll")) && let Some(set) = GetProcAddress(user, s!("SetWindowCompositionAttribute")) {
             let set: unsafe extern "system" fn(HWND, *mut Attribute) -> i32 = std::mem::transmute(set);
-            // 19 is the window's accent, and four zeros turn it off.
-            let mut off = [0u32; 4];
-            set(hwnd, &mut Attribute(19, &mut off, size_of_val(&off)));
+            set(hwnd, &mut Attribute(19, &mut policy, size_of_val(&policy)));
         }
+    }
+}
+
+/// Blurs whatever is behind the app window, for the glass theme.
+pub fn blur(hwnd: HWND, on: bool) {
+    // 4 is acrylic blur. Its colour may not be fully clear, or Windows leaves the blur out.
+    accent(hwnd, if on { [4, 0, 0x0100_0000, 0] } else { [0; 4] });
+}
+
+/// Takes off any blur, frame or rounding that another app put on the notch's window as it was made.
+/// Most of that window is empty, so it would show as a big blurred box. Windhawk's Translucent Windows does this.
+pub fn clear_effects(hwnd: HWND) {
+    accent(hwnd, [0; 4]);
+    unsafe {
         let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS::default());
         for (what, value) in [(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE.0), (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND.0)] {
             let _ = DwmSetWindowAttribute(hwnd, what, &value as *const _ as _, 4);

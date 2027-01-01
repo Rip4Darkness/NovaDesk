@@ -12,7 +12,7 @@ Everything below ships in v1.0.0.
 - Live data: volume per app, music, clipboard, files, apps, PC usage, to-dos and reminders with snooze.
 - Discord calls: who is in the call, mute, deafen, leave, alerts.
 - Steam page, first-run welcome, click sounds (off by default), alert previews.
-- A Liquid Glass theme for Nova Desk itself, with see-through windows.
+- Real blur behind the notch in the Liquid Glass theme. The app window asks Windows for blur already, but the notch is only see-through, because blur would cover its whole empty window.
 - Installer and updater from GitHub releases, with release notes and a beta channel.
 
 ## After the app

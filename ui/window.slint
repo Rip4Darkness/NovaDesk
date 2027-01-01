@@ -155,7 +155,7 @@ component BindDialog inherits Rectangle {
     }
     Rectangle {
         width: 400px; height: 176px; border-radius: 24px;
-        background: Theme.mid; border-width: 1px; border-color: Theme.line;
+        background: Theme.solid; border-width: 1px; border-color: Theme.line;
         transform-scale: root.up ? 1 : 0.96;
         animate transform-scale { duration: Theme.release; easing: Theme.settle; }
         TouchArea { }
@@ -200,8 +200,8 @@ component LooksPanel inherits Rectangle {
 
 component ThemesPanel inherits Rectangle {
     for look[i] in Theme.all: Swatch {
-        x: 12px + mod(i, 2) * ((parent.width - 36px) / 2 + 12px); y: floor(i / 2) * 72px;
-        width: (parent.width - 36px) / 2; height: 60px; radius: 16px;
+        x: 12px + mod(i, 2) * ((parent.width - 36px) / 2 + 12px); y: floor(i / 2) * 66px;
+        width: (parent.width - 36px) / 2; height: 56px; radius: 16px;
         look: look; chosen: Theme.index == i;
         clicked => { App.pick-theme(i); }
         Text { x: 16px; height: 100%; text: look.name; color: look.ink; font-size: 15px; font-weight: 500; vertical-alignment: center; }
@@ -263,7 +263,7 @@ component Welcome inherits Rectangle {
     opacity: App.welcome ? 1 : 0;
     visible: self.opacity > 0;
     animate opacity { duration: Theme.fade; easing: Theme.settle; }
-    background: @linear-gradient(160deg, Theme.top 0%, Theme.mid 45%, Theme.bot 100%);
+    background: @linear-gradient(160deg, Theme.top.with-alpha(100%) 0%, Theme.solid 45%, Theme.bot.with-alpha(100%) 100%);
     TouchArea { }
     Image { source: @image-url("../assets/nova-desk.svg"); y: 58px; width: 76px; height: 76px; }
     Txt { y: 160px; width: 100%; horizontal-alignment: center; text: "Welcome to Nova Desk"; font-size: 26px; font-weight: 600; }
@@ -349,5 +349,5 @@ export component DeskWindow inherits Window {
     HeadButton { x: parent.width - 92px; label: root.maximized ? "Restore" : "Maximise"; icon: root.maximized ? @image-url("icons/restore.svg") : @image-url("icons/square.svg"); clicked => { root.maximized = !root.maximized; } }
     HeadButton { x: parent.width - 46px; label: "Close"; icon: @image-url("icons/x.svg"); closes: true; clicked => { App.close-window(); } }
     }
-    Rectangle { border-radius: root.corner; border-width: root.maximized ? 0px : 1px; border-color: Theme.line; }
+    Rectangle { border-radius: root.corner; border-width: root.maximized ? 0px : 1px; border-color: Theme.glass > 0 ? #ffffff4d : Theme.line; }
 }
