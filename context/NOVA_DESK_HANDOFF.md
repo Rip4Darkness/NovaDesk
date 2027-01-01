@@ -20,13 +20,14 @@ Add new entries directly below this template.
 
 - The owner wants to press Restart and have the new build, as with Jarvis. The steps are in RELEASING.md. It needs write access to `Documents\Nova-Desk`, which was asked for.
 - The folder is now `Documents\Nova-Desk`. Installing renames the old `nova-desk`, and paths are compared without regard to capitals (`is_home`).
+- Done on the owner's PC with 0.9.0.027: one copy running from `Documents\Nova-Desk`, nothing in OneDrive, and the start-with-Windows entry follows. The file went to Downloads and a Remote Control session ran it with `--install`, because the folder itself wasn't connected yet.
 - A build put in place that way corrects the version Windows lists for it (`update::clean_up`).
 
 ### 2027-01-01 · Claude (cloud) · Every Steam game
 
 - Same branches, complete.
 - The Steam page lists every installed game and scrolls, with a `ScrollMark` in the page's margin. Covers are read once and kept. `steam::cover` also looks in the folder named with a code that newer Steam versions use.
-- Checked under Wine with eight made-up games: the wheel reaches the last one and covers show. The cover folder names are from memory, so check that Call of Duty has its cover on the owner's PC.
+- Checked under Wine with eight made-up games: the wheel reaches the last one and covers show. The folder names match the real ones on the owner's PC.
 - The Clipboard page still shows 3 of the 20 kept texts.
 
 ### 2027-01-01 · Claude (cloud) · Out of OneDrive
