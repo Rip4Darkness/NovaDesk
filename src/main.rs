@@ -5,6 +5,8 @@ mod app;
 mod demo;
 mod focus;
 mod keys;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod looks;
 mod settings;
 mod steam;
 mod tasks;
@@ -29,6 +31,11 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         match first.as_deref() {
             Some("--uninstall") => update::uninstall(),
+            // The copy that Windows asked about. It does one job on Windhawk's settings and ends.
+            Some("--looks") => {
+                let done = args.next().and_then(|w| looks::Job::from_words(&w)).map_or(Err(win::looks::Trouble::Refused), |job| win::looks::run(&job));
+                std::process::exit(done.err().map_or(0, |why| why as i32));
+            }
             Some("--install") => report(update::install()),
             _ if !update::at_home() => report(update::install()),
             other => return app::run(other == Some("--quiet")),

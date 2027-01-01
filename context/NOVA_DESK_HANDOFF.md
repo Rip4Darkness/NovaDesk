@@ -20,10 +20,11 @@ Add new entries directly below this template.
 
 - Branch `claude/project-thread-s8synq`, in progress and pushed.
 - The interface now runs on live Windows data (`src/app.rs`, `src/win/`). New: own window header, changeable keybinds with a switch each, status circles on call faces, installer and uninstaller.
-- Discord calls are not connected. That needs the owner to create a Discord application for its client ID. Camera and screen sharing will have to come from the Jarvis plugin.
+- First run on a real PC: the app started, but Windhawk blurred the notch's whole window. Fixed since, and waiting for a check. The Windows look section was added after that run.
+- Discord calls are not connected. That needs the owner to create a Discord application for its client ID.
 - Checks: 14 tests pass on Linux. Under Wine, see ARCHIVE. Under Wine the app used about 60% of a core while idle, in the event loop rather than in drawing or our own timer. Measure this on real Windows before anything else.
 - In Wine, maximise only works inside a virtual desktop (`wine explorer /desktop=...`), and there it covers the taskbar. Check the taskbar on real Windows.
-- Next: run the release build on a real Windows PC.
+- Next: confirm the fix on that PC, then the Liquid Glass theme.
 
 ### 2026-12-31 · Claude (cloud) · Rust rebuild started
 

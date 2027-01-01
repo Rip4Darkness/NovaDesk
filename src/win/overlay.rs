@@ -1,10 +1,11 @@
 //! Keeps the notch above everything without ever taking the mouse or keyboard from a game.
 use super::text;
-use windows::Win32::{
+use windows::{Win32::{
     Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
-    Graphics::Gdi::*,
-    UI::WindowsAndMessaging::*,
-};
+    Graphics::{Dwm::*, Gdi::*},
+    System::LibraryLoader::{GetModuleHandleW, GetProcAddress},
+    UI::{Controls::MARGINS, WindowsAndMessaging::*},
+}, core::{s, w}};
 
 pub fn handle(window: &slint::Window) -> Option<HWND> {
     use slint::winit_030::{WinitWindowAccessor, winit::raw_window_handle::{HasWindowHandle, RawWindowHandle}};
@@ -18,6 +19,13 @@ pub fn handle(window: &slint::Window) -> Option<HWND> {
 /// The window library rewrites these flags now and then, so this is called often and only acts on a difference.
 pub fn style(hwnd: HWND, through: bool, typing: bool) {
     unsafe {
+        // Without a title bar or buttons, neither Windows nor an app that restyles windows takes it for a normal one.
+        let frame = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let bare = WINDOW_STYLE(frame as u32) & !(WS_OVERLAPPEDWINDOW | WS_BORDER) | WS_POPUP;
+        if bare.0 != frame as u32 {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, bare.0 as isize);
+            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
         let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let mut new = WINDOW_EX_STYLE(old as u32) & !(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
         new |= WS_EX_LAYERED | WS_EX_TOOLWINDOW;
@@ -38,6 +46,25 @@ pub fn style(hwnd: HWND, through: bool, typing: bool) {
                 let _ = ScreenToClient(hwnd, &mut at);
                 let _ = PostMessageW(Some(hwnd), WM_MOUSEMOVE, WPARAM(0), LPARAM(((at.y << 16) | (at.x & 0xffff)) as isize));
             }
+        }
+    }
+}
+
+/// Takes off any blur, frame or rounding that another app put on the notch's window as it was made.
+/// Most of that window is empty, so it would show as a big blurred box. Windhawk's Translucent Windows does this.
+pub fn clear_effects(hwnd: HWND) {
+    #[repr(C)]
+    struct Attribute(u32, *mut [u32; 4], usize);
+    unsafe {
+        if let Ok(user) = GetModuleHandleW(w!("user32.dll")) && let Some(set) = GetProcAddress(user, s!("SetWindowCompositionAttribute")) {
+            let set: unsafe extern "system" fn(HWND, *mut Attribute) -> i32 = std::mem::transmute(set);
+            // 19 is the window's accent, and four zeros turn it off.
+            let mut off = [0u32; 4];
+            set(hwnd, &mut Attribute(19, &mut off, size_of_val(&off)));
+        }
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS::default());
+        for (what, value) in [(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE.0), (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND.0)] {
+            let _ = DwmSetWindowAttribute(hwnd, what, &value as *const _ as _, 4);
         }
     }
 }

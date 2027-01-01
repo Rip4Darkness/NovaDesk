@@ -16,13 +16,18 @@ fn fill(app: &App) {
         speaking: state.contains("speaking"),
         muted: state.contains("muted"),
         deafened: state.contains("deafened"),
-        sharing: state.contains("sharing"),
-        camera: state.contains("camera"),
         has_face: false,
         face: Image::default(),
     };
     app.set_time("9:12 PM".into());
-    app.set_people(list(vec![person("Maya", 0x5b8def, "speaking sharing"), person("Leo", 0xe08a4f, "muted camera"), person("Sam", 0x58b57a, "deafened")]));
+    app.set_people(list(vec![person("Maya", 0x5b8def, "speaking"), person("Leo", 0xe08a4f, "muted"), person("Sam", 0x58b57a, "deafened")]));
+    app.set_looks(list(looks::LOOKS.map(Into::into).to_vec()));
+    app.set_look(1);
+    app.set_look_ready(true);
+    app.set_look_changed(true);
+    app.set_look_back(true);
+    app.set_look_note("Some games with anti-cheat may not like Windhawk.".into());
+    app.set_look_parts(list(looks::PIECES.iter().enumerate().map(|(i, p)| LookPart { name: p.name.into(), detail: p.what.into(), on: i < 5, need: i == 6 }).collect()));
     app.set_call_name("General".into());
     app.set_call_time("12:04".into());
     app.set_call_ready(true);
@@ -94,7 +99,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
     desk.show()?;
     let steps: Vec<String> = if steps.is_empty() {
         let pages = "rest ring note due jarvis discord music vol focus todo clip files apps pc steam";
-        let panels = "notch alerts keys theme links general updates";
+        let panels = "notch alerts keys theme looks links general updates";
         pages.split(' ').map(|p| format!("notch:{p}:jarvis,call")).chain(panels.split(' ').map(|p| format!("desk:{p}"))).collect()
     } else {
         steps

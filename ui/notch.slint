@@ -2,19 +2,18 @@ import { Theme } from "theme.slint";
 import { Icon, Txt, Press, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
 import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix } from "state.slint";
 
-// A small circle on someone's picture: red for muted or deafened, the theme's colour for their screen or camera.
+// A small red circle on someone's picture while they are muted or deafened.
 component Sign inherits Rectangle {
     in property <image> icon;
-    in property <bool> off;
     in property <length> size;
     width: size; height: size; border-radius: size / 2;
     background: Theme.mid;
     Rectangle {
         property <length> edge: max(1px, root.size / 12);
         x: edge; y: edge; width: root.size - 2 * edge; height: self.width; border-radius: self.width / 2;
-        background: root.off ? Theme.leave : Theme.accent;
-        Icon { source: root.icon; size: root.size * 0.62; ink: root.off ? Theme.leave-ink : Theme.accent-ink; }
-        if root.off: Icon { source: @image-url("icons/slash.svg"); size: root.size * 0.62; ink: Theme.leave-ink; }
+        background: Theme.leave;
+        Icon { source: root.icon; size: root.size * 0.62; ink: Theme.leave-ink; }
+        Icon { source: @image-url("icons/slash.svg"); size: root.size * 0.62; ink: Theme.leave-ink; }
     }
 }
 
@@ -44,14 +43,10 @@ component Face inherits Rectangle {
         }
         if root.who.has-face: Image { source: root.who.face; width: 100%; height: 100%; image-fit: cover; }
     }
-    // Along the bottom edge from the right. The small notch only has room for one, so the microphone goes first.
-    property <length> sign: root.size < 30px ? 12px : 24px;
-    property <length> step: root.sign - 3px;
-    property <bool> quiet: root.who.muted || root.who.deafened;
-    property <bool> one: root.size < 30px;
-    if quiet: Sign { size: root.sign; off: true; icon: root.who.deafened ? @image-url("icons/head.svg") : @image-url("icons/mic.svg"); x: root.size - self.size + 4px; y: root.size - self.size + 4px; }
-    if root.who.sharing && !(one && quiet): Sign { size: root.sign; icon: @image-url("icons/share.svg"); x: root.size - self.size + 4px - (quiet ? root.step : 0px); y: root.size - self.size + 4px; }
-    if root.who.camera && !(one && (quiet || root.who.sharing)): Sign { size: root.sign; icon: @image-url("icons/camera.svg"); x: root.size - self.size + 4px - (quiet ? root.step : 0px) - (root.who.sharing ? root.step : 0px); y: root.size - self.size + 4px; }
+    if root.who.muted || root.who.deafened: Sign {
+        size: root.size < 30px ? 12px : 24px; x: root.size - self.size + 4px; y: root.size - self.size + 4px;
+        icon: root.who.deafened ? @image-url("icons/head.svg") : @image-url("icons/mic.svg");
+    }
 }
 
 component Tab inherits Press {

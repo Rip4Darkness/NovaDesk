@@ -1,0 +1,180 @@
+//! Reads and changes Windhawk's mods where Windhawk 1.7 and 2.0 both keep them: one registry key for each mod.
+//! Changing them needs administrator rights, so that part runs in a second copy of Nova Desk that Windows asks about first.
+use super::{text, wide};
+use crate::looks::{Job, Now, PIECES};
+use serde::{Deserialize, Serialize};
+use std::{os::windows::process::CommandExt, path::PathBuf, process::Command};
+use windows::{
+    Win32::{
+        Foundation::{CloseHandle, ERROR_CANCELLED, WIN32_ERROR},
+        System::{Registry::*, Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject}},
+        UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
+    },
+    core::{HSTRING, PCWSTR, w},
+};
+
+const MODS: &str = r"SOFTWARE\Windhawk\Engine\Mods";
+/// How each mod was before Nova Desk first touched it. Only an administrator can write here.
+const BEFORE: &str = r"SOFTWARE\NovaDesk\Before";
+
+fn read(key: &str, name: &str) -> Option<String> {
+    let (mut out, mut size) = ([0u16; 2048], 4096);
+    unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_SZ, None, Some(out.as_mut_ptr() as _), Some(&mut size)).is_ok().then(|| text(&out)) }
+}
+
+fn number(key: &str, name: &str) -> Option<u32> {
+    let (mut out, mut size) = (0u32, 4);
+    unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_DWORD, None, Some(&mut out as *mut _ as _), Some(&mut size)).is_ok().then_some(out) }
+}
+
+fn done(code: WIN32_ERROR) -> Result<(), Trouble> {
+    code.ok().map_err(|_| Trouble::Refused)
+}
+
+fn write(key: &str, name: &str, value: &str) -> Result<(), Trouble> {
+    let units: Vec<u16> = value.encode_utf16().chain([0]).collect();
+    done(unsafe { RegSetKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(key), &HSTRING::from(name), REG_SZ.0, Some(units.as_ptr() as _), units.len() as u32 * 2) })
+}
+
+fn write_number(key: &str, name: &str, value: u32) -> Result<(), Trouble> {
+    done(unsafe { RegSetKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(key), &HSTRING::from(name), REG_DWORD.0, Some(&value as *const _ as _), 4) })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Trouble {
+    /// The person said no when Windows asked.
+    Declined = 1,
+    /// Windhawk can't add mods by itself before version 2, or it couldn't reach its catalogue.
+    SomeMissing,
+    Refused,
+}
+
+/// Windhawk's folder, or None if it isn't installed on this PC.
+fn home() -> Option<PathBuf> {
+    let service = read(r"SYSTEM\CurrentControlSet\Services\Windhawk", "ImagePath").and_then(|p| Some(PathBuf::from(p.trim_start_matches('"').split('"').next()?).parent()?.to_path_buf()));
+    let usual = std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Windhawk"));
+    service.into_iter().chain(usual).find(|p| p.join("windhawk.exe").is_file())
+}
+
+/// The command line tool that comes with Windhawk 2, which can add mods.
+fn tool() -> Option<PathBuf> {
+    home().map(|h| h.join("windhawk-cli.exe")).filter(|t| t.is_file())
+}
+
+pub struct Found {
+    pub windhawk: bool,
+    pub can_add: bool,
+    pub can_put_back: bool,
+    pub mods: Vec<Now>,
+}
+
+fn now(id: &str, key: Option<&str>) -> Now {
+    let place = format!(r"{MODS}\{id}");
+    let installed = read(&place, "LibraryFileName").is_some_and(|f| !f.is_empty());
+    Now {
+        installed,
+        on: installed && number(&place, "Disabled").unwrap_or(0) == 0,
+        value: key.and_then(|k| read(&format!(r"{place}\Settings"), k)),
+    }
+}
+
+pub fn look() -> Found {
+    Found {
+        windhawk: home().is_some(),
+        can_add: tool().is_some(),
+        can_put_back: PIECES.iter().any(|p| read(BEFORE, p.id).is_some()),
+        mods: PIECES.iter().map(|p| now(p.id, p.key())).collect(),
+    }
+}
+
+pub fn open_windhawk() -> bool {
+    home().is_some_and(|h| super::shell::open(h.join("windhawk.exe"), ""))
+}
+
+#[derive(Serialize, Deserialize)]
+struct Before {
+    on: bool,
+    value: Option<String>,
+}
+
+fn set(id: &str, key: Option<&str>, value: Option<&str>, on: bool) -> Result<(), Trouble> {
+    let place = format!(r"{MODS}\{id}");
+    let was = now(id, key);
+    if let Some(key) = key && was.value.as_deref() != value {
+        let settings = format!(r"{place}\Settings");
+        match value {
+            Some(value) => write(&settings, key, value)?,
+            None => done(unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(settings), &HSTRING::from(key)) })?,
+        }
+        // Windhawk reloads a mod's settings when this changes. It is the time in seconds, as Windhawk writes it.
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |t| t.as_secs());
+        write_number(&place, "SettingsChangeTime", time as u32 & 0x7fff_ffff)?;
+    }
+    if was.on != on {
+        write_number(&place, "Disabled", !on as u32)?;
+    }
+    Ok(())
+}
+
+/// Runs as administrator.
+pub fn run(job: &Job) -> Result<(), Trouble> {
+    let Job::Apply { look, on } = job else {
+        for piece in &PIECES {
+            let Some(before) = read(BEFORE, piece.id) else { continue };
+            if let Ok(before) = serde_json::from_str::<Before>(&before) && now(piece.id, piece.key()).installed {
+                set(piece.id, piece.key(), before.value.as_deref(), before.on)?;
+            }
+            done(unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(BEFORE), &HSTRING::from(piece.id)) })?;
+        }
+        return Ok(());
+    };
+    let mut missing = false;
+    for (piece, on) in PIECES.iter().zip(on) {
+        let was = now(piece.id, piece.key());
+        if !was.installed && !on {
+            continue;
+        }
+        let value = look.and_then(|l| piece.setting(l)).map(|s| s.1.to_string()).filter(|_| *on).or(was.value.clone());
+        if was.installed && was.on == *on && was.value == value {
+            continue;
+        }
+        if read(BEFORE, piece.id).is_none() {
+            let before = Before { on: was.on, value: was.value };
+            write(BEFORE, piece.id, &serde_json::to_string(&before).unwrap_or_default())?;
+        }
+        if !was.installed {
+            let added = tool().is_some_and(|t| Command::new(t).args(["--json", "--quiet", "mod", "install", piece.id]).creation_flags(0x0800_0000).status().is_ok_and(|s| s.success()));
+            if !added || !now(piece.id, None).installed {
+                missing = true;
+                let _ = unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(BEFORE), &HSTRING::from(piece.id)) };
+                continue;
+            }
+        }
+        set(piece.id, piece.key(), value.as_deref(), *on)?;
+    }
+    if missing { Err(Trouble::SomeMissing) } else { Ok(()) }
+}
+
+/// Starts the administrator copy and waits for it, so this must not be called on the interface thread.
+pub fn ask(job: &Job) -> Result<(), Trouble> {
+    let exe = wide(std::env::current_exe().map_err(|_| Trouble::Refused)?);
+    let words = HSTRING::from(format!("--looks {}", job.words()));
+    unsafe {
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"),
+            lpFile: PCWSTR(exe.as_ptr()), lpParameters: PCWSTR(words.as_ptr()), ..Default::default()
+        };
+        if let Err(e) = ShellExecuteExW(&mut info) {
+            return Err(if e.code() == ERROR_CANCELLED.to_hresult() { Trouble::Declined } else { Trouble::Refused });
+        }
+        let mut code = Trouble::Refused as u32;
+        WaitForSingleObject(info.hProcess, INFINITE);
+        let _ = GetExitCodeProcess(info.hProcess, &mut code);
+        let _ = CloseHandle(info.hProcess);
+        match code {
+            0 => Ok(()),
+            c if c == Trouble::SomeMissing as u32 => Err(Trouble::SomeMissing),
+            _ => Err(Trouble::Refused),
+        }
+    }
+}

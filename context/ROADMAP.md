@@ -10,8 +10,9 @@ Everything below ships in v1.0.0.
 - The settings window, with settings saved and export and import.
 - Windows behaviour: over games, real displays, keybinds, tray, start with Windows, recovery after sleep.
 - Live data: volume per app, music, clipboard, files, apps, PC usage, to-dos and reminders with snooze.
-- Discord calls: who is in the call, mute, deafen, leave, alerts. Discord's desktop link reports who is muted or deafened but not screen sharing or cameras. Those need a bot that is in the same server, so they come through the Jarvis plugin and won't work in private calls.
+- Discord calls: who is in the call, mute, deafen, leave, alerts.
 - Steam page, first-run welcome, click sounds (off by default), alert previews.
+- A Liquid Glass theme for Nova Desk itself, with see-through windows.
 - Installer and updater from GitHub releases, with release notes and a beta channel.
 
 ## After the app

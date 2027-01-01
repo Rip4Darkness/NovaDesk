@@ -1,5 +1,5 @@
 // Everything Rust writes into the interface, and every action the interface asks Rust for.
-export struct Person { name: string, initial: string, tint: color, speaking: bool, muted: bool, deafened: bool, sharing: bool, camera: bool, has-face: bool, face: image }
+export struct Person { name: string, initial: string, tint: color, speaking: bool, muted: bool, deafened: bool, has-face: bool, face: image }
 export struct Task { text: string, at: string, done: bool }
 export struct ClipItem { text: string, copied: bool }
 export struct AppItem { name: string, initial: string, tint: color, has-icon: bool, icon: image }
@@ -28,6 +28,9 @@ export global Settings {
     in-out property <bool> discord: true;
     in-out property <bool> steam: true;
 }
+
+// One part of Windows that a look changes. `need`: its mod isn't in Windhawk yet.
+export struct LookPart { name: string, detail: string, on: bool, need: bool }
 
 export global App {
     // The notch
@@ -96,6 +99,15 @@ export global App {
     in property <string> bind-error: "";
     in property <string> bind-note: "";
     in property <string> answer-keys: "";
+    in property <[string]> looks;
+    in property <int> look: -1;
+    in property <[LookPart]> look-parts;
+    in property <bool> look-ready: false;
+    in property <bool> look-adds: false;
+    in property <bool> look-busy: false;
+    in property <bool> look-changed: false;
+    in property <bool> look-back: false;
+    in property <string> look-note: "";
     in property <string> version: "";
     in property <string> new-version: "";
     in property <string> notes: "";
@@ -136,6 +148,13 @@ export global App {
     callback size-changed(bool);
     callback shape-changed;
     callback preview(string);
+    callback see-looks;
+    callback pick-look(int);
+    callback flip-look(int);
+    callback get-look(int);
+    callback apply-look;
+    callback undo-look;
+    callback open-windhawk;
     callback record-bind(string);
     callback bind-key(string, bool, bool, bool);
     callback bind-release;

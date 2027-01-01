@@ -1,16 +1,16 @@
 //! Joins the interface to Windows: what opens, when it closes, and what each button does.
 use crate::{
     focus::Focus,
-    keys, settings::{self, Data},
+    keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, keys::{self as listener, Heard, Keys, Wanted}, media::Order, overlay, screens::{self, Screen}, shell, system, worker::{self, Ask, News}},
+    win::{Pixels, desktop, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::Order, overlay, screens::{self, Screen}, shell, system, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta};
 use slint::{
     CloseRequestResponse, Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
-    winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent},
+    winit_030::{EventResult, WinitWindowAccessor, winit::{event::WindowEvent, platform::windows::{CornerPreference, WindowAttributesExtWindows}}},
 };
 use std::{cell::RefCell, collections::VecDeque, fs, path::PathBuf, rc::Rc, sync::mpsc::Sender, time::{Duration, Instant}};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -43,6 +43,8 @@ struct State {
     typing: bool,
     before_typing: HWND,
     front: HWND,
+    /// The notch window whose effects were already cleared. Hiding and showing the notch can make a new one.
+    cleared: HWND,
     reminding: Option<usize>,
     /// The banner on show is only a preview from the Alerts panel.
     sample: bool,
@@ -56,6 +58,16 @@ struct State {
     last_wall: std::time::SystemTime,
     last_slow: Instant,
     unsaved: Option<Instant>,
+    look: Look,
+}
+
+/// The Windows look panel: what Windhawk has now, and what the person picked but hasn't applied.
+#[derive(Default)]
+struct Look {
+    now: Vec<Now>,
+    found: Option<usize>,
+    pick: Option<usize>,
+    on: [bool; PIECES.len()],
 }
 
 /// The shortcut being changed in the dialog.
@@ -125,20 +137,28 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
     let mut tasks: Vec<Item> = settings::load(&tasks_file());
     tasks.retain(|t| !t.done);
     let first = !data.welcomed;
+    // The notch is the first window made and must be a bare one from the start, and the other gets Windows' own rounded corners.
+    let count = std::cell::Cell::new(0);
+    slint::BackendSelector::new().with_winit_window_attributes_hook(move |a| {
+        count.set(count.get() + 1);
+        if count.get() == 1 { a.with_resizable(false).with_skip_taskbar(true).with_undecorated_shadow(false) } else { a.with_corner_preference(CornerPreference::Round) }
+    }).select()?;
+    let notch = NotchWindow::new()?;
+    let _ = notch.window().scale_factor();
     let tray = Tray::new()?;
     tray.set_on_light(desktop::light_taskbar());
     let now = Instant::now();
     let n = Rc::new(Nova {
-        notch: NotchWindow::new()?,
+        notch,
         desk: DeskWindow::new()?,
         _tray: tray,
         ask: worker::start(|news| on_ui(|n| n.hear(news))),
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, files: Vec::new(), focus: Focus::default(),
-            last_page: "music".into(), touched: now, typing: false, before_typing: HWND::default(), front: HWND::default(),
+            last_page: "music".into(), touched: now, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None,
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, look: Look::default(),
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -344,6 +364,9 @@ impl Nova {
                 app.set_near(on);
             }
             overlay::style(hwnd, !on, typing);
+            if std::mem::replace(&mut self.s.borrow_mut().cleared, hwnd) != hwnd {
+                overlay::clear_effects(hwnd);
+            }
             let moved = self.s.borrow().front != front;
             if moved || (slow && full.covered) {
                 overlay::raise(hwnd);
@@ -723,6 +746,54 @@ impl Nova {
         }
     }
 
+    // ---- The look of Windows itself ----
+
+    /// Reads what Windhawk has. `note` is left for the person to read, if there is something to say.
+    fn see_looks(&self, note: Option<&str>) {
+        let found = windhawk::look();
+        let app = self.desk.global::<App>();
+        app.set_looks(list(LOOKS.map(SharedString::from)));
+        app.set_look_ready(found.windhawk);
+        app.set_look_adds(found.can_add);
+        app.set_look_back(found.can_put_back);
+        app.set_look_note(note.unwrap_or("Some games with anti-cheat may not like Windhawk.").into());
+        {
+            let look = &mut self.s.borrow_mut().look;
+            look.found = looks::current(&found.mods);
+            look.pick = look.found;
+            look.on = std::array::from_fn(|i| found.mods[i].on);
+            look.now = found.mods;
+        }
+        self.show_looks();
+    }
+
+    fn show_looks(&self) {
+        let s = self.s.borrow();
+        let (look, app) = (&s.look, self.desk.global::<App>());
+        app.set_look(look.pick.map_or(-1, |p| p as i32));
+        app.set_look_changed(look.pick != look.found || look.now.iter().zip(look.on).any(|(n, on)| n.on != on));
+        app.set_look_parts(list(PIECES.iter().enumerate().map(|(i, p)| LookPart {
+            name: p.name.into(), detail: p.what.into(), on: look.on[i], need: !look.now[i].installed,
+        })));
+    }
+
+    /// Windows asks for permission once, then another copy of Nova Desk does the work.
+    fn change_looks(&self, job: Job) {
+        self.desk.global::<App>().set_look_busy(true);
+        std::thread::spawn(move || {
+            let done = windhawk::ask(&job);
+            on_ui(move |n| {
+                n.desk.global::<App>().set_look_busy(false);
+                n.see_looks(match done {
+                    Ok(()) => None,
+                    Err(windhawk::Trouble::Declined) => Some("Nothing changed, because Windows wasn't given permission."),
+                    Err(windhawk::Trouble::SomeMissing) => Some("Windhawk couldn't add every mod. Add the rest in Windhawk, then apply again."),
+                    Err(windhawk::Trouble::Refused) => Some("Windows wouldn't let those settings change."),
+                });
+            });
+        });
+    }
+
     // ---- The app window ----
 
     fn open_desk(&self) {
@@ -937,6 +1008,30 @@ impl Nova {
                 n.show_binds();
                 n.set_keys();
             };
+            on_see_looks => |n| n.see_looks(None);
+            on_pick_look => |n, i| {
+                {
+                    let look = &mut n.s.borrow_mut().look;
+                    // The first look picked turns on the styled parts, or it would change nothing.
+                    if look.found.is_none() && look.pick.is_none() && !look.on[..4].contains(&true) {
+                        let adds = n.desk.global::<App>().get_look_adds();
+                        for i in 0..5 { look.on[i] = adds || look.now[i].installed; }
+                    }
+                    look.pick = Some(i as usize);
+                }
+                n.show_looks();
+            };
+            on_flip_look => |n, i| {
+                { let on = &mut n.s.borrow_mut().look.on[i as usize]; *on = !*on; }
+                n.show_looks();
+            };
+            on_get_look => |n, i| { let _ = n; shell::open(format!("https://windhawk.net/mods/{}", PIECES[i as usize].id), ""); };
+            on_apply_look => |n| {
+                let job = { let s = n.s.borrow(); Job::Apply { look: s.look.pick, on: s.look.on } };
+                n.change_looks(job);
+            };
+            on_undo_look => |n| n.change_looks(Job::PutBack);
+            on_open_windhawk => |n| { let _ = n; if !windhawk::open_windhawk() { shell::open("https://windhawk.net", ""); } };
             on_cancel_bind => |n| n.stop_recording();
             on_reset_bind => |n, id| if let Some(i) = keys::ALL.iter().position(|k| k.0 == id.as_str()) { n.reset_bind(i) };
             on_pick_theme => |n, i| { n.s.borrow_mut().data.theme = i; n.changed(); n.apply() };

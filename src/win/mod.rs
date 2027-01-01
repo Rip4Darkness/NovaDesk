@@ -2,6 +2,7 @@
 pub mod audio;
 pub mod desktop;
 pub mod keys;
+pub mod looks;
 pub mod media;
 pub mod overlay;
 pub mod screens;
