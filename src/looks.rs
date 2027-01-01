@@ -1,6 +1,9 @@
 //! The looks for Windows itself: which Windhawk mods each one needs and how they are set.
 //! The mods run inside Windhawk. Nova Desk only changes their settings.
 
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+
 pub struct Piece {
     /// The mod's own id in Windhawk.
     pub id: &'static str,
@@ -9,6 +12,19 @@ pub struct Piece {
     /// The setting that changes with the look, and its value for each of `LOOKS`. Empty: the mod is only switched on.
     key: &'static str,
     values: [&'static str; 4],
+    /// What else Translucent sets. The other looks leave these the way the person had them.
+    pub more: &'static [(&'static str, Setting)],
+}
+
+/// Windhawk keeps words and numbers differently.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Setting {
+    Word(Cow<'static, str>),
+    Number(u32),
+}
+
+const fn word(text: &'static str) -> Setting {
+    Setting::Word(Cow::Borrowed(text))
 }
 
 pub const LOOKS: [&str; 4] = ["Translucent", "Liquid Glass", "Mac Glass", "Tinted Glass"];
@@ -16,26 +32,40 @@ pub const LOOKS: [&str; 4] = ["Translucent", "Liquid Glass", "Mac Glass", "Tinte
 pub const PIECES: [Piece; 7] = [
     Piece {
         id: "windows-11-taskbar-styler", name: "Taskbar", what: "Restyles the bar and its buttons", key: "theme",
-        values: ["TranslucentTaskbar", "LiquidGlass2", "OS26_Liquid_Glass_variant_ClearMacDock", "TintedGlass"],
+        values: ["TranslucentTaskbar", "LiquidGlass2", "OS26_Liquid_Glass_variant_ClearMacDock", "TintedGlass"], more: &[],
     },
     Piece {
         id: "windows-11-start-menu-styler", name: "Start menu", what: "Restyles Start and search", key: "theme",
-        values: ["TranslucentStartMenu", "LiquidGlass2", "OS26 Tahoe App Launcher_variant_ClearCenter", "TintedGlass"],
+        values: ["LiquidGlass", "LiquidGlass2", "OS26 Tahoe App Launcher_variant_ClearCenter", "TintedGlass"], more: &[],
     },
     Piece {
         id: "windows-11-notification-center-styler", name: "Notifications", what: "Restyles alerts and quick settings", key: "theme",
-        values: ["TranslucentShell", "LiquidGlass", "OS26 Tahoe Glass", "TintedGlass"],
+        values: ["WindowGlass", "LiquidGlass", "OS26 Tahoe Glass", "TintedGlass"], more: &[],
     },
     Piece {
         id: "windows-11-file-explorer-styler", name: "File Explorer", what: "Restyles your folder windows", key: "theme",
-        values: ["Translucent Explorer11", "LiquidGlass", "OS26 Liquid Glass", "TintedGlass"],
+        values: ["LiquidGlass", "LiquidGlass", "OS26 Liquid Glass", "TintedGlass"], more: &[],
     },
     Piece {
         id: "translucent-windows", name: "See-through windows", what: "Blurs what is behind your apps", key: "BackgroundEffects.type",
         values: ["acrylicblur", "acrylicblur", "acrylicblur", "acrylicsystem"],
+        more: &[
+            ("BackgroundEffects.AccentBlurBehind", word("3A232323")), ("RenderingMod.ThemeBackground", Setting::Number(1)), ("RenderingMod.SysColors", Setting::Number(1)),
+            ("RenderingMod.AccentColorControls", Setting::Number(1)), ("FlyoutsEffects", Setting::Number(1)), ("ImmersiveDarkTitle", Setting::Number(1)),
+            ("ExtendFrame", Setting::Number(1)), ("CornerOption", word("default")),
+        ],
     },
-    Piece { id: "taskbar-dock-animation", name: "Taskbar animation", what: "Icons grow under your mouse, like on a Mac", key: "", values: [""; 4] },
-    Piece { id: "taskbar-icon-size", name: "Bigger taskbar icons", what: "A taller bar with larger, sharper icons", key: "", values: [""; 4] },
+    Piece {
+        id: "taskbar-dock-animation", name: "Taskbar animation", what: "Icons grow under your mouse, like on a Mac", key: "", values: [""; 4],
+        more: &[
+            ("AnimationType", Setting::Number(0)), ("MaxScale", Setting::Number(130)), ("EffectRadius", Setting::Number(100)), ("SpacingFactor", Setting::Number(50)),
+            ("LerpSpeed", Setting::Number(60)), ("FocusDuration", Setting::Number(150)),
+        ],
+    },
+    Piece {
+        id: "taskbar-icon-size", name: "Bigger taskbar icons", what: "A taller bar with larger, sharper icons", key: "", values: [""; 4],
+        more: &[("TaskbarHeight", Setting::Number(52)), ("IconSize", Setting::Number(28)), ("TaskbarButtonWidth", Setting::Number(51))],
+    },
 ];
 
 impl Piece {
@@ -56,10 +86,9 @@ pub struct Now {
     pub value: Option<String>,
 }
 
-/// The look Windows has now, if the styled pieces that are on agree on one.
-pub fn current(now: &[Now]) -> Option<usize> {
-    let styled = || PIECES.iter().zip(now).take(4).filter(|(_, n)| n.on);
-    (0..LOOKS.len()).find(|l| styled().next().is_some() && styled().all(|(p, n)| n.value.as_deref() == Some(p.values[*l])))
+/// Whether Windows still has this look, and nobody has chosen another theme in Windhawk since.
+pub fn still(look: usize, now: &[Now]) -> bool {
+    PIECES.iter().zip(now).take(4).filter(|(_, n)| n.on).all(|(p, n)| n.value.as_deref() == Some(p.values[look]))
 }
 
 impl Piece {
@@ -95,15 +124,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_look_is_recognised_from_the_mods() {
+    fn a_look_lasts_until_a_theme_is_changed() {
         let mut now: Vec<Now> = PIECES.iter().map(|p| Now { installed: true, on: true, value: p.setting(1).map(|s| s.1.into()) }).collect();
-        assert_eq!(current(&now), Some(1));
+        assert!(still(1, &now) && !still(2, &now));
         now[2].value = Some("Matter".into());
-        assert_eq!(current(&now), None, "a theme of their own isn't one of ours");
+        assert!(!still(1, &now), "a theme of their own isn't one of ours");
         now[2].on = false;
-        assert_eq!(current(&now), Some(1), "a piece that is off doesn't count");
-        now.iter_mut().for_each(|n| n.on = false);
-        assert_eq!(current(&now), None);
+        assert!(still(1, &now), "a piece that is off doesn't count");
     }
 
     #[test]

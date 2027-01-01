@@ -16,13 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
-### 2027-01-01 · Claude (cloud) · Lyrics, Custom look
+### 2027-01-01 · Claude (cloud) · Lyrics, Custom look, installer window, dev builds
 
-- Branch `claude/project-thread-s8synq`, in progress and pushed.
-- Lyrics in the small notch and on the Music page (`src/lyrics.rs`, `media::words`), and the focus timer in the small notch. The idea came from a video the owner shared of another notch app.
-- Windows look has a Custom card in place of "Put back" (`src/looks.rs`, `src/win/looks.rs`). `Job` now always names a look or the person's own settings.
-- Checks: `cargo test` passes, pictures of every state, and the Windhawk changes against a made-up registry in Wine. Not checked: real lyrics, because neither LRCLIB nor Windows' media controls can be reached from the cloud.
-- Next: copy the owner's own Windhawk settings into Translucent, then confirm lyrics on their PC.
+- Branches `claude/project-thread-s8synq` (pull request 1 into `main`) and `dev/v1.0.0`, which publishes the beta. Both hold the same commits.
+- Lyrics in the small notch and on the Music page (`src/lyrics.rs`, `media::words`), the focus timer in the small notch, a Quick buttons page, an X on files, how long ago something was copied, and Restart in the tray menu. Most ideas came from a video the owner shared of another notch app.
+- Windows look has a Custom card in place of "Put back". Translucent now matches the owner's own Windhawk settings, including settings beyond the theme (`Piece::more`).
+- The installer has a window. The first test builds called themselves 1.0.0, which made newer 0.9.0 builds look old, so the plain installer only reopened the old one. `update::offer` treats that 1.0.0 as old. Remove that line once 1.0.0 is released.
+- Checks: `cargo test` passes on Linux and on GitHub's Windows machine. Under Wine: installing over an old 1.0.0, installing again, Restart, the file X, and the Windhawk changes against a made-up registry.
+- Not checked on real Windows: lyrics with real songs, mute mic, the other quick buttons, dragging files out, recent apps, graphics numbers, download progress, idle use, and whether the blue bar is gone.
+- Next: hear from the owner about that list, then blur behind the notch, then Discord calls (needs a Discord application from the owner), then the Nova Desk plugin for Jarvis.
 
 ### 2027-01-01 · Claude (cloud) · PC page, blue bar, repository
 

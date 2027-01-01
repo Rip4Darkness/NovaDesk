@@ -1,0 +1,93 @@
+import { Theme } from "theme.slint";
+import { Icon, Txt, TextButton, Enter } from "controls.slint";
+import { Card, Row, SmallButton, HeadButton } from "window.slint";
+
+// state: 0 not yet, 1 doing it now, 2 done, 3 went wrong
+export struct Step { name: string, state: int }
+
+// The installer. It always says what is on this PC, what is newest and what it is doing.
+export component SetupWindow inherits Window {
+    title: "Nova Desk Setup";
+    icon: @image-url("../assets/nova-desk.svg");
+    no-frame: true;
+    width: 560px;
+    height: 424px;
+    background: transparent;
+    default-font-family: Theme.font;
+    default-font-size: 15px;
+
+    in property <string> heading: "Checking for updates";
+    in property <string> detail: "This takes a moment";
+    in property <string> installed;
+    in property <string> newest;
+    in property <string> folder;
+    in property <[Step]> steps;
+    in property <bool> busy: true;
+    // How much is downloaded, from 0 to 1. Below 0 there is nothing to download.
+    in property <float> part: -1;
+    in property <string> main;
+    in property <string> other;
+    callback go;
+    callback go-other;
+    callback check;
+    callback drag;
+    callback close-window;
+
+    Rectangle {
+        border-radius: 8px; clip: true;
+        background: @linear-gradient(160deg, Theme.top 0%, Theme.mid 45%, Theme.bot 100%);
+        Rectangle {
+            y: 0; height: 40px;
+            TouchArea {
+                property <bool> held;
+                pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.held = e.button == PointerEventButton.left; } }
+                moved => {
+                    if (self.held && self.pressed && abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 3px) { self.held = false; root.drag(); }
+                }
+            }
+            Txt { x: 18px; height: 100%; text: "Nova Desk Setup"; font-size: 13px; }
+        }
+        Image { source: @image-url("../assets/nova-desk.svg"); x: 28px; y: 60px; width: 60px; height: 60px; }
+        Txt { x: 108px; y: 62px; width: parent.width - 136px; text: root.heading; font-size: 22px; font-weight: 600; overflow: elide; }
+        Text { x: 108px; y: 94px; width: parent.width - 136px; height: 40px; text: root.detail; color: Theme.sub; font-size: 14px; wrap: word-wrap; overflow: elide; }
+
+        if root.steps.length == 0: Enter {
+            Card {
+                x: 28px; y: 148px; width: parent.width - 56px; height: 162px;
+                Row { first: true; height: 54px; title: "On this PC"; room: 300px; Txt { x: parent.width - self.width - 16px; height: 100%; text: root.installed; quiet: true; } }
+                Row { height: 54px; title: "Newest version"; room: 300px; Txt { x: parent.width - self.width - 16px; height: 100%; text: root.newest; quiet: true; } }
+                Row { height: 54px; title: "Folder"; room: 420px; Txt { x: 100px; width: parent.width - 116px; height: 100%; horizontal-alignment: right; text: root.folder; quiet: true; font-size: 13px; overflow: elide; } }
+            }
+        }
+        if root.steps.length > 0: Enter {
+            Card {
+                x: 28px; y: 148px; width: parent.width - 56px; height: root.steps.length * 36px + 12px;
+                Rectangle {
+                    for step[i] in root.steps: Rectangle {
+                        y: 6px + i * 36px; height: 36px;
+                        Rectangle {
+                            x: 16px; width: 18px; height: 18px; border-radius: 9px; border-width: step.state == 0 ? 2px : 0px; border-color: Theme.line;
+                            background: step.state == 2 ? Theme.live : step.state == 3 ? Theme.bad : step.state == 1 ? Theme.accent : transparent;
+                            animate background { duration: Theme.fade; }
+                            if step.state >= 2: Icon { source: step.state == 2 ? @image-url("icons/check.svg") : @image-url("icons/x.svg"); size: 12px; ink: #08130c; }
+                            if step.state == 1: Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.accent-ink; }
+                        }
+                        Txt { x: 48px; height: 100%; text: step.name; font-weight: step.state == 1 ? 600 : 400; opacity: step.state == 0 ? 0.55 : 1; animate opacity { duration: Theme.fade; } }
+                        if step.state == 1 && i == 0 && root.part >= 0: Txt { x: parent.width - self.width - 16px; height: 100%; text: round(root.part * 100) + "%"; quiet: true; }
+                    }
+                }
+            }
+        }
+        if root.part >= 0 && root.busy: Rectangle {
+            x: 28px; y: 356px; width: parent.width - 56px; height: 4px; border-radius: 2px; background: Theme.fill; clip: true;
+            Rectangle { x: 0; width: parent.width * root.part; border-radius: 2px; background: Theme.accent; animate width { duration: 200ms; } }
+        }
+        if !root.busy: Enter {
+            SmallButton { x: 28px; y: 358px; height: 40px; text: "Check for updates"; clicked => { root.check(); } }
+            if root.other != "": TextButton { x: go.x - self.width - 10px; y: 358px; height: 40px; size: 14px; pad: 18px; weight: 500; text: root.other; clicked => { root.go-other(); } }
+            go := TextButton { x: parent.width - self.width - 28px; y: 358px; height: 40px; size: 14px; pad: 22px; primary: true; text: root.main; clicked => { root.go(); } }
+        }
+        HeadButton { x: parent.width - 46px; label: "Close"; icon: @image-url("icons/x.svg"); closes: true; clicked => { root.close-window(); } }
+    }
+    Rectangle { border-radius: 8px; border-width: 1px; border-color: Theme.glass > 0 ? #ffffff4d : Theme.line; }
+}

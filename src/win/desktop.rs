@@ -67,3 +67,19 @@ mod tests {
         assert_eq!(super::jarvis_pipe(r"C:\Users\Someone\AppData\Local"), "Jarvis-0ec2d603a4fc6bebcd8f33c4");
     }
 }
+
+pub fn lock() {
+    unsafe {
+        let _ = windows::Win32::System::Shutdown::LockWorkStation();
+    }
+}
+
+/// The same as pressing Win + D, so a second time brings everything back.
+pub fn show_desktop() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::*;
+    let key = |key, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() } } };
+    let up = KEYEVENTF_KEYUP;
+    unsafe {
+        SendInput(&[key(VK_LWIN, Default::default()), key(VK_D, Default::default()), key(VK_D, up), key(VK_LWIN, up)], size_of::<INPUT>() as i32);
+    }
+}

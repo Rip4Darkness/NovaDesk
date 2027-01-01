@@ -102,7 +102,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
     notch.show()?;
     desk.show()?;
     let steps: Vec<String> = if steps.is_empty() {
-        let pages = "rest ring note due jarvis discord music vol focus todo clip files apps pc steam";
+        let pages = "rest ring note due jarvis discord music vol focus todo clip files apps pc quick steam";
         let panels = "notch alerts keys theme looks links general updates";
         pages.split(' ').map(|p| format!("notch:{p}:jarvis,call")).chain(panels.split(' ').map(|p| format!("desk:{p}"))).collect()
     } else {
@@ -129,6 +129,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_look(if has("none") { 0 } else { 2 });
             app.set_jarvis_open(has("jarvis"));
             app.set_in_call(has("call"));
+            app.set_mic_off(has("micoff"));
             app.set_timer_on(has("timer"));
             app.set_lyrics_found(!has("nowords"));
             app.set_bind_open(has("dialog"));

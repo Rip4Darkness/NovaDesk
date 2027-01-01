@@ -180,17 +180,19 @@ pub fn only_one(opened: impl Fn() + Send + 'static, quit: impl Fn() + Send + 'st
 }
 
 /// Asks a running Nova Desk to close and waits a few seconds for it, before its files are replaced or removed.
-pub fn close_running() {
+/// False if it is still there after that.
+pub fn close_running() -> bool {
     unsafe {
-        let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, w!("NovaDesk-Quit")) else { return };
+        let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, w!("NovaDesk-Quit")) else { return true };
         let _ = SetEvent(event);
         let _ = CloseHandle(event);
         for _ in 0..50 {
             std::thread::sleep(std::time::Duration::from_millis(100));
             match OpenEventW(EVENT_MODIFY_STATE, false, w!("NovaDesk-Quit")) {
                 Ok(event) => { let _ = CloseHandle(event); }
-                Err(_) => return,
+                Err(_) => return true,
             }
         }
+        false
     }
 }

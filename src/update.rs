@@ -3,13 +3,12 @@
 use crate::{VERSION, settings, win::{desktop, shell, system, wide}};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::{fs, path::{Path, PathBuf}, time::Duration};
+use std::{cmp::Ordering, fs, path::{Path, PathBuf}, time::Duration};
 use windows::{
     Foundation::Uri,
     Storage::Streams::DataReader,
-    Web::Http::HttpClient,
-    Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize},
-    Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_Programs},
+    Web::Http::{HttpClient, HttpProgress},
+        Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_Programs},
 };
 
 const RELEASES: &str = "https://api.github.com/repos/Rip4Darkness/NovaDesk/releases?per_page=20";
@@ -62,9 +61,17 @@ pub fn check(current: &str, beta: bool) -> Result<Option<Update>, String> {
 }
 
 /// Downloads the new version, checks it arrived whole, and hands over to it. The caller then quits.
-pub fn install_update(update: &Update) -> Result<(), String> {
+/// `tell` hears how much has arrived, from 0 to 1.
+pub fn install_update(update: &Update, tell: impl Fn(f32) + Send + 'static) -> Result<(), String> {
     let get = || -> windows::core::Result<Vec<u8>> {
-        let buffer = client()?.GetBufferAsync(&Uri::CreateUri(&wide(&update.url))?)?.join()?;
+        let asked = client()?.GetBufferAsync(&Uri::CreateUri(&wide(&update.url))?)?;
+        asked.SetProgress(&windows_future::AsyncOperationProgressHandler::new(move |_, now: windows::core::Ref<HttpProgress>| {
+            if let Some(now) = now.as_ref() && let Some(Ok(all)) = now.TotalBytesToReceive.as_ref().map(|t| t.Value()) {
+                tell(now.BytesReceived as f32 / all.max(1) as f32);
+            }
+            Ok(())
+        }))?;
+        let buffer = asked.join()?;
         let mut bytes = vec![0; buffer.Length()? as usize];
         DataReader::FromBuffer(&buffer)?.ReadBytes(&mut bytes)?;
         Ok(bytes)
@@ -87,39 +94,48 @@ fn link() -> Option<PathBuf> {
     Some(shell::known(&FOLDERID_Programs)?.join("Nova Desk.lnk"))
 }
 
-/// What running an installer does. There is only ever one copy of Nova Desk, in Documents, whichever installer is run
-/// and however often. An installer with a version in its name installs that version. The plain one gets the newest.
-pub fn set_up() -> Result<(), String> {
-    let exe = home().ok_or("No Documents folder")?.join("Nova Desk.exe");
-    let there = exe.exists().then(|| desktop::read(ENTRY, "DisplayVersion")).flatten();
-    let name = std::env::current_exe().ok().and_then(|e| Some(e.file_name()?.to_string_lossy().into_owned())).unwrap_or_default();
-    // A browser may have added " (1)" to the name.
-    let plain = !name.contains("-Setup-v");
-    let ahead = there.as_deref().is_some_and(|v| if plain { order(v) >= order(VERSION) } else { order(v) == order(VERSION) });
-    if plain {
-        unsafe {
-            let _ = RoInitialize(RO_INIT_MULTITHREADED);
-        }
-        let have = there.as_deref().filter(|_| ahead).unwrap_or(VERSION);
-        // Without internet, the version inside this installer is still a good one.
-        if let Ok(Some(update)) = check(have, settings::load::<settings::Data>(&settings::folder().join("settings.json")).beta) && install_update(&update).is_ok() {
-            return Ok(());
-        }
+/// What the installer offers for the version it can put on this PC.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Offer { Install, Update, Same, Older }
+
+pub fn offer(there: Option<&str>, ours: &str) -> Offer {
+    let Some(there) = there else { return Offer::Install };
+    // The first test builds called themselves 1.0.0. Nothing with that number was released before a 0.9 build, so here it is an old one.
+    if there == "1.0.0" && ours.starts_with("0.9.") {
+        return Offer::Update;
     }
-    if ahead {
-        // Already there, so just open it.
-        return std::process::Command::new(&exe).spawn().map(|_| ()).map_err(|e| e.to_string());
+    match order(there).cmp(&order(ours)) {
+        Ordering::Less => Offer::Update,
+        Ordering::Equal => Offer::Same,
+        Ordering::Greater => Offer::Older,
     }
-    install()
 }
 
+/// The version on this PC, if the program is really there.
+pub fn installed() -> Option<String> {
+    exe().filter(|e| e.exists())?;
+    desktop::read(ENTRY, "DisplayVersion")
+}
+
+pub fn exe() -> Option<PathBuf> {
+    Some(home()?.join("Nova Desk.exe"))
+}
+
+/// What `install` does, in order. It reports the number of each step as it starts.
+pub const STEPS: [&str; 4] = ["Close the old version", "Copy the app", "Add it to the Start menu", "Open Nova Desk"];
+
 /// Copies this exe into place and starts it from there.
-pub fn install() -> Result<(), String> {
+pub fn install(tell: impl Fn(usize)) -> Result<(), String> {
+    tell(0);
     let (home, me) = (home().ok_or("No Documents folder")?, std::env::current_exe().map_err(|e| e.to_string())?);
     let exe = home.join("Nova Desk.exe");
-    system::close_running();
+    if !system::close_running() {
+        return Err("Nova Desk is still open. Quit it from the tray, then try again.".into());
+    }
+    tell(1);
     fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     swap(&me, &exe)?;
+    tell(2);
     if let Some(link) = link() {
         shell::shortcut(&link, &exe).map_err(|e| e.message())?;
     }
@@ -130,7 +146,9 @@ pub fn install() -> Result<(), String> {
     ] {
         desktop::write(ENTRY, name, value);
     }
-    std::process::Command::new(&exe).spawn().map_err(|e| e.to_string())?;
+    tell(3);
+    // Quietly, so that its settings don't open over the installer. The very first start still says welcome.
+    std::process::Command::new(&exe).arg("--quiet").spawn().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -185,6 +203,15 @@ pub fn clean_up() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_installer_knows_what_to_offer() {
+        assert_eq!(offer(None, "1.0.0"), Offer::Install);
+        assert_eq!(offer(Some("1.0.0"), "1.0.0"), Offer::Same);
+        assert_eq!(offer(Some("1.0.0"), "1.0.0.003"), Offer::Update);
+        assert_eq!(offer(Some("1.1.0"), "1.0.0"), Offer::Older);
+        assert_eq!(offer(Some("1.0.0"), "0.9.0.020"), Offer::Update);
+    }
 
     fn release(tag: &str, version: &str, beta: bool, digest: &str) -> String {
         let asset = |name: &str| format!(r#"{{"name":"{name}","browser_download_url":"https://x/{name}","digest":{digest}}}"#);

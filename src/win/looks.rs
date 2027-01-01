@@ -1,7 +1,7 @@
 //! Reads and changes Windhawk's mods where Windhawk 1.7 and 2.0 both keep them: one registry key for each mod.
 //! Changing them needs administrator rights, so that part runs in a second copy of Nova Desk that Windows asks about first.
 use super::{text, wide};
-use crate::looks::{Job, Now, PIECES};
+use crate::looks::{Job, LOOKS, Now, PIECES, Piece, Setting};
 use serde::{Deserialize, Serialize};
 use std::{os::windows::process::CommandExt, path::PathBuf, process::Command};
 use windows::{
@@ -65,6 +65,8 @@ pub struct Found {
     pub windhawk: bool,
     pub can_add: bool,
     pub mods: Vec<Now>,
+    /// The look that was applied last, unless it was the person's own.
+    pub look: Option<usize>,
     /// Whether each mod was on before Nova Desk changed it. None if it never did.
     pub before: Vec<Option<bool>>,
 }
@@ -83,6 +85,7 @@ pub fn look() -> Found {
     Found {
         windhawk: home().is_some(),
         can_add: tool().is_some(),
+        look: read(BEFORE, "Look").and_then(|l| l.parse().ok()).filter(|l| *l < LOOKS.len()),
         before: PIECES.iter().map(|p| before(p.id).map(|b| b.on)).collect(),
         mods: PIECES.iter().map(|p| now(p.id, p.key())).collect(),
     }
@@ -96,6 +99,9 @@ pub fn open_windhawk() -> bool {
 struct Before {
     on: bool,
     value: Option<String>,
+    /// The piece's other settings, in the order `PIECES` has them.
+    #[serde(default)]
+    more: Vec<Option<Setting>>,
 }
 
 fn before(id: &str) -> Option<Before> {
@@ -106,20 +112,37 @@ fn forget(id: &str) {
     let _ = unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(BEFORE), &HSTRING::from(id)) };
 }
 
-fn set(id: &str, key: Option<&str>, value: Option<&str>, on: bool) -> Result<(), Trouble> {
-    let place = format!(r"{MODS}\{id}");
-    let was = now(id, key);
-    if let Some(key) = key && was.value.as_deref() != value {
-        let settings = format!(r"{place}\Settings");
-        match value {
-            Some(value) => write(&settings, key, value)?,
-            None => done(unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(settings), &HSTRING::from(key)) })?,
+fn setting(settings: &str, key: &str) -> Option<Setting> {
+    read(settings, key).map(|w| Setting::Word(w.into())).or_else(|| number(settings, key).map(Setting::Number))
+}
+
+fn more(piece: &Piece) -> Vec<Option<Setting>> {
+    piece.more.iter().map(|(key, _)| setting(&format!(r"{MODS}\{}\Settings", piece.id), key)).collect()
+}
+
+/// Changes what differs, and tells Windhawk to read the mod's settings again if anything did.
+fn set(piece: &Piece, value: Option<String>, extra: Vec<Option<Setting>>, on: bool) -> Result<(), Trouble> {
+    let place = format!(r"{MODS}\{}", piece.id);
+    let settings = format!(r"{place}\Settings");
+    let mut changed = false;
+    let all = piece.key().map(|k| (k, value.map(|v| Setting::Word(v.into())))).into_iter().chain(piece.more.iter().map(|m| m.0).zip(extra));
+    for (key, value) in all.collect::<Vec<_>>() {
+        if setting(&settings, key) == value {
+            continue;
         }
+        match value {
+            Some(Setting::Word(word)) => write(&settings, key, &word)?,
+            Some(Setting::Number(n)) => write_number(&settings, key, n)?,
+            None => done(unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(&settings), &HSTRING::from(key)) })?,
+        }
+        changed = true;
+    }
+    if changed {
         // Windhawk reloads a mod's settings when this changes. It is the time in seconds, as Windhawk writes it.
         let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |t| t.as_secs());
         write_number(&place, "SettingsChangeTime", time as u32 & 0x7fff_ffff)?;
     }
-    if was.on != on {
+    if now(piece.id, None).on != on {
         write_number(&place, "Disabled", !on as u32)?;
     }
     Ok(())
@@ -130,20 +153,22 @@ pub fn run(job: &Job) -> Result<(), Trouble> {
     let mut missing = false;
     for (piece, on) in PIECES.iter().zip(job.on) {
         let was = now(piece.id, piece.key());
-        let kept = before(piece.id);
-        // A value that isn't from one of our looks is the person's own, so it is never thrown away.
-        let own = !piece.is_ours(was.value.as_deref());
-        let value = match job.look {
+        if !was.installed && !on {
+            continue;
+        }
+        let (kept, extra) = (before(piece.id), more(piece));
+        let ours: Vec<_> = piece.more.iter().map(|m| Some(m.1.clone())).collect();
+        // Settings that didn't come from one of our looks are the person's own, so they are never thrown away.
+        let own = !piece.is_ours(was.value.as_deref()) || (extra != ours && kept.as_ref().is_some_and(|k| k.more.len() == extra.len() && k.more != extra));
+        let mine = if own { None } else { kept }.unwrap_or(Before { on: was.on, value: was.value.clone(), more: extra.clone() });
+        let (value, extra) = match job.look {
             Some(look) => {
-                if kept.is_none() || own {
-                    write(BEFORE, piece.id, &serde_json::to_string(&Before { on: was.on, value: was.value.clone() }).unwrap_or_default())?;
-                }
-                piece.setting(look).map(|s| s.1.to_string()).filter(|_| on).or(was.value)
+                write(BEFORE, piece.id, &serde_json::to_string(&mine).unwrap_or_default())?;
+                if on { (piece.setting(look).map(|s| s.1.to_string()), if look == 0 { ours } else { mine.more }) } else { (was.value, extra) }
             }
-            None if own => was.value,
-            None => kept.map_or(was.value, |k| k.value),
+            None => (mine.value, mine.more),
         };
-        if !was.installed && on {
+        if !was.installed {
             let added = tool().is_some_and(|t| Command::new(t).args(["--json", "--quiet", "mod", "install", piece.id]).creation_flags(0x0800_0000).status().is_ok_and(|s| s.success()));
             if !added || !now(piece.id, None).installed {
                 missing = true;
@@ -151,12 +176,14 @@ pub fn run(job: &Job) -> Result<(), Trouble> {
                 continue;
             }
         }
-        if was.installed || on {
-            set(piece.id, piece.key(), value.as_deref(), on)?;
-        }
+        set(piece, value, if was.installed { extra } else { more(piece).into_iter().zip(extra).map(|(fresh, new)| new.or(fresh)).collect() }, on)?;
         if job.look.is_none() {
             forget(piece.id);
         }
+    }
+    match job.look {
+        Some(look) => write(BEFORE, "Look", &look.to_string())?,
+        None => forget("Look"),
     }
     if missing { Err(Trouble::SomeMissing) } else { Ok(()) }
 }

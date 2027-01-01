@@ -82,6 +82,9 @@ export global App {
     in property <float> lyric-part: 0;
     in property <bool> lyric-turn: false;
     out property <bool> singing: Settings.lyrics && has-song && playing;
+    // Quick buttons
+    in property <bool> mic-off: false;
+    callback quick(string);
     // Everything else
     in property <[Mix]> mix;
     in property <[int]> clock: [2, 5, 0, 0];

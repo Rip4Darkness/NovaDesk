@@ -39,9 +39,17 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - Words come from LRCLIB, which is free, needs no key and is only told the song and artist. Nothing is saved.
 - A running focus timer is also shown in the small notch.
 
+## Quick buttons
+
+- One page with Screenshot, Mute mic, Show desktop, Next theme and Lock PC. The owner chose not to give each page a colour glow, because it fights the themes.
+
+## Installer
+
+- Its own window in the same style, never a silent install: what is on this PC, what is newest, then each step with a tick. It always says what went wrong and offers to try again.
+
 ## Windows look
 
-- A section of the app window, never a page in the notch. The first card is **Custom**, the person's own Windhawk settings, and it is the one chosen until Nova Desk has changed something. It is called **Original** if they had none. They can pick one look (Translucent, Liquid Glass, Mac Glass or Tinted Glass), sees in plain words what each part does, and presses Apply. They never see a mod's settings.
+- A section of the app window, never a page in the notch. The first card is **Custom**, the person's own Windhawk settings, and it is the one chosen until Nova Desk has changed something. It is called **Original** if they had none. Translucent is set up the way the owner has it, sizes and colours included. They can pick one look (Translucent, Liquid Glass, Mac Glass or Tinted Glass), sees in plain words what each part does, and presses Apply. They never see a mod's settings.
 - It works through Windhawk, which has to be installed. Nothing changes until Apply, Windows asks for permission once, and picking **Custom** again restores every mod to how it was. A theme that isn't one of ours is always kept as their own, also if they changed it later.
 
 ## Icon

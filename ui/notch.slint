@@ -54,7 +54,7 @@ component Tab inherits Press {
     in property <image> icon;
     in property <length> size: 19px;
     in property <bool> tinted: true;
-    width: 48px;
+    width: 45px;
     height: 44px;
     glows: false;
     opacity: App.view == id || id == "jarvis" || self.has-hover ? 1 : 0.62;
@@ -575,6 +575,24 @@ component PcPage inherits Enter {
     }
 }
 
+component QuickButton inherits Press {
+    in property <image> icon;
+    in property <string> name;
+    in property <bool> on;
+    width: 112px; height: 92px; radius: 16px; label: name; checkable: on;
+    background: on ? Theme.ink : Theme.fill; tint: on ? Theme.top : Theme.ink;
+    Icon { y: 20px; source: root.icon; size: 24px; ink: root.tint; }
+    Txt { y: 56px; width: 100%; height: 20px; horizontal-alignment: center; text: root.name; font-size: 13px; font-weight: 500; color: root.tint; }
+}
+
+component QuickPage inherits Enter {
+    QuickButton { x: 0; y: 0; name: "Screenshot"; icon: @image-url("icons/shot.svg"); clicked => { App.quick("shot"); } }
+    QuickButton { x: 119.5px; y: 0; name: App.mic-off ? "Unmute mic" : "Mute mic"; on: App.mic-off; icon: @image-url("icons/mic.svg"); clicked => { App.quick("mic"); } }
+    QuickButton { x: 239px; y: 0; name: "Show desktop"; icon: @image-url("icons/pc.svg"); clicked => { App.quick("desktop"); } }
+    QuickButton { x: 358.5px; y: 0; name: "Next theme"; icon: @image-url("icons/palette.svg"); clicked => { App.quick("theme"); } }
+    QuickButton { x: 478px; y: 0; name: "Lock PC"; icon: @image-url("icons/lock.svg"); clicked => { App.quick("lock"); } }
+}
+
 component SteamPage inherits Enter {
     for game[i] in App.games: Rectangle {
         visible: i < 3;
@@ -617,6 +635,7 @@ export component NotchWindow inherits Window {
         if (view == "music") { return Settings.lyrics ? 286px : 226px; }
         if (view == "vol") { return 158px + max(1, App.mix.length - 1) * 44px; }
         if (view == "focus") { return 200px; }
+        if (view == "quick") { return 190px; }
         if (view == "todo") { return 296px; }
         if (view == "clip") { return 300px; }
         if (view == "files") { return App.files.length > 5 ? 352px : 242px; }
@@ -686,13 +705,13 @@ export component NotchWindow inherits Window {
                 property <int> shown: before + (Settings.discord ? 1 : 0);
                 property <int> spot:
                     App.view == "jarvis" ? 0 : App.view == "discord" ? before : App.view == "music" ? shown : App.view == "vol" ? shown + 1 : App.view == "focus" ? shown + 2 :
-                    App.view == "todo" ? shown + 3 : App.view == "clip" ? shown + 4 : App.view == "files" ? shown + 5 : App.view == "apps" ? shown + 6 : App.view == "pc" ? shown + 7 : shown + 8;
+                    App.view == "todo" ? shown + 3 : App.view == "clip" ? shown + 4 : App.view == "files" ? shown + 5 : App.view == "apps" ? shown + 6 : App.view == "pc" ? shown + 7 : App.view == "quick" ? shown + 8 : shown + 9;
                 Rectangle {
-                    x: 20px + parent.spot * 50px; y: 14px; width: 48px; height: 44px; border-radius: 22px; background: Theme.fill;
+                    x: 20px + parent.spot * 46px; y: 14px; width: 45px; height: 44px; border-radius: 22px; background: Theme.fill;
                     animate x { duration: 380ms; easing: Theme.glide; }
                 }
                 HorizontalLayout {
-                    x: 20px; y: 14px; height: 44px; spacing: 2px; alignment: start;
+                    x: 20px; y: 14px; height: 44px; spacing: 1px; alignment: start;
                     if App.show-jarvis: PageTab { id: "jarvis"; label: "Jarvis"; icon: @image-url("icons/jarvis.svg"); size: 30px; tinted: false; }
                     if Settings.discord: PageTab { id: "discord"; label: "Discord"; icon: @image-url("icons/discord.svg"); }
                     PageTab { id: "music"; label: "Music"; icon: @image-url("icons/music.svg"); }
@@ -703,10 +722,11 @@ export component NotchWindow inherits Window {
                     PageTab { id: "files"; label: "Files"; icon: @image-url("icons/file.svg"); }
                     PageTab { id: "apps"; label: "Apps"; icon: @image-url("icons/apps.svg"); }
                     PageTab { id: "pc"; label: "This PC"; icon: @image-url("icons/pc.svg"); }
+                    PageTab { id: "quick"; label: "Quick buttons"; icon: @image-url("icons/quick.svg"); }
                     if Settings.steam: PageTab { id: "steam"; label: "Steam"; icon: @image-url("icons/steam.svg"); }
                 }
                 // At the far right, apart from the pages, because it opens the app window.
-                Tab { x: parent.width - 68px; y: 14px; label: "Settings"; icon: @image-url("icons/gear.svg"); clicked => { App.open-settings(); } }
+                Tab { x: parent.width - 63px; y: 14px; label: "Settings"; icon: @image-url("icons/gear.svg"); clicked => { App.open-settings(); } }
                 page := Rectangle {
                     x: 24px; y: 74px; width: 590px; height: parent.height - 98px;
                     if App.view == "jarvis": JarvisPage { }
@@ -719,6 +739,7 @@ export component NotchWindow inherits Window {
                     if App.view == "files": FilesPage { }
                     if App.view == "apps": AppsPage { }
                     if App.view == "pc": PcPage { }
+                    if App.view == "quick": QuickPage { }
                     if App.view == "steam": SteamPage { }
                 }
             }

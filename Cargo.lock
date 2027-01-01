@@ -2977,6 +2977,7 @@ dependencies = [
  "slint",
  "slint-build",
  "windows",
+ "windows-future",
  "winresource",
 ]
 

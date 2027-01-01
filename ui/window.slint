@@ -44,7 +44,7 @@ component Swatch inherits Press {
 }
 
 // A group of rows that belong together. Every panel is made of these.
-component Card inherits Rectangle {
+export component Card inherits Rectangle {
     border-radius: 14px;
     background: Theme.card;
     border-width: 1px;
@@ -69,7 +69,7 @@ component RowText inherits Rectangle {
     Txt { x: root.lead; width: parent.width - root.lead - root.room; y: parent.height / 2 + 1px; overflow: elide; text: root.detail; font-size: 13px; quiet: true; }
 }
 
-component Row inherits Rectangle {
+export component Row inherits Rectangle {
     in property <string> title;
     in property <string> detail;
     in property <bool> first;
@@ -103,7 +103,7 @@ component FlipRow inherits Press {
     @children
 }
 
-component SmallButton inherits TextButton { height: 32px; size: 13px; pad: 14px; weight: 500; }
+export component SmallButton inherits TextButton { height: 32px; size: 13px; pad: 14px; weight: 500; }
 
 component SlideLine inherits Row {
     in property <string> shown;
@@ -420,7 +420,7 @@ component UpdatesPanel inherits VerticalLayout {
     Card {
         Rectangle {
             height: 58px + notes.preferred-height;
-            Txt { x: 16px; y: 14px; text: "New in " + (App.update-ready ? App.new-version : App.version); font-weight: 600; }
+            Txt { x: 16px; y: 14px; text: App.update-ready ? "New in " + App.new-version : "You have version " + App.version; font-weight: 600; }
             notes := Text {
                 x: 16px; y: 42px; width: parent.width - 32px; max-height: 260px; color: Theme.sub; font-size: 14px; wrap: word-wrap;
                 overflow: elide; text: App.notes;
@@ -450,7 +450,7 @@ component Welcome inherits Rectangle {
 }
 
 // Minimise, maximise and close, drawn to match the theme. Close turns red, as it does everywhere in Windows.
-component HeadButton inherits Press {
+export component HeadButton inherits Press {
     in property <image> icon;
     in property <bool> closes;
     y: 0; width: 46px; height: 40px; radius: 0px; sinks: false; glows: !closes;

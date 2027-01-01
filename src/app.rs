@@ -852,6 +852,7 @@ impl Nova {
                 app.set_song_at(minutes(song.at));
                 app.set_song_length(minutes(song.length));
             }
+            News::Mic(off) => app.set_mic_off(off),
             News::Cover(pixels) => {
                 let (has, image) = picture(&pixels);
                 app.set_cover(image);
@@ -907,7 +908,7 @@ impl Nova {
         {
             let look = &mut self.s.borrow_mut().look;
             // Until Nova Desk has changed something, whatever is there is the person's own, even if it matches a look.
-            look.found = looks::current(&found.mods).filter(|_| found.before.iter().any(Option::is_some));
+            look.found = found.look.filter(|l| looks::still(*l, &found.mods));
             look.pick = look.found;
             look.on = std::array::from_fn(|i| found.mods[i].on);
             look.own = std::array::from_fn(|i| found.before[i].filter(|_| look.found.is_some()).unwrap_or(look.on[i]));
@@ -999,7 +1000,7 @@ impl Nova {
                 let _ = windows::Win32::System::WinRT::RoInitialize(windows::Win32::System::WinRT::RO_INIT_MULTITHREADED);
             }
             if let Some(update) = found {
-                let done = update::install_update(&update);
+                let done = update::install_update(&update, |part| on_ui(move |n| n.desk.global::<App>().set_update_text(format!("Downloading the update, {:.0}%", part * 100.0).into())));
                 return on_ui(move |n| {
                     n.s.borrow_mut().busy = false;
                     match done {
@@ -1097,6 +1098,24 @@ impl Nova {
             on_decline_call => |n| n.go("rest");
             on_play_pause => |n| { n.app().set_playing(!n.app().get_playing()); order(&n, Order::PlayPause) };
             on_next_song => |n| order(&n, Order::Next);
+            on_quick => |n, what| match what.as_str() {
+                "mic" => { let _ = n.ask.send(Ask::Mic); }
+                "theme" => {
+                    { let data = &mut n.s.borrow_mut().data; data.theme = (data.theme + 1) % (GLASS + 1); }
+                    n.changed();
+                    n.apply();
+                }
+                what => {
+                    // The notch gets out of the way first, or it would be in the screenshot.
+                    n.go("rest");
+                    let what = what.to_string();
+                    Timer::single_shot(Duration::from_millis(350), move || match what.as_str() {
+                        "shot" => { shell::open("ms-screenclip:", ""); }
+                        "desktop" => desktop::show_desktop(),
+                        _ => desktop::lock(),
+                    });
+                }
+            };
             on_toggle_lyrics => |n| {
                 let on = { let data = &mut n.s.borrow_mut().data; data.lyrics = !data.lyrics; data.lyrics };
                 for set in [n.notch.global::<Settings>(), n.desk.global::<Settings>()] { set.set_lyrics(on); }
@@ -1273,6 +1292,8 @@ impl Nova {
             EventResult::Propagate
         });
         self._tray.on_open(|| if let Some(n) = nova() { n.open_desk() });
+        // The new copy closes this one and waits for it to be gone.
+        self._tray.on_restart(|| { let _ = std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("--restart").spawn()); });
         self._tray.on_quit(|| { let _ = slint::quit_event_loop(); });
     }
 }

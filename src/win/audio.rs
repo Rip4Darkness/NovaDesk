@@ -16,6 +16,21 @@ fn speakers() -> Result<IMMDevice> {
     }
 }
 
+fn mic() -> Result<IAudioEndpointVolume> {
+    unsafe {
+        let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        all.GetDefaultAudioEndpoint(eCapture, eCommunications)?.Activate(CLSCTX_ALL, None)
+    }
+}
+
+pub fn mic_muted() -> Result<bool> {
+    Ok(unsafe { mic()?.GetMute()? }.as_bool())
+}
+
+pub fn mute_mic() -> Result<()> {
+    unsafe { mic()?.SetMute(!mic_muted()?, std::ptr::null()) }
+}
+
 pub struct Channel {
     pub name: String,
     /// Out of 100.

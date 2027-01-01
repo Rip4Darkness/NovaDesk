@@ -15,6 +15,8 @@ pub enum Ask {
     Play(usize),
     /// Whether to follow the song while its page is closed, for the lyrics.
     Follow(bool),
+    /// Mutes the microphone for every app, or unmutes it.
+    Mic,
     FileIcon(PathBuf),
 }
 
@@ -22,6 +24,8 @@ pub enum News {
     Jarvis(bool),
     Song(Option<Song>),
     Cover(Option<Pixels>),
+    /// Whether the microphone is muted.
+    Mic(bool),
     Mix(Vec<(String, f32, Option<Pixels>)>),
     Apps(Vec<Found>),
     Pinned(Vec<Found>),
@@ -143,6 +147,10 @@ impl<T: Fn(News)> Worker<T> {
                     shell::open(format!("steam://rungameid/{}", game.id), "");
                 }
             }
+            Ask::Mic => {
+                let _ = audio::mute_mic();
+                self.refresh("quick");
+            }
             Ask::Follow(on) => {
                 self.follow = on;
                 if on {
@@ -174,6 +182,7 @@ impl<T: Fn(News)> Worker<T> {
                     _ => (self.tell)(News::Song(None)),
                 }
             }
+            "quick" => (self.tell)(News::Mic(audio::mic_muted().unwrap_or(false))),
             "vol" => {
                 let mut all = audio::list().unwrap_or_default();
                 // Helpers in the background open sound streams they never use. Only apps that are open or heard count.

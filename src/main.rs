@@ -11,6 +11,8 @@ mod looks;
 mod recent;
 mod lyrics;
 mod settings;
+#[cfg(windows)]
+mod setup;
 mod steam;
 mod tasks;
 #[cfg(windows)]
@@ -46,8 +48,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 let done = args.next().and_then(|w| looks::Job::from_words(&w)).map_or(Err(win::looks::Trouble::Refused), |job| win::looks::run(&job));
                 std::process::exit(done.err().map_or(0, |why| why as i32));
             }
-            Some("--install") => report(update::install()),
-            _ if !update::at_home() => report(update::set_up()),
+            Some("--restart") => {
+                win::system::close_running();
+                return app::run(true);
+            }
+            // The installer, which an update also uses. Then it starts by itself.
+            Some("--install") => return setup::run(true),
+            _ if !update::at_home() || first.as_deref() == Some("--setup") => return setup::run(false),
             other => return app::run(other == Some("--quiet")),
         }
         Ok(())
@@ -56,12 +63,3 @@ fn main() -> Result<(), slint::PlatformError> {
     Err("Nova Desk runs on Windows. Here, only --demo works.".into())
 }
 
-#[cfg(windows)]
-fn report(done: Result<(), String>) {
-    use windows::{Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW}, core::{HSTRING, w}};
-    if let Err(why) = done {
-        unsafe {
-            MessageBoxW(None, &HSTRING::from(format!("Nova Desk couldn't be installed: {why}")), w!("Nova Desk"), MB_ICONERROR);
-        }
-    }
-}
