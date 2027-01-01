@@ -16,6 +16,12 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Steam filter and clipboard scrolling
+
+- The Steam page has Recent (played in the last 30 days), All and Hidden. Hidden starts from Steam's own hidden collection in `cloud-storage-namespace-1.json`, whose shape was checked on the owner's PC. Right-clicking a game hides or shows it in Nova Desk only (`games_hidden`), which wins over Steam. Steam's files are never written. Only installed games are listed.
+- The Clipboard page scrolls through all 20 texts. Copying one leaves the list where it is, so "Copied" stays in view.
+- Checked under Wine with made-up games and texts: each filter, hiding, showing again, saving the choice, scrolling to the last text and copying it.
+
 ### 2027-01-01 · Claude (cloud) · Dev builds without an installer
 
 - The owner wants to press Restart and have the new build, as with Jarvis. The steps are in RELEASING.md. It needs write access to `Documents\Nova-Desk`, which was asked for.
@@ -28,7 +34,7 @@ Add new entries directly below this template.
 - Same branches, complete.
 - The Steam page lists every installed game and scrolls, with a `ScrollMark` in the page's margin. Covers are read once and kept. `steam::cover` also looks in the folder named with a code that newer Steam versions use.
 - Checked under Wine with eight made-up games: the wheel reaches the last one and covers show. The folder names match the real ones on the owner's PC.
-- The Clipboard page still shows 3 of the 20 kept texts.
+- The Clipboard page scrolls the same way through all 20 kept texts.
 
 ### 2027-01-01 · Claude (cloud) · Out of OneDrive
 

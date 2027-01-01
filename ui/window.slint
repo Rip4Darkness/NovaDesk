@@ -381,7 +381,7 @@ component LinksPanel inherits VerticalLayout {
         }
         FlipRow {
             height: 68px; lead: 66px; title: "Steam"; on: Settings.steam;
-            detail: !Settings.steam ? "Off. Its page is hidden" : App.games.length == 0 ? "No Steam games found on this PC" : "Connected. Games you played recently";
+            detail: !Settings.steam ? "Off. Its page is hidden" : !App.any-games ? "No Steam games found on this PC" : "Connected. Games you played recently";
             clicked => { Settings.steam = !Settings.steam; App.settings-changed(); }
             Tile { x: 16px; y: 17px; background: #171d25; border-width: 1px; border-color: #ffffff24; icon: @image-url("icons/steam.svg"); }
         }

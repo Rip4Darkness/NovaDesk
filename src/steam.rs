@@ -1,5 +1,5 @@
 //! Steam's own text files: which games are installed and how long they were played.
-use std::{collections::HashMap, fs, path::{Path, PathBuf}};
+use std::{collections::{BTreeMap, HashMap, HashSet}, fs, path::{Path, PathBuf}};
 
 #[derive(Debug, PartialEq)]
 pub enum Node {
@@ -77,9 +77,31 @@ pub struct Installed {
     pub played: u64,
     pub minutes: u32,
     pub cover: Option<PathBuf>,
+    /// Hidden in Steam itself.
+    pub hidden: bool,
 }
 
+/// Which games the Steam page lists.
+pub const RECENT: i32 = 0;
+pub const ALL: i32 = 1;
+pub const HIDDEN: i32 = 2;
+
 impl Installed {
+    /// What was hidden or shown in Nova Desk wins over what Steam says.
+    pub fn is_hidden(&self, own: &BTreeMap<u32, bool>) -> bool {
+        own.get(&self.id).copied().unwrap_or(self.hidden)
+    }
+
+    /// Recent is the last 30 days. Hidden games are only in their own list, as in Steam. `now` is in Unix seconds.
+    pub fn listed(&self, filter: i32, own: &BTreeMap<u32, bool>, now: u64) -> bool {
+        match (filter, self.is_hidden(own)) {
+            (HIDDEN, hidden) => hidden,
+            (_, true) => false,
+            (RECENT, _) => self.played > now.saturating_sub(30 * 24 * 60 * 60),
+            _ => true,
+        }
+    }
+
     pub fn detail(&self) -> String {
         match self.minutes {
             0 => "Installed".into(),
@@ -88,6 +110,17 @@ impl Installed {
             m => format!("{} hours played", m / 60),
         }
     }
+}
+
+/// Steam keeps its collections as pairs of a name and an entry, whose value is JSON inside a string.
+fn hidden(text: &str) -> Vec<u32> {
+    let read = || {
+        let all: Vec<(String, serde_json::Value)> = serde_json::from_str(text).ok()?;
+        let (_, entry) = all.into_iter().find(|(name, _)| name == "user-collections.hidden")?;
+        let list: serde_json::Value = serde_json::from_str(entry.get("value")?.as_str()?).ok()?;
+        Some(list.get("added")?.as_array()?.iter().filter_map(|id| id.as_u64()?.try_into().ok()).collect())
+    };
+    read().unwrap_or_default()
 }
 
 /// The best picture Steam keeps of a game. Older ones sit next to each other, newer ones in a folder for the game,
@@ -112,7 +145,9 @@ pub fn games(steam: &Path) -> Vec<Installed> {
         }
     // Every account that has signed in on this PC has its own play times. The longest one is kept.
     let mut times: HashMap<u32, (u64, u32)> = HashMap::new();
+    let mut out_of_sight: HashSet<u32> = HashSet::new();
     for user in fs::read_dir(steam.join("userdata")).into_iter().flatten().flatten() {
+        out_of_sight.extend(fs::read_to_string(user.path().join("config/cloudstorage/cloud-storage-namespace-1.json")).iter().flat_map(|t| hidden(t)));
         let Some(file) = read(user.path().join("config/localconfig.vdf")) else { continue };
         let Some(apps) = file.get(&["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"]) else { continue };
         for (id, app) in apps.items() {
@@ -137,7 +172,7 @@ pub fn games(steam: &Path) -> Vec<Installed> {
             }
             let (played, minutes) = times.get(&id).copied().unwrap_or_default();
             let cover = cover(&steam.join("appcache/librarycache"), id);
-            found.push(Installed { id, name: name.into(), played, minutes, cover });
+            found.push(Installed { id, name: name.into(), played, minutes, cover, hidden: out_of_sight.contains(&id) });
         }
     }
     found.sort_by(|a, b| b.played.cmp(&a.played).then(a.name.cmp(&b.name)));
@@ -154,6 +189,22 @@ mod tests {
         assert_eq!(node.text(&["root", "path"]), Some("C:\\Games"));
         assert_eq!(node.text(&["Root", "in", "A"]), Some("1"));
         assert_eq!(parse("\"cut").items().count(), 0);
+    }
+
+    #[test]
+    fn filters_games() {
+        let text = r#"[["showcases",{"value":"x"}],["user-collections.hidden",{"key":"user-collections.hidden","timestamp":1,"value":"{\"id\":\"hidden\",\"added\":[3,4],\"removed\":[]}"}]]"#;
+        assert_eq!(hidden(text), [3, 4]);
+        assert!(hidden("oops").is_empty() && hidden("[]").is_empty());
+        let day = 24 * 60 * 60;
+        let game = |id, played| Installed { id, name: String::new(), played, minutes: 0, cover: None, hidden: hidden(text).contains(&id) };
+        let games = [game(1, 99 * day), game(2, 10 * day), game(3, 99 * day), game(4, 0), game(5, 99 * day)];
+        // In Nova Desk, 4 was shown again and 5 was hidden.
+        let own = BTreeMap::from([(4, false), (5, true)]);
+        let list = |filter| games.iter().filter(|g| g.listed(filter, &own, 100 * day)).map(|g| g.id).collect::<Vec<_>>();
+        assert_eq!(list(RECENT), [1]);
+        assert_eq!(list(ALL), [1, 2, 4]);
+        assert_eq!(list(HIDDEN), [3, 5]);
     }
 
     #[test]

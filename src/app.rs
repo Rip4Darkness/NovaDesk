@@ -2,6 +2,7 @@
 use crate::{gauge, 
     focus::Focus,
     lyrics::{self, Line},
+    steam::Installed,
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data},
     tasks::{self, Item},
     update::{self, Update},
@@ -41,6 +42,9 @@ struct State {
     /// What was copied, and when.
     clips: VecDeque<(String, Instant)>,
     clips_paused: bool,
+    /// Copied from the Clipboard page just now. The list stays as it is, so it doesn't move under the mouse.
+    copied: Option<String>,
+    games: Vec<(Installed, Option<Pixels>)>,
     files: Vec<(PathBuf, Option<Pixels>)>,
     focus: Focus,
     last_page: String,
@@ -180,7 +184,7 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
         singer: Timer::default(),
         s: RefCell::new(State {
-            data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, files: files.into_iter().map(|f| (f, None)).collect(), focus,
+            data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             last_page: "music".into(), touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
             last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
@@ -286,7 +290,7 @@ impl Nova {
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
                 display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !self.desk.global::<App>().get_welcome(),
-                theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, pinned: s.data.pinned.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(),
+                theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(),
             }.tidy();
             if boot != s.data.boot {
                 desktop::start_with_windows(s.data.boot);
@@ -576,9 +580,23 @@ impl Nova {
 
     // ---- Clipboard and files ----
 
+    fn show_games(&self) {
+        let s = self.s.borrow();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let (filter, own) = (s.data.game_filter, &s.data.games_hidden);
+        for app in self.apps() {
+            app.set_any_games(!s.games.is_empty());
+            app.set_game_filter(filter);
+            app.set_games(list(s.games.iter().filter(|(g, _)| g.listed(filter, own, now)).map(|(g, cover)| {
+                let (has_cover, cover) = picture(cover);
+                Game { name: g.name.as_str().into(), detail: g.detail().into(), tint: tint(&g.name), has_cover, cover, starting: false, id: g.id as i32, hidden: g.is_hidden(own) }
+            })));
+        }
+    }
+
     fn show_clips(&self) {
         let s = self.s.borrow();
-        self.app().set_clips(list(s.clips.iter().take(3).map(|(c, at)| ClipItem { age: tasks::ago(at.elapsed()).into(), text: c.split_whitespace().take(40).collect::<Vec<_>>().join(" ").into(), copied: false })));
+        self.app().set_clips(list(s.clips.iter().map(|(c, at)| ClipItem { age: tasks::ago(at.elapsed()).into(), text: c.split_whitespace().take(40).collect::<Vec<_>>().join(" ").into(), copied: false })));
         self.app().set_clips_paused(s.clips_paused);
     }
 
@@ -747,7 +765,7 @@ impl Nova {
             Heard::Copied(text) => {
                 {
                     let s = &mut *self.s.borrow_mut();
-                    if s.clips_paused {
+                    if s.clips_paused || s.copied.take().as_ref() == Some(&text) {
                         return;
                     }
                     s.clips.retain(|c| c.0 != text);
@@ -882,12 +900,10 @@ impl Nova {
                 let (line, area) = gauge::graph(&Vec::from(g.values.clone()));
                 Reading { title: g.title.into(), detail: g.detail.into(), value: g.values.back().map_or(0, |v| v.round() as i32), line: line.into(), area: area.into() }
             }))),
-            News::Games(games) => for app in self.apps() {
-                app.set_games(list(games.iter().map(|(g, cover)| {
-                    let (has_cover, cover) = picture(cover);
-                    Game { name: g.name.as_str().into(), detail: g.detail().into(), tint: tint(&g.name), has_cover, cover, starting: false }
-                })));
-            },
+            News::Games(games) => {
+                self.s.borrow_mut().games = games;
+                self.show_games();
+            }
             News::FileIcon(path, pixels) => {
                 if let Some(file) = self.s.borrow_mut().files.iter_mut().find(|f| f.0 == path) {
                     file.1 = pixels;
@@ -1180,9 +1196,10 @@ impl Nova {
             on_finish_reminder => |n| n.end_reminder(false);
             on_copy_clip => |n, i| {
                 let text = n.s.borrow().clips.get(i as usize).cloned();
-                if text.is_some_and(|t| listener::copy(&t.0)) {
+                if let Some((text, _)) = text && listener::copy(&text) {
+                    n.s.borrow_mut().copied = Some(text);
                     let rows = n.app().get_clips();
-                    if let Some(mut row) = rows.row_data(i as usize) { row.copied = true; rows.set_row_data(i as usize, row); }
+                    for (at, row) in rows.iter().enumerate() { rows.set_row_data(at, ClipItem { copied: at == i as usize, ..row }); }
                 }
             };
             on_pause_clips => |n| { { let s = &mut *n.s.borrow_mut(); s.clips_paused = !s.clips_paused; } n.show_clips() };
@@ -1206,9 +1223,18 @@ impl Nova {
             on_find_app => |n, typed| { n.app().set_searching(!typed.trim().is_empty()); let _ = n.ask.send(Ask::FindApp(typed.into())); };
             on_open_app => |n, id| { let _ = n.ask.send(Ask::OpenApp(id.into())); n.go("rest") };
             on_play_game => |n, i| {
-                let _ = n.ask.send(Ask::Play(i as usize));
                 let rows = n.app().get_games();
-                if let Some(mut row) = rows.row_data(i as usize) { row.starting = true; rows.set_row_data(i as usize, row); }
+                if let Some(mut row) = rows.row_data(i as usize) {
+                    let _ = n.ask.send(Ask::Play(row.id));
+                    row.starting = true;
+                    rows.set_row_data(i as usize, row);
+                }
+            };
+            on_filter_games => |n, filter| { n.s.borrow_mut().data.game_filter = filter; n.changed(); n.show_games() };
+            on_hide_game => |n, i| if let Some(row) = n.app().get_games().row_data(i as usize) {
+                n.s.borrow_mut().data.games_hidden.insert(row.id as u32, !row.hidden);
+                n.changed();
+                n.show_games()
             };
             on_ask => |n, text| if !text.trim().is_empty() { n.app().set_asked(text); n.app().set_answer("I can't hear you from here yet. That needs the Nova Desk plugin in Jarvis.".into()) };
             on_settings_changed => |n| n.settings_changed();

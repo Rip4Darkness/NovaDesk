@@ -32,6 +32,10 @@ pub struct Data {
     pub focus: u32,
     /// Apps pinned in the notch, by the id Windows gives them.
     pub pinned: Vec<String>,
+    /// Which games the Steam page lists: recent, all or hidden.
+    pub game_filter: i32,
+    /// Games hidden (true) or shown again (false) in Nova Desk, by Steam's number for them.
+    pub games_hidden: BTreeMap<u32, bool>,
     /// Only the shortcuts that were changed.
     pub binds: BTreeMap<String, String>,
     /// Shortcuts that are switched off. They keep their keys for when they come back on.
@@ -44,7 +48,7 @@ impl Default for Data {
             show: true, games: true, hover: false, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, lyrics: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
-            binds: BTreeMap::new(), binds_off: BTreeSet::new(),
+            game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(),
         }
     }
 }
@@ -58,6 +62,7 @@ impl Data {
         self.small = fit(self.small, 80.0, 150.0, 100.0);
         self.big = fit(self.big, 60.0, 150.0, 100.0);
         self.shape = self.shape.clamp(0, 2);
+        self.game_filter = self.game_filter.clamp(0, 2);
         self.theme = self.theme.clamp(0, 8);
         self
     }

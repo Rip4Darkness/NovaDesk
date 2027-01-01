@@ -12,7 +12,8 @@ pub enum Ask {
     OpenApp(String),
     /// The pinned apps, whenever they change.
     Pinned(Vec<String>),
-    Play(usize),
+    /// A game, by Steam's number for it.
+    Play(i32),
     /// Whether to follow the song while its page is closed, for the lyrics.
     Follow(bool),
     /// Mutes the microphone for every app, or unmutes it.
@@ -143,10 +144,8 @@ impl<T: Fn(News)> Worker<T> {
                     self.show_pinned();
                 }
             }
-            Ask::Play(i) => {
-                if let Some(game) = self.games.get(i) {
-                    shell::open(format!("steam://rungameid/{}", game.id), "");
-                }
+            Ask::Play(id) => {
+                shell::open(format!("steam://rungameid/{id}"), "");
             }
             Ask::Mic => {
                 let _ = audio::mute_mic();

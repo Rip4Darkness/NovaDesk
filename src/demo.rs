@@ -55,7 +55,7 @@ fn fill(app: &App) {
     let task = |t: &str, at: &str, done| Task { text: t.into(), at: at.into(), done };
     app.set_tasks(list(vec![task("Finish the slides", "", false), task("Call Mum", "8:00 PM", false), task("Order a mouse pad", "", true)]));
     let clip = |t: &str, age: &str| ClipItem { text: t.into(), age: age.into(), copied: false };
-    app.set_clips(list(vec![clip("https://slint.dev", "Now"), clip("Meeting moved to Thursday", "12 min"), clip("#8dbee6", "2 hr")]));
+    app.set_clips(list(vec![clip("https://slint.dev", "Now"), clip("Meeting moved to Thursday", "12 min"), clip("#8dbee6", "2 hr"), clip("Order number 1042", "3 hr"), clip("Milk, eggs, bread", "5 hr")]));
     let file = |n: &str, tint: u32| ShelfFile { name: n.into(), tint: Color::from_argb_encoded(tint), has_icon: false, icon: Image::default() };
     app.set_files(list(vec![file("slides.pdf", 0xffe06060), file("notes.txt", 0xff6090e0)]));
     let item = |n: &str, tint: u32| AppItem { name: n.into(), initial: n[..1].into(), tint: Color::from_argb_encoded(tint), has_icon: false, icon: Image::default(), id: n.into(), favorite: false };
@@ -67,7 +67,8 @@ fn fill(app: &App) {
         Reading { title: title.into(), detail: detail.into(), value: values[values.len() - 1] as i32, line: line.into(), area: area.into() }
     };
     app.set_gauges(list(vec![gauge("Processor", "Example Core 7 1234", 30.0, 14.0), gauge("Memory", "9.8 of 16 GB", 61.0, 2.0), gauge("Graphics card", "Example Graphics 4000", 55.0, 22.0), gauge("Video memory", "3.4 of 8 GB", 42.0, 4.0)]));
-    let game = |n: &str, d: &str, tint: u32| Game { name: n.into(), detail: d.into(), tint: Color::from_argb_encoded(tint), has_cover: false, cover: Image::default(), starting: false };
+    let game = |n: &str, d: &str, tint: u32| Game { name: n.into(), detail: d.into(), tint: Color::from_argb_encoded(tint), has_cover: false, cover: Image::default(), starting: false, id: 0, hidden: false };
+    app.set_any_games(true);
     app.set_games(list(vec![game("Example Game", "42 hours", 0xff44617b), game("Other Game", "7 hours", 0xff7b4461), game("Third Game", "63 minutes played", 0xff4b7b44), game("Fourth Game", "Installed", 0xff7b6a44), game("Fifth Game", "Installed", 0xff44757b)]));
     let screen = |n: &str, s: &str, w, t| Display { name: n.into(), size: s.into(), wide: w, tall: t };
     app.set_displays(list(vec![screen("Big screen", "2560 x 1440", 80.0, 45.0), screen("Side screen", "1920 x 1080", 60.0, 34.0), screen("Laptop", "1920 x 1200", 60.0, 38.0)]));

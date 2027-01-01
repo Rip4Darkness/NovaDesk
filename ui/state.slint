@@ -5,7 +5,7 @@ export struct ClipItem { text: string, age: string, copied: bool }
 export struct AppItem { name: string, initial: string, tint: color, has-icon: bool, icon: image, id: string, favorite: bool }
 export struct Mix { name: string, value: float, has-icon: bool, icon: image }
 export struct ShelfFile { name: string, tint: color, has-icon: bool, icon: image }
-export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool }
+export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool, id: int, hidden: bool }
 export struct Display { name: string, size: string, wide: float, tall: float }
 export struct Reading { title: string, detail: string, value: int, line: string, area: string }
 export struct Bind { id: string, name: string, keys: string, caps: [string], changed: bool, on: bool }
@@ -101,6 +101,9 @@ export global App {
     in property <bool> apps-loading: false;
     in property <[Reading]> gauges;
     in property <[Game]> games;
+    in property <bool> any-games;
+    // 0 recent, 1 all, 2 hidden
+    in property <int> game-filter: 1;
     // The app window
     in-out property <string> panel: "notch";
     in-out property <bool> welcome: false;
@@ -165,6 +168,8 @@ export global App {
     callback open-app(string);
     callback favorite-app(string);
     callback play-game(int);
+    callback filter-games(int);
+    callback hide-game(int);
     callback settings-changed;
     callback size-changed(bool);
     callback shape-changed;

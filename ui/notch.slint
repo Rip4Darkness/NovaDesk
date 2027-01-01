@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon, Txt, Press, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
+import { Icon, Txt, Press, Segment, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
 import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix, Reading } from "state.slint";
 
 // A small red circle on someone's picture while they are muted or deafened.
@@ -433,14 +433,26 @@ component TaskPage inherits Enter {
     if App.tasks.length == 0: Txt { y: 60px; height: 136px; width: 100%; horizontal-alignment: center; text: "Nothing to do. Nice."; quiet: true; }
 }
 
+// How far down a long list is. It sits in the page's margin.
+component ScrollMark inherits Rectangle {
+    in property <length> all;
+    in property <length> at;
+    width: 4px; visible: root.all > root.height;
+    Rectangle { y: clamp(-root.at / (root.all - root.height), 0, 1) * (root.height - self.height); width: 100%; height: max(24px, root.height * (root.height / root.all)); border-radius: 2px; background: Theme.ink.with-alpha(0.35); }
+}
+
 component ClipPage inherits Enter {
-    for item[i] in App.clips: Press {
-        visible: i < 3;
-        y: i * 46px; height: 44px; width: 100%; sinks: false; label: "Copy " + item.text;
-        clicked => { App.copy-clip(i); }
-        Txt { x: 16px; height: 100%; width: parent.width - 110px; text: item.text; overflow: elide; }
-        Swap { x: parent.width - 76px; width: 60px; height: 100%; off-text: parent.has-hover ? "Copy" : item.age; on-text: "Copied"; on: item.copied; ink: Theme.sub; size: 14px; weight: 400; }
+    view := Flickable {
+        y: 0; height: 136px; width: 100%;
+        content-height: App.clips.length * 46px - 2px;
+        for item[i] in App.clips: Press {
+            y: i * 46px; height: 44px; width: 100%; sinks: false; label: "Copy " + item.text;
+            clicked => { App.copy-clip(i); }
+            Txt { x: 16px; height: 100%; width: parent.width - 110px; text: item.text; overflow: elide; }
+            Swap { x: parent.width - 76px; width: 60px; height: 100%; off-text: parent.has-hover ? "Copy" : item.age; on-text: "Copied"; on: item.copied; ink: Theme.sub; size: 14px; weight: 400; }
+        }
     }
+    ScrollMark { x: parent.width + 8px; y: 0; height: view.height; all: view.content-height; at: view.content-y; }
     if App.clips.length == 0: Txt { height: 136px; width: 100%; y: 0; horizontal-alignment: center; text: "Copy some text and it shows up here"; quiet: true; }
     Txt { x: 16px; y: 152px; height: 44px; text: App.clips-paused ? "Paused. Nothing new is saved." : "Cleared when Nova Desk closes"; font-size: 14px; quiet: true; }
     TextButton { x: parent.width - self.width; y: 152px; weight: 500; text: "Pause history"; on-text: "Resume history"; on: App.clips-paused; clicked => { App.pause-clips(); } }
@@ -593,28 +605,32 @@ component QuickPage inherits Enter {
     QuickButton { x: 478px; y: 0; name: "Lock PC"; icon: @image-url("icons/lock.svg"); clicked => { App.quick("lock"); } }
 }
 
-// How far down a long list is. It sits in the page's margin.
-component ScrollMark inherits Rectangle {
-    in property <length> all;
-    in property <length> at;
-    width: 4px; visible: root.all > root.height;
-    Rectangle { y: clamp(-root.at / (root.all - root.height), 0, 1) * (root.height - self.height); width: 100%; height: max(24px, root.height * (root.height / root.all)); border-radius: 2px; background: Theme.ink.with-alpha(0.35); }
-}
-
 component SteamPage inherits Enter {
+    // The game that was right-clicked. Its button then hides it, or shows it again.
+    property <int> picked: -1;
+    Segment { x: 0; y: 0; cell: 84px; options: ["Recent", "All", "Hidden"]; index: App.game-filter; picked(i) => { root.picked = -1; view.content-y = 0; App.filter-games(i); } }
+    if App.games.length > 0: Txt { x: 264px; y: 0; height: 36px; width: parent.width - 264px; horizontal-alignment: right; text: App.game-filter == 2 ? "Right-click one to show it again" : "Right-click one to hide it"; font-size: 14px; quiet: true; overflow: elide; }
     view := Flickable {
-        y: 0; height: 164px; width: 100%;
+        y: 48px; height: 164px; width: 100%;
         content-height: App.games.length * 58px - 10px;
         for game[i] in App.games: Rectangle {
             y: i * 58px; height: 48px; width: 100%;
+            TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) { root.picked = root.picked == i ? -1 : i; } } }
             Rectangle { x: 0; width: 48px; height: 48px; border-radius: 12px; background: game.tint; clip: true; if game.has-cover: Image { source: game.cover; width: 100%; height: 100%; image-fit: cover; } }
             Txt { x: 62px; y: 4px; width: parent.width - 170px; text: game.name; font-weight: 500; overflow: elide; }
             Txt { x: 62px; y: 26px; width: parent.width - 170px; text: game.detail; font-size: 14px; quiet: true; overflow: elide; }
-            TextButton { x: parent.width - 92px; y: 4px; width: 92px; height: 40px; size: 14px; weight: 500; text: "Play"; on-text: "Starting"; on: game.starting; label: "Play " + game.name; clicked => { App.play-game(i); } }
+            TextButton {
+                property <bool> hides: root.picked == i && !game.starting;
+                x: parent.width - 92px; y: 4px; width: 92px; height: 40px; size: 14px; weight: 500;
+                text: "Play"; on-text: game.starting ? "Starting" : game.hidden ? "Show" : "Hide"; on: game.starting || hides;
+                label: (hides ? self.on-text : "Play") + " " + game.name;
+                clicked => { if (hides) { root.picked = -1; App.hide-game(i); } else { App.play-game(i); } }
+                menu => { root.picked = root.picked == i ? -1 : i; }
+            }
         }
     }
-    ScrollMark { x: parent.width + 8px; y: 0; height: view.height; all: view.content-height; at: view.content-y; }
-    if App.games.length == 0: Txt { height: 164px; width: 100%; horizontal-alignment: center; text: "No Steam games found on this PC"; quiet: true; }
+    ScrollMark { x: parent.width + 8px; y: view.y; height: view.height; all: view.content-height; at: view.content-y; }
+    if App.games.length == 0: Txt { y: 48px; height: 164px; width: 100%; horizontal-alignment: center; text: !App.any-games ? "No Steam games found on this PC" : App.game-filter == 0 ? "Nothing played in the last 30 days" : App.game-filter == 2 ? "No hidden games" : "Every game is hidden"; quiet: true; }
 }
 
 export component NotchWindow inherits Window {
@@ -652,6 +668,7 @@ export component NotchWindow inherits Window {
         if (view == "clip") { return 300px; }
         if (view == "files") { return App.files.length > 5 ? 352px : 242px; }
         if (view == "apps") { return App.favorites.length > 0 ? 400px : 276px; }
+        if (view == "steam") { return 310px; }
         if (view == "pc") { return App.gauges.length > 2 ? 342px : 214px; }
         return 262px;
     }
