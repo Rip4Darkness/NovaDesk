@@ -1,6 +1,6 @@
 # Nova Desk releasing
 
-Open this only when shipping. The Rust app is one file that installs itself to `Documents/nova-desk` when it is run from anywhere else.
+Open this only when shipping. The Rust app is one file that installs itself to `Documents/nova-desk` when it is run from anywhere else. That is always `%USERPROFILE%\Documents`, beside Jarvis, and never the Documents folder Windows reports, which can be in OneDrive (owner, January 1, 2027). A copy an older version left in OneDrive is moved out.
 
 Names follow Jarvis:
 

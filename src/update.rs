@@ -1,4 +1,4 @@
-//! Installing into Documents\nova-desk, and updating from the project's GitHub releases.
+//! Installing into the PC's own Documents\nova-desk, and updating from the project's GitHub releases.
 //! There is one exe: run from anywhere else, it installs itself.
 use crate::{VERSION, settings, win::{desktop, shell, system, wide}};
 use serde::Deserialize;
@@ -8,7 +8,7 @@ use windows::{
     Foundation::Uri,
     Storage::Streams::DataReader,
     Web::Http::{HttpClient, HttpProgress},
-        Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_Programs},
+        Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_Profile, FOLDERID_Programs},
 };
 
 const RELEASES: &str = "https://api.github.com/repos/Rip4Darkness/NovaDesk/releases?per_page=20";
@@ -86,8 +86,30 @@ pub fn install_update(update: &Update, tell: impl Fn(f32) + Send + 'static) -> R
     Ok(())
 }
 
+/// Always the Documents folder on this PC, beside Jarvis. Windows' own "Documents" moves into OneDrive when that backs
+/// it up, and a program doesn't belong in anyone's cloud, so never ask Windows for that one here.
 pub fn home() -> Option<PathBuf> {
-    Some(shell::known(&FOLDERID_Documents)?.join("nova-desk"))
+    Some(shell::known(&FOLDERID_Profile)?.join(r"Documents\nova-desk"))
+}
+
+/// Where versions up to 0.9.0.023 went when Documents was in OneDrive, if one is still there.
+pub fn cloud_copy() -> Option<PathBuf> {
+    let old = shell::known(&FOLDERID_Documents)?.join("nova-desk");
+    (Some(&old) != home().as_ref() && old.join("Nova Desk.exe").exists()).then_some(old)
+}
+
+/// Takes the copy out of OneDrive once the one on this PC is there. Only our own files go, and the folder only if nothing else is in it.
+fn leave_cloud() {
+    let Some(old) = cloud_copy().filter(|_| exe().is_some_and(|e| e.exists())) else { return };
+    for end in ["old", "new", "exe"] {
+        let _ = fs::remove_file(old.join("Nova Desk").with_extension(end));
+    }
+    // OneDrive marks folders as read-only, and Windows won't remove those.
+    if let Ok(mut how) = fs::metadata(&old).map(|m| m.permissions()) {
+        how.set_readonly(false);
+        let _ = fs::set_permissions(&old, how);
+    }
+    let _ = fs::remove_dir(&old);
 }
 
 fn link() -> Option<PathBuf> {
@@ -113,7 +135,7 @@ pub fn offer(there: Option<&str>, ours: &str) -> Offer {
 
 /// The version on this PC, if the program is really there.
 pub fn installed() -> Option<String> {
-    exe().filter(|e| e.exists())?;
+    exe().filter(|e| e.exists()).or_else(cloud_copy)?;
     desktop::read(ENTRY, "DisplayVersion")
 }
 
@@ -146,6 +168,8 @@ pub fn install(tell: impl Fn(usize)) -> Result<(), String> {
     ] {
         desktop::write(ENTRY, name, value);
     }
+    desktop::start_from(&exe);
+    leave_cloud();
     tell(3);
     // Quietly, so that its settings don't open over the installer. The very first start still says welcome.
     std::process::Command::new(&exe).arg("--quiet").spawn().map_err(|e| e.to_string())?;
@@ -195,6 +219,7 @@ pub fn clean_up() {
         if let Some(home) = home() {
             let _ = fs::remove_file(home.join("Nova Desk.old"));
         }
+        leave_cloud();
         let _ = fs::remove_file(std::env::temp_dir().join(DOWNLOAD));
         let _ = fs::remove_file(settings::folder().join("settings.new"));
     });

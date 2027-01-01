@@ -16,6 +16,13 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Out of OneDrive
+
+- Same branches, complete.
+- `update::home` is now `%USERPROFILE%\Documents\nova-desk`. It used to ask Windows for Documents, which is in OneDrive on the owner's PC. `cloud_copy` finds the old install, and `leave_cloud` removes our own files there after the new copy is in place, and again 5 seconds after each start in case a file was still in use. The shortcut, uninstall entry and start-with-Windows entry follow.
+- Checked under Wine with Documents pointed at a made-up OneDrive folder: the old build installed there, the new one moved it, with one copy running afterwards. Not yet checked on real Windows.
+- Next: the owner runs the new installer and tries the list in the entry below.
+
 ### 2027-01-01 · Claude (cloud) · Lyrics, Custom look, installer window, dev builds
 
 - Branches `claude/project-thread-s8synq` (pull request 1 into `main`) and `dev/v1.0.0`, the dev branch. GitHub no longer builds on a push: the owner wants local builds, then commit and push. Both hold the same commits.

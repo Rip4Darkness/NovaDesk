@@ -56,7 +56,7 @@ fn check(ui: &SetupWindow, beta: bool, found: Found) {
     ui.set_steps(ModelRc::default());
     ui.set_heading("Checking for updates".into());
     ui.set_detail("Asking GitHub for the newest version".into());
-    let there = update::installed();
+    let (there, moving) = (update::installed(), update::cloud_copy().is_some());
     ui.set_installed(there.as_deref().unwrap_or("Not installed").into());
     ui.set_newest("Checking".into());
     let weak = ui.as_weak();
@@ -69,12 +69,13 @@ fn check(ui: &SetupWindow, beta: bool, found: Found) {
             ui.set_newest(if offline { format!("{version}, in this installer") } else { version.clone() }.into());
             let (heading, detail, main, other) = match update::offer(there.as_deref(), &version) {
                 Offer::Install => ("Ready to install".to_string(), "It goes in your Documents folder. You can change everything later.".to_string(), "Install", String::new()),
+                Offer::Update | Offer::Same if moving => (format!("Update to {version}"), "It moves out of OneDrive into the Documents folder on this PC. Your settings stay as they are.".into(), "Update", String::new()),
                 Offer::Update => (format!("Update to {version}"), "Your settings, to-dos and files stay as they are.".into(), "Update", String::new()),
                 Offer::Same => ("Nova Desk is up to date".into(), "There is nothing to install.".into(), "Open Nova Desk", "Install again".into()),
                 Offer::Older => ("You have a newer version".into(), "This installer has an older one, so there is nothing to do.".into(), "Open Nova Desk", format!("Go back to {version}")),
             };
             ui.set_heading(heading.into());
-            ui.set_detail(if offline { "Couldn't reach GitHub, so this installer's own version is used.".into() } else { SharedString::from(detail) });
+            ui.set_detail(if offline && !moving { "Couldn't reach GitHub, so this installer's own version is used.".into() } else { SharedString::from(detail) });
             ui.set_main(main.into());
             ui.set_other(other.into());
             *found.lock().unwrap() = newer;

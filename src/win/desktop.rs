@@ -36,6 +36,13 @@ pub fn start_with_windows(on: bool) {
     }
 }
 
+/// Points starting with Windows, if it is on, at where the program is now.
+pub fn start_from(exe: &std::path::Path) {
+    if read(RUN, "NovaDesk").is_some() {
+        write(RUN, "NovaDesk", &format!("\"{}\" --quiet", exe.display()));
+    }
+}
+
 /// How many pixels wide the tray draws its icons.
 pub fn tray_size() -> i32 {
     unsafe { GetSystemMetrics(SM_CXSMICON) }
