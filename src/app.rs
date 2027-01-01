@@ -224,6 +224,8 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
     n.connect();
+    // Before the notch is first shown, so that it never appears somewhere else for a moment.
+    n.find_screens(true);
     n.apply();
     n.show_tasks();
     n.show_clips();
@@ -526,12 +528,14 @@ impl Nova {
         let (screen, typing) = (s.screens[chosen].clone(), s.typing);
         // Moving a window makes Windows call back into this program, so the state can't still be borrowed.
         drop(state);
-        if let Some(hwnd) = overlay::handle(self.notch.window()) {
-            let (w, h) = ((ROOM.0 * screen.scale).round() as i32, (ROOM.1 * screen.scale).round() as i32);
-            let left = screen.area.left + (screen.area.right - screen.area.left - w) / 2;
-            overlay::style(hwnd, true, typing);
-            overlay::place(hwnd, RECT { left, top: screen.area.top, right: left + w, bottom: screen.area.top + h });
-        }
+        let (w, h) = ((ROOM.0 * screen.scale).round() as i32, (ROOM.1 * screen.scale).round() as i32);
+        let left = screen.area.left + (screen.area.right - screen.area.left - w) / 2;
+        let Some(hwnd) = overlay::handle(self.notch.window()) else {
+            // Not made yet, so this is where it will start.
+            return self.notch.window().set_position(slint::PhysicalPosition::new(left, screen.area.top));
+        };
+        overlay::style(hwnd, true, typing);
+        overlay::place(hwnd, RECT { left, top: screen.area.top, right: left + w, bottom: screen.area.top + h });
     }
 
     fn start_typing(&self) {
