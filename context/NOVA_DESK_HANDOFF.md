@@ -16,6 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · v1.0.0 release
+
+- The owner asked for it: the old `main` is now `legacy-nova-desk` (commit `efc1647`), our code is `main`, `dev/v1.0.0` stays, and v1.0.0 goes out through `release.yml`.
+- The release notes say that Discord calls and the Jarvis link are not in it. What was planned for v1.0.0 and isn't done is under "After v1.0.0" in the roadmap.
+- Dropped the rule that treated an installed 1.0.0 as older than 0.9 builds.
+- The app was mostly checked under Wine. On real Windows the look of Ctrl + R, the Steam page, lyrics, graphics numbers and dragging files out are still to be confirmed by the owner.
+- The owner confirmed on their PC that the OneDrive move worked and the see-through box is gone.
+- Next: the owner's feedback, then Discord calls, which need a Discord application from the owner.
+
 ### 2027-01-01 · Claude (cloud) · Graphify review on PR #1
 
 - Fixed one finding: when Windows can't list the apps, the Apps page keeps its old list instead of going empty (`worker.rs`, `read_apps`). It compiles for Windows and the Linux tests pass. The failure itself was not reproduced.

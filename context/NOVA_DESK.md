@@ -1,11 +1,11 @@
 # Nova Desk project context
 
-Updated December 31, 2026 (Toronto). Short current state, loaded into every chat. Keep details in the files below.
+Updated January 1, 2027 (Toronto). Short current state, loaded into every chat. Keep details in the files below.
 
 ## Current state
 
-- **Latest release:** none. Dev work is on `dev/v1.0.0`. Builds are made locally with `tools/build.sh` and the owner's PC runs them.
-- **Active branch:** `claude/project-thread-s8synq`, a rebuild from scratch in Rust for v1.0.0. The old C# files are gone from it and stay in the history of `main`.
+- **Latest release:** v1.0.0, January 1, 2027. Dev work is on `dev/v1.0.0`. Builds are made locally with `tools/build.sh` and the owner's PC runs them.
+- **Branches:** `main` is the Rust app and holds the latest release. `legacy-nova-desk` keeps the friend's old C# app as it was: never change or delete it.
 - **Repository:** `Rip4Darkness/NovaDesk`, public so that the updater works without signing in.
 - **Next:** see the newest entry in [NOVA_DESK_HANDOFF.md](NOVA_DESK_HANDOFF.md).
 

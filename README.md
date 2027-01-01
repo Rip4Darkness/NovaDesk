@@ -4,11 +4,9 @@ A notch for the top of your Windows screen. It shows the time, and opens into yo
 
 Nova Desk is written in Rust with [Slint](https://slint.dev). It uses no browser engine, and it never touches your games: while you play, your mouse goes straight through it.
 
-> The new version is still being built. There is no release to download yet.
-
 ## Install
 
-When a release is out, download `NovaDesk-Setup.exe` from [Releases](https://github.com/Rip4Darkness/NovaDesk/releases) and run it. It installs to `Documents/Nova-Desk` for your account only, without asking for administrator rights, and updates itself from this page.
+Download [NovaDesk-Setup.exe](https://github.com/Rip4Darkness/NovaDesk/releases/latest/download/NovaDesk-Setup.exe) and run it. It installs to `Documents/Nova-Desk` for your account only, without asking for administrator rights, and updates itself from this page.
 
 ## Build it
 

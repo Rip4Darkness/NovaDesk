@@ -141,10 +141,6 @@ pub enum Offer { Install, Update, Same, Older }
 
 pub fn offer(there: Option<&str>, ours: &str) -> Offer {
     let Some(there) = there else { return Offer::Install };
-    // The first test builds called themselves 1.0.0. Nothing with that number was released before a 0.9 build, so here it is an old one.
-    if there == "1.0.0" && ours.starts_with("0.9.") {
-        return Offer::Update;
-    }
     match order(there).cmp(&order(ours)) {
         Ordering::Less => Offer::Update,
         Ordering::Equal => Offer::Same,
@@ -259,7 +255,7 @@ mod tests {
         assert_eq!(offer(Some("1.0.0"), "1.0.0"), Offer::Same);
         assert_eq!(offer(Some("1.0.0"), "1.0.0.003"), Offer::Update);
         assert_eq!(offer(Some("1.1.0"), "1.0.0"), Offer::Older);
-        assert_eq!(offer(Some("1.0.0"), "0.9.0.020"), Offer::Update);
+        assert_eq!(offer(Some("0.9.0.031"), "1.0.0"), Offer::Update);
     }
 
     fn release(tag: &str, version: &str, beta: bool, digest: &str) -> String {
