@@ -510,6 +510,16 @@ export component DeskWindow inherits Window {
         Rail { y: 264px; id: "general"; name: "General"; icon: @image-url("icons/general.svg"); }
         Rail { y: 308px; id: "updates"; name: "Updates"; icon: @image-url("icons/update.svg"); }
     }
+    Press {
+        x: 26px; y: parent.height - 42px; width: made.preferred-width; height: 30px; glows: false;
+        label: "Built by NordStack Labs, opens the website";
+        clicked => { App.open-maker(); }
+        made := HorizontalLayout {
+            spacing: 4px;
+            Txt { text: "Built by"; font-size: 12px; quiet: true; vertical-alignment: center; }
+            Text { text: "NordStack Labs"; color: Theme.accent; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        }
+    }
     Rectangle {
         x: max(208px, (parent.width - self.width) / 2); y: 54px; width: min(parent.width - 232px, 760px); height: parent.height - 64px;
         opacity: App.loading ? 0 : 1;

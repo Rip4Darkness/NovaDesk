@@ -27,6 +27,7 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - Every panel is made of cards: related rows share one rounded box with thin lines between them. Shortcuts are drawn as separate keys, and looks and themes as small pictures.
 - The notch has a gear at its far right that opens this window. Opening the notch is a click by default, or resting the mouse on it with "Open on hover".
 - A sidebar with Notch, Alerts, Keybinds, Themes, Connections, General and Updates. It must stay simple.
+- The bottom of the sidebar says "Built by NordStack Labs" on every page. The name takes the accent colour and opens nordstacklabs.com.
 - It has its own header with minimise, square and X on the right, drawn in the theme, and rounded corners (8 px, the same as Windows 11 uses) that go square when maximised. Dragging the header moves the window and double-clicking it maximises.
 - While it restarts, soft shapes stand in for the page and the page fades in when it is ready. Never add a wait to show them longer.
 - Keybinds work like in Jarvis: press the keys in a dialog, taken keys are refused, each one has its own Reset. Each also has an on/off switch and keeps its keys while it is off.

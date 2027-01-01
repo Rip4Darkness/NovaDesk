@@ -2,6 +2,10 @@
 
 Detail for finished work, by version. Search with grep.
 
+## After v1.0.0 (not released)
+
+- **Credit:** "Built by NordStack Labs" at the bottom of the app window's sidebar, with a link to the website. Checked in six themes in the demo.
+
 ## v1.0.0 (January 1, 2027)
 
 - **Interface:** every notch page and settings panel exists in Slint and draws with made-up data (`ui/`, `src/demo.rs`). Checked as pictures on Linux only.
