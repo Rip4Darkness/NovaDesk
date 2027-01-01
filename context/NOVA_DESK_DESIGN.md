@@ -18,6 +18,7 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - A label that changes blends in place inside a fixed slot. Text never jumps, moves or vanishes.
 - Call controls are small round icon buttons: mute and deafen on the left with space between, red leave alone on the right.
 - Mute and deafen follow Discord: deafen also mutes, unmuting while deafened also undeafens, and undeafening leaves you muted only if you were muted before.
+- Right-clicking an item in the notch swaps it for its choices, in place. Files stay until they are removed. Apps shows pinned and recent ones, never the whole list.
 - The PC page is a small Task Manager: a box each for processor, memory, graphics card and video memory, with a filled line graph. It never lists programs.
 - Music follows Spotify: artwork on the left, bare icons around one filled round play button, and the seek bar underneath. An active shuffle or repeat takes the accent colour and a dot.
 
@@ -39,4 +40,4 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 
 ## Icon
 
-- "Notch N": an ice-blue tile with near-black notches. The tray uses a plain black or white version. Sources are in `assets/`.
+- "Notch N": an ice-blue tile with near-black notches. The tray uses a blue tile too, drawn for each size the tray uses. Sources are in `assets/`.

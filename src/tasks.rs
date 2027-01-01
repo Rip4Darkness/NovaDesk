@@ -31,6 +31,25 @@ impl Item {
     }
 }
 
+impl Item {
+    /// The to-do the way a person would type it, for changing it.
+    pub fn words(&self, now: NaiveDateTime) -> String {
+        let day = match self.due.map(|d| (d.date() - now.date()).num_days()) {
+            Some(0) => "",
+            Some(1) => " tomorrow",
+            _ => return self.text.clone(),
+        };
+        format!("{}{day} at {}", self.text, self.due.map(clock).unwrap_or_default())
+    }
+
+    /// The same to-do with new words. A time that the words couldn't show is kept.
+    pub fn rewritten(&self, text: &str, now: NaiveDateTime) -> Option<Item> {
+        let shown = self.words(now) != self.text;
+        let new = Item::read(text, now)?;
+        Some(Item { due: if shown { new.due } else { new.due.or(self.due) }, done: self.done, ..new })
+    }
+}
+
 pub fn clock(at: NaiveDateTime) -> String {
     at.format("%-I:%M %p").to_string()
 }
@@ -150,5 +169,19 @@ mod tests {
         assert_eq!(due(&items, at(1, 9, 5)), Some(1));
         items[1].done = true;
         assert_eq!(due(&items, at(1, 9, 5)), None);
+    }
+
+    #[test]
+    fn a_to_do_can_be_rewritten() {
+        let now = NaiveDateTime::parse_from_str("2026-12-31 15:00", "%Y-%m-%d %H:%M").unwrap();
+        for typed in ["call Mum at 8 PM", "call Mum tomorrow at 8 PM", "call Mum"] {
+            let item = Item::read(typed, now).unwrap();
+            assert_eq!(item.rewritten(&item.words(now), now), Some(item.clone()), "{typed}");
+        }
+        let item = Item::read("call Mum at 8 PM", now).unwrap();
+        assert_eq!(item.rewritten("call Dad", now).unwrap().due, None);
+        assert_eq!(item.rewritten("  ", now), None);
+        let far = Item { due: now.checked_add_days(Days::new(5)), ..item };
+        assert_eq!(far.rewritten("call Dad", now).unwrap().due, far.due);
     }
 }

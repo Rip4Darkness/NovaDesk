@@ -145,9 +145,15 @@ pub fn drag(hwnd: HWND) {
     std::thread::spawn(move || unsafe {
         let hwnd = HWND(window as _);
         SendMessageW(hwnd, WM_SYSCOMMAND, Some(WPARAM((SC_MOVE | HTCAPTION) as usize)), None);
-        // The drag swallowed the release of the button, and the title bar is still waiting for it.
-        let _ = PostMessageW(Some(hwnd), WM_LBUTTONUP, WPARAM(0), LPARAM(0));
+        let_go(hwnd);
     });
+}
+
+/// A drag swallows the release of the mouse button, and whatever was pressed is still waiting for it.
+pub fn let_go(hwnd: HWND) {
+    unsafe {
+        let _ = PostMessageW(Some(hwnd), WM_LBUTTONUP, WPARAM(0), LPARAM(0));
+    }
 }
 
 pub fn raise(hwnd: HWND) {

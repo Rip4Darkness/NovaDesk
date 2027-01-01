@@ -1,7 +1,7 @@
 //! One background thread for everything that could be slow. It only reads what the open page shows.
 use super::{Pixels, audio, desktop, media::{Order, Player, Song}, shell::{self, Found}, system::{self, Card, Load}};
-use crate::{gauge, steam::{self, Installed}};
-use std::{collections::VecDeque, path::PathBuf, sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel}, time::{Duration, Instant}};
+use crate::{gauge, recent, steam::{self, Installed}};
+use std::{collections::{HashMap, HashSet, VecDeque}, path::PathBuf, sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel}, time::{Duration, Instant}};
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 
 pub enum Ask {
@@ -9,7 +9,9 @@ pub enum Ask {
     Music(Order),
     Volume(String, f32),
     FindApp(String),
-    OpenApp(usize),
+    OpenApp(String),
+    /// The pinned apps, whenever they change.
+    Pinned(Vec<String>),
     Play(usize),
     FileIcon(PathBuf),
 }
@@ -18,8 +20,9 @@ pub enum News {
     Jarvis(bool),
     Song(Option<Song>),
     Cover(Option<Pixels>),
-    Mix(Vec<(String, f32)>),
+    Mix(Vec<(String, f32, Option<Pixels>)>),
     Apps(Vec<Found>),
+    Pinned(Vec<Found>),
     /// Name, detail and the readings so far for each box on the PC page.
     Load(Vec<Gauge>),
     Games(Vec<(Installed, Option<Pixels>)>),
@@ -39,7 +42,7 @@ pub fn start(tell: impl Fn(News) + Send + 'static) -> Sender<Ask> {
         unsafe {
             let _ = RoInitialize(RO_INIT_MULTITHREADED);
         }
-        Worker { tell, player: None, apps: None, shown: Vec::new(), games: Vec::new(), load: None, gauges: Vec::new() }.run(asks);
+        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), load: None, gauges: Vec::new() }.run(asks);
     });
     send
 }
@@ -48,7 +51,10 @@ struct Worker<T> {
     tell: T,
     player: Option<Player>,
     apps: Option<(Instant, Vec<Found>)>,
-    shown: Vec<String>,
+    pinned: Vec<String>,
+    /// Apps already in the mixer, so none disappears while the page is open.
+    heard: HashSet<String>,
+    icons: HashMap<PathBuf, Option<Pixels>>,
     games: Vec<Installed>,
     /// Only held while the PC page is open.
     load: Option<(Load, Option<Card>)>,
@@ -96,7 +102,9 @@ impl<T: Fn(News)> Worker<T> {
                 }
                 if new == "apps" {
                     self.find_apps("");
+                    self.show_pinned();
                 }
+                self.heard.clear();
                 self.refresh(&new);
                 *page = new;
             }
@@ -111,9 +119,13 @@ impl<T: Fn(News)> Worker<T> {
                 let _ = audio::set(&name, value);
             }
             Ask::FindApp(typed) => self.find_apps(&typed),
-            Ask::OpenApp(i) => {
-                if let Some(id) = self.shown.get(i) {
-                    shell::open_app(id);
+            Ask::OpenApp(id) => {
+                shell::open_app(&id);
+            }
+            Ask::Pinned(ids) => {
+                self.pinned = ids;
+                if page == "apps" {
+                    self.show_pinned();
                 }
             }
             Ask::Play(i) => {
@@ -144,7 +156,19 @@ impl<T: Fn(News)> Worker<T> {
                     _ => (self.tell)(News::Song(None)),
                 }
             }
-            "vol" => (self.tell)(News::Mix(audio::list().unwrap_or_default())),
+            "vol" => {
+                let mut all = audio::list().unwrap_or_default();
+                // Helpers in the background open sound streams they never use. Only apps that are open or heard count.
+                let open = if self.heard.is_empty() { shell::with_windows() } else { HashSet::new() };
+                all.retain(|c| c.active || self.heard.contains(&c.name) || c.path.as_ref().is_some_and(|p| open.contains(p)));
+                all.truncate(7);
+                self.heard.extend(all.iter().map(|c| c.name.clone()));
+                let rows = all.into_iter().map(|c| {
+                    let icon = c.path.and_then(|p| self.icons.entry(p).or_insert_with_key(|p| shell::file_icon(p)).clone());
+                    (c.name, c.volume, icon)
+                }).collect();
+                (self.tell)(News::Mix(rows));
+            }
             "pc" => {
                 let Some((load, card)) = &mut self.load else { return };
                 let (used, detail) = system::memory();
@@ -167,20 +191,42 @@ impl<T: Fn(News)> Worker<T> {
         }
     }
 
-    fn find_apps(&mut self, typed: &str) {
-        // New apps get installed now and then, so the list is read again after ten minutes.
+    /// Everything that can be opened. New apps get installed now and then, so it is read again after ten minutes.
+    fn read_apps(&mut self) {
         if self.apps.as_ref().is_none_or(|(when, _)| when.elapsed() > Duration::from_secs(600)) {
             self.apps = shell::apps().ok().map(|a| (Instant::now(), a));
         }
-        let Some((_, apps)) = &mut self.apps else { return (self.tell)(News::Apps(Vec::new())) };
-        let hits: Vec<String> = shell::search(apps, typed).iter().take(6).map(|a| a.id.clone()).collect();
-        let list = hits.iter().filter_map(|id| {
+    }
+
+    /// The apps with these ids, in the same order and with their icons.
+    fn with_icons(&mut self, ids: &[String]) -> Vec<Found> {
+        let Some((_, apps)) = &mut self.apps else { return Vec::new() };
+        ids.iter().filter_map(|id| {
             let app = apps.iter_mut().find(|a| a.id == *id)?;
             app.icon = app.icon.take().or_else(|| shell::app_icon(id));
             Some(app.clone())
-        }).collect();
-        self.shown = hits;
-        (self.tell)(News::Apps(list));
+        }).collect()
+    }
+
+    /// The latest apps, or the ones that match what was typed.
+    fn find_apps(&mut self, typed: &str) {
+        self.read_apps();
+        let Some((_, apps)) = &self.apps else { return (self.tell)(News::Apps(Vec::new())) };
+        let mut hits = if typed.trim().is_empty() {
+            recent::latest(apps.iter().map(|a| a.id.as_str()), &shell::opened())
+        } else {
+            shell::search(apps, typed).iter().map(|a| a.id.clone()).collect()
+        };
+        hits.truncate(6);
+        let found = self.with_icons(&hits);
+        (self.tell)(News::Apps(found));
+    }
+
+    fn show_pinned(&mut self) {
+        self.read_apps();
+        let ids = self.pinned.clone();
+        let found = self.with_icons(&ids);
+        (self.tell)(News::Pinned(found));
     }
 
     fn find_games(&mut self) {

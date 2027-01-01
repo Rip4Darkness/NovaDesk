@@ -264,13 +264,31 @@ component MusicPage inherits Enter {
     }
 }
 
-component VolumePage inherits Enter {
-    for row[i] in App.mix: Rectangle {
-        y: i * 48px; height: 44px; width: 100%;
-        Txt { x: 0; height: 100%; width: 100px; text: row.name; overflow: elide; }
-        Slide { x: 110px; y: 12px; width: parent.width - 164px; label: row.name + " volume"; value: row.value; moved(v) => { App.set-volume(i, v); } }
-        Txt { x: parent.width - 40px; width: 40px; height: 100%; horizontal-alignment: right; text: round(row.value); quiet: true; }
+component MixRow inherits Rectangle {
+    in property <Mix> source;
+    callback moved(float);
+    Rectangle {
+        x: 0; y: (parent.height - 32px) / 2; width: 32px; height: 32px; border-radius: 9px; background: root.source.has-icon ? transparent : Theme.fill;
+        if root.source.has-icon: Image { source: root.source.icon; width: 26px; height: 26px; }
+        if !root.source.has-icon: Icon { source: @image-url("icons/vol.svg"); size: 17px; }
     }
+    Txt { x: 46px; height: 100%; width: 144px; text: root.source.name; font-weight: 500; overflow: elide; }
+    Slide { x: 204px; y: (parent.height - self.height) / 2; width: parent.width - 256px; slim: true; label: root.source.name + " volume"; value: root.source.value; moved(v) => { root.moved(v); } }
+    Txt { x: parent.width - 40px; width: 40px; height: 100%; horizontal-alignment: right; text: round(root.source.value); font-size: 14px; quiet: true; }
+}
+
+// The speakers on their own, then the apps that are open or making sound.
+component VolumePage inherits Enter {
+    Rectangle {
+        y: 0; height: 52px; width: 100%; border-radius: 16px; background: Theme.fill;
+        if App.mix.length > 0: MixRow { x: 12px; width: parent.width - 28px; height: 100%; source: App.mix[0]; moved(v) => { App.set-volume(0, v); } }
+    }
+    for row[i] in App.mix: MixRow {
+        visible: i > 0;
+        x: 12px; y: 60px + (i - 1) * 44px; height: 44px; width: parent.width - 28px;
+        source: row; moved(v) => { App.set-volume(i, v); }
+    }
+    if App.mix.length == 1: Txt { y: 60px; height: 44px; width: 100%; horizontal-alignment: center; text: "No app is making sound"; quiet: true; }
 }
 
 component Digit inherits Rectangle {
@@ -290,26 +308,57 @@ component Digit inherits Rectangle {
     }
 }
 
+// Right-click swaps the buttons for the ones that change the length.
 component FocusPage inherits Enter {
+    property <bool> changing;
+    function nudge(by: int) { App.set-timer(clamp(App.timer-minutes + by, 1, 99)); }
+    TouchArea {
+        pointer-event(e) => { if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) { root.changing = !root.changing; } }
+        scroll-event(e) => { if (root.changing) { root.nudge(e.delta-y > 0 ? 1 : -1); return accept; } return reject; }
+    }
     Digit { x: 0; y: 0; value: App.clock[0]; }
     Digit { x: 54px; y: 0; value: App.clock[1]; }
     Rectangle { x: 110px; y: 18px; width: 6.2px; height: 6.2px; border-radius: 3.1px; background: Theme.ink; }
     Rectangle { x: 110px; y: 36px; width: 6.2px; height: 6.2px; border-radius: 3.1px; background: Theme.ink; }
     Digit { x: 124px; y: 0; value: App.clock[2]; }
     Digit { x: 178px; y: 0; value: App.clock[3]; }
-    Txt { x: 0; y: 74px; text: App.timer-on ? "Messages wait until you finish" : "Ready for 25 minutes"; quiet: true; }
-    TextButton { x: parent.width - reset.width - 8px - self.width; y: 22px; width: 100px; height: 48px; primary: true; text: "Start"; on-text: "Pause"; on: App.timer-on; clicked => { App.toggle-timer(); } }
-    reset := TextButton { x: parent.width - self.width; y: 22px; height: 48px; text: "Reset"; clicked => { App.reset-timer(); } }
+    if !root.changing: Enter {
+        Txt { x: 0; y: 74px; text: App.timer-on ? "Messages wait until you finish" : "Right-click to change the time"; quiet: true; }
+        TextButton { x: parent.width - reset.width - 8px - self.width; y: 8px; width: 100px; height: 48px; primary: true; text: "Start"; on-text: "Pause"; on: App.timer-on; clicked => { App.toggle-timer(); } }
+        reset := TextButton { x: parent.width - self.width; y: 8px; height: 48px; text: "Reset"; clicked => { App.reset-timer(); } }
+    }
+    if root.changing: Enter {
+        HorizontalLayout {
+            x: 0; y: 70px; height: 32px; spacing: 6px; alignment: start;
+            for length in [5, 15, 25, 45, 60]: TextButton { height: 32px; size: 13px; pad: 13px; weight: 500; primary: App.timer-minutes == length; text: length + " min"; clicked => { App.set-timer(length); } }
+        }
+        RoundButton { x: parent.width - 212px; y: 8px; width: 48px; height: 48px; label: "One minute less"; icon: @image-url("icons/minus.svg"); clicked => { root.nudge(-1); } }
+        RoundButton { x: parent.width - 156px; y: 8px; width: 48px; height: 48px; label: "One minute more"; icon: @image-url("icons/plus.svg"); clicked => { root.nudge(1); } }
+        TextButton { x: parent.width - self.width; y: 8px; width: 100px; height: 48px; primary: true; text: "Done"; clicked => { root.changing = false; } }
+    }
 }
 
 component TaskPage inherits Enter {
-    Field { y: 0; hint: "Add a to-do, or a time like: call Mum at 8 PM"; width: 100%; wants-keyboard => { App.wants-keyboard(); } accepted(t) => { App.add-task(t); self.text = ""; } }
+    // The row whose right-click buttons are showing, and the one being rewritten in the field above.
+    property <int> picked: -1;
+    property <int> editing: -1;
+    box := Field {
+        y: 0; width: 100%;
+        hint: root.editing >= 0 ? "Write it again and press Enter" : "Add a to-do, or a time like: call Mum at 8 PM";
+        wants-keyboard => { App.wants-keyboard(); }
+        accepted(t) => {
+            if (root.editing >= 0) { App.change-task(root.editing, t); root.editing = -1; } else { App.add-task(t); }
+            self.text = "";
+        }
+    }
     Flickable {
         y: 60px; height: 136px; width: 100%;
         content-height: App.tasks.length * 46px;
         for task[i] in App.tasks: Press {
             y: i * 46px; height: 44px; width: 100%; sinks: false; checkable: true; checked: task.done; label: task.text;
-            clicked => { App.toggle-task(i); }
+            background: root.editing == i || root.picked == i ? Theme.fill : transparent;
+            clicked => { if (root.picked == i) { root.picked = -1; } else { App.toggle-task(i); } }
+            menu => { root.picked = root.picked == i ? -1 : i; }
             Rectangle {
                 opacity: task.done ? 0.6 : 1;
                 animate opacity { duration: Theme.fade; }
@@ -319,8 +368,12 @@ component TaskPage inherits Enter {
                     animate background { duration: Theme.fade; }
                     if task.done: Icon { source: @image-url("icons/check.svg"); size: 15px; ink: Theme.top; }
                 }
-                Txt { x: 50px; height: 100%; width: parent.width - 190px; text: task.text; font-size: 16px; overflow: elide; }
-                Txt { x: parent.width - self.width - 12px; height: 100%; text: task.at; font-size: 14px; quiet: true; }
+                Txt { x: 50px; height: 100%; width: parent.width - 220px; text: task.text; font-size: 16px; overflow: elide; }
+                if root.picked != i: Txt { x: parent.width - self.width - 12px; height: 100%; text: task.at; font-size: 14px; quiet: true; }
+            }
+            if root.picked == i: Enter {
+                del := TextButton { x: parent.width - self.width - 6px; y: 6px; height: 32px; size: 13px; pad: 14px; weight: 500; tint: Theme.bad; text: "Delete"; label: "Delete " + task.text; clicked => { root.picked = -1; root.editing = -1; App.remove-task(i); } }
+                TextButton { x: del.x - self.width - 6px; y: 6px; height: 32px; size: 13px; pad: 14px; weight: 500; text: "Edit"; label: "Edit " + task.text; clicked => { root.picked = -1; root.editing = i; box.text = App.task-words(i); App.wants-keyboard(); box.grab(); } }
             }
         }
     }
@@ -340,40 +393,91 @@ component ClipPage inherits Enter {
     TextButton { x: parent.width - self.width; y: 152px; weight: 500; text: "Pause history"; on-text: "Resume history"; on: App.clips-paused; clicked => { App.pause-clips(); } }
 }
 
+// What a right-click on a tile offers, in place of the tile.
+component TileChoices inherits Enter {
+    in property <string> first;
+    in property <string> second;
+    callback one;
+    callback two;
+    Rectangle {
+        border-radius: 16px; background: Theme.solid; border-width: 1px; border-color: Theme.line;
+        TouchArea { }
+        TextButton { x: 7px; y: root.second == "" ? (parent.height - self.height) / 2 : parent.height / 2 - 35px; width: parent.width - 14px; height: 32px; size: 13px; weight: 500; text: root.first; clicked => { root.one(); } }
+        if root.second != "": TextButton { x: 7px; y: parent.height / 2 + 3px; width: parent.width - 14px; height: 32px; size: 13px; weight: 500; tint: Theme.bad; text: root.second; clicked => { root.two(); } }
+    }
+}
+
 component FilesPage inherits Enter {
-    for file[i] in App.files: Press {
-        visible: i < 4;
-        x: i * 140.5px; y: 0; width: 130.5px; height: 112px; radius: 18px; background: Theme.fill; label: "Open " + file.name;
-        clicked => { App.open-file(i); }
-        Rectangle {
-            x: 12px; y: 12px; width: parent.width - 24px; height: 60px; border-radius: 10px; background: file.tint; clip: true;
-            if file.has-icon: Image { source: file.icon; width: 100%; height: 100%; image-fit: contain; }
+    property <int> picked: -1;
+    Flickable {
+        y: 0; width: 100%; height: App.files.length > 5 ? 212px : 102px;
+        // Pulling a file takes it out of the notch, so only the wheel scrolls.
+        interactive: false;
+        content-height: ceil(App.files.length / 5) * 110px - 8px;
+        for file[i] in App.files: Press {
+            x: mod(i, 5) * 119.5px; y: floor(i / 5) * 110px; width: 112px; height: 102px; radius: 16px; background: Theme.fill; label: "Open " + file.name;
+            drags: true;
+            clicked => { App.open-file(i); }
+            menu => { root.picked = i; }
+            pulled => { App.drag-file(i); }
+            Rectangle {
+                x: 10px; y: 10px; width: parent.width - 20px; height: 58px; border-radius: 9px; background: file.tint; clip: true;
+                if file.has-icon: Image { source: file.icon; width: 100%; height: 100%; image-fit: contain; }
+            }
+            Txt { x: 10px; y: 74px; width: parent.width - 20px; height: 20px; horizontal-alignment: center; text: file.name; font-size: 13px; overflow: elide; }
+            if root.picked == i: TileChoices {
+                first: "Copy"; second: "Remove";
+                one => { root.picked = -1; App.copy-file(i); }
+                two => { root.picked = -1; App.remove-file(i); }
+            }
         }
-        Txt { x: 12px; y: 80px; width: parent.width - 24px; height: 20px; text: file.name; font-size: 14px; overflow: elide; }
     }
     if App.files.length == 0: Rectangle {
-        y: 0; height: 112px; width: 100%; border-radius: 18px; background: Theme.fill;
-        Txt { width: 100%; height: 100%; horizontal-alignment: center; text: "Drop files here"; quiet: true; }
+        y: 0; height: 102px; width: 100%; border-radius: 16px; background: Theme.fill;
+        Txt { width: 100%; height: 100%; horizontal-alignment: center; text: "Drop files here to keep them close"; quiet: true; }
     }
-    Txt { x: 0; y: 128px; height: 44px; text: "Drag files in to hold them"; font-size: 14px; quiet: true; }
-    if App.clip-ready: TextButton { x: parent.width - self.width; y: 128px; weight: 500; text: "Save last 30 seconds"; clicked => { App.save-clip(); } }
+    Txt { x: 0; y: parent.height - 32px; height: 32px; text: App.files.length == 0 ? "They stay until you remove them" : "Drag one out to use it. Right-click to copy or remove."; font-size: 14px; quiet: true; }
+    if App.clip-ready: TextButton { x: parent.width - self.width; y: parent.height - 34px; height: 36px; size: 14px; weight: 500; text: "Save last 30 seconds"; clicked => { App.save-clip(); } }
+}
+
+component AppTile inherits Press {
+    in property <AppItem> item;
+    in property <bool> choosing;
+    width: 90px; height: 92px; radius: 18px; label: "Open " + item.name;
+    Rectangle {
+        x: (parent.width - 48px) / 2; y: 9px; width: 48px; height: 48px; border-radius: 15px; clip: true;
+        background: item.has-icon ? Theme.fill : item.tint;
+        if item.has-icon: Image { source: item.icon; width: 32px; height: 32px; }
+        if !item.has-icon: Text { text: item.initial; font-size: 20px; font-weight: 600; color: #14161a; }
+    }
+    Txt { x: 4px; y: 65px; width: parent.width - 8px; horizontal-alignment: center; text: item.name; font-size: 13px; overflow: elide; }
+    if root.choosing: TileChoices {
+        first: root.item.favorite ? "Unpin" : App.favorites.length > 5 ? "Row is full" : "Pin";
+        one => { App.favorite-app(root.item.id); }
+    }
 }
 
 component AppsPage inherits Enter {
-    Field { y: 0; height: 48px; width: 100%; hint: "Search apps"; wants-keyboard => { App.wants-keyboard(); } edited(t) => { App.find-app(t); } accepted(t) => { App.open-app(0); } }
-    for item[i] in App.apps: Press {
-        visible: i < 6;
-        x: i * 93.3px; y: 64px; width: 85.3px; height: 92px; radius: 18px; label: "Open " + item.name;
-        clicked => { App.open-app(i); }
-        Rectangle {
-            x: (parent.width - 48px) / 2; y: 9px; width: 48px; height: 48px; border-radius: 15px; clip: true;
-            background: item.has-icon ? Theme.fill : item.tint;
-            if item.has-icon: Image { source: item.icon; width: 32px; height: 32px; }
-            if !item.has-icon: Text { text: item.initial; font-size: 20px; font-weight: 600; color: #14161a; }
+    property <string> picked;
+    property <length> low: App.favorites.length > 0 && !App.searching ? 124px : 0px;
+    Field { y: 0; height: 48px; width: 100%; hint: "Search apps"; wants-keyboard => { App.wants-keyboard(); } edited(t) => { root.picked = ""; App.find-app(t); } accepted(t) => { if (App.apps.length > 0) { App.open-app(App.apps[0].id); } } }
+    if root.low > 0: Rectangle {
+        y: 62px; height: 120px;
+        Txt { x: 2px; y: 0; height: 20px; text: "Pinned"; font-size: 13px; font-weight: 600; quiet: true; }
+        for item[i] in App.favorites: AppTile {
+            x: i * 100px; y: 24px; item: item; choosing: root.picked == "pin " + item.id;
+            clicked => { App.open-app(item.id); }
+            menu => { root.picked = self.choosing ? "" : "pin " + item.id; }
         }
-        Txt { x: 4px; y: 65px; width: parent.width - 8px; horizontal-alignment: center; text: item.name; font-size: 13px; overflow: elide; }
     }
-    if App.apps.length == 0: Txt { y: 64px; height: 92px; width: 100%; horizontal-alignment: center; text: App.apps-loading ? "Finding your apps" : "No app with that name"; quiet: true; }
+    Txt { x: 2px; y: 62px + root.low; height: 20px; text: App.searching ? "Results" : "Recent"; font-size: 13px; font-weight: 600; quiet: true; }
+    for item[i] in App.apps: AppTile {
+        visible: i < 6;
+        x: i * 100px; y: 86px + root.low; item: item; choosing: root.picked == item.id;
+        clicked => { App.open-app(item.id); }
+        menu => { root.picked = self.choosing ? "" : item.id; }
+    }
+    if App.apps.length == 0: Txt { y: 86px + root.low; height: 92px; width: 100%; horizontal-alignment: center; text: App.apps-loading ? "Looking for your apps" : App.searching ? "No app by that name" : "Apps you open show up here. Right-click one to pin it."; quiet: true; }
 }
 
 // One box on the PC page: the last half minute as a filled line, newest on the right.
@@ -429,7 +533,7 @@ export component NotchWindow inherits Window {
     always-on-top: true;
     background: transparent;
     width: 1040px;
-    height: 560px;
+    height: 620px;
     default-font-family: Theme.font;
     default-font-size: 15px;
 
@@ -451,12 +555,12 @@ export component NotchWindow inherits Window {
         if (view == "jarvis") { return 314px; }
         if (view == "discord") { return App.in-call ? 262px : 194px; }
         if (view == "music") { return 226px; }
-        if (view == "vol") { return max(1, App.mix.length) * 48px + 82px; }
-        if (view == "focus") { return 192px; }
+        if (view == "vol") { return 158px + max(1, App.mix.length - 1) * 44px; }
+        if (view == "focus") { return 200px; }
         if (view == "todo") { return 296px; }
         if (view == "clip") { return 300px; }
-        if (view == "files") { return 276px; }
-        if (view == "apps") { return 254px; }
+        if (view == "files") { return App.files.length > 5 ? 352px : 242px; }
+        if (view == "apps") { return App.favorites.length > 0 ? 400px : 276px; }
         if (view == "pc") { return App.gauges.length > 2 ? 342px : 214px; }
         return 262px;
     }

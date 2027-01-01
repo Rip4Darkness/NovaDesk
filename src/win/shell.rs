@@ -1,15 +1,16 @@
 //! Apps, files, icons and the folders Windows keeps them in.
 use super::{Pixels, take, text, wide};
-use std::{collections::HashMap, path::{Path, PathBuf}, sync::Mutex};
+use crate::recent;
+use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::Mutex};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, SIZE},
+        Foundation::{CloseHandle, ERROR_MORE_DATA, HWND, LPARAM, SIZE},
         Graphics::Gdi::*,
         Storage::FileSystem::*,
-        System::{Com::*, Threading::*},
-        UI::{Shell::{Common::COMDLG_FILTERSPEC, *}, WindowsAndMessaging::SW_SHOWNORMAL},
+        System::{Com::*, Ole::{DROPEFFECT_COPY, DROPEFFECT_LINK, OleFlushClipboard, OleSetClipboard}, Registry::*, Threading::*},
+        UI::{Shell::{Common::COMDLG_FILTERSPEC, *}, WindowsAndMessaging::{EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible, SW_SHOWNORMAL}},
     },
-    core::{GUID, HSTRING, Interface, PCWSTR, PWSTR, Result, w},
+    core::{BOOL, GUID, HSTRING, Interface, PCWSTR, PWSTR, Result, w},
 };
 
 #[derive(Clone)]
@@ -59,6 +60,74 @@ pub fn search<'a>(apps: &'a [Found], typed: &str) -> Vec<&'a Found> {
 
 pub fn app_icon(id: &str) -> Option<Pixels> {
     icon(format!("shell:AppsFolder\\{id}"), 64, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)
+}
+
+/// The programs that have a window open.
+pub fn with_windows() -> HashSet<PathBuf> {
+    unsafe extern "system" fn each(hwnd: HWND, found: LPARAM) -> BOOL {
+        unsafe {
+            if IsWindowVisible(hwnd).as_bool() && GetWindowTextLengthW(hwnd) > 0 {
+                let mut process = 0;
+                GetWindowThreadProcessId(hwnd, Some(&mut process));
+                (*(found.0 as *mut HashSet<u32>)).insert(process);
+            }
+        }
+        true.into()
+    }
+    let mut found = HashSet::<u32>::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut found as *mut _ as isize));
+    }
+    found.into_iter().filter_map(app_path).collect()
+}
+
+/// Apps and when they were last opened, from the list Windows keeps for its Start menu.
+pub fn opened() -> Vec<(String, u64)> {
+    let mut out = Vec::new();
+    // Programs, and shortcuts to them.
+    for list in ["{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}", "{F4E57C4B-2036-45F0-A9AB-443BCFE33D9F}"] {
+        unsafe {
+            let (mut key, place) = (HKEY::default(), format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{list}\Count"));
+            if RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(place), None, KEY_READ, &mut key).is_err() {
+                continue;
+            }
+            for i in 0.. {
+                let (mut name, mut length, mut data, mut size) = ([0u16; 1024], 1024, [0u8; 256], 256);
+                let done = RegEnumValueW(key, i, Some(PWSTR(name.as_mut_ptr())), &mut length, None, None, Some(data.as_mut_ptr()), Some(&mut size));
+                if done == ERROR_MORE_DATA {
+                    continue;
+                }
+                if done.is_err() {
+                    break;
+                }
+                if let Some(time) = recent::last_opened(&data[..size as usize]) {
+                    out.push((recent::unscramble(&text(&name)), time));
+                }
+            }
+            let _ = RegCloseKey(key);
+        }
+    }
+    out
+}
+
+/// What other apps get when this file is pasted or dropped there.
+fn parcel(path: &Path) -> Result<IDataObject> {
+    unsafe { SHCreateItemFromParsingName::<_, _, IShellItem>(&wide(path), None)?.BindToHandler(None, &BHID_DataObject) }
+}
+
+/// Puts the file itself on the clipboard, to paste in a folder or a chat.
+pub fn copy_file(path: &Path) -> bool {
+    unsafe { parcel(path).and_then(|p| { OleSetClipboard(&p)?; OleFlushClipboard() }).is_ok() }
+}
+
+/// Drags the file out of the notch. Returns once it is dropped or let go. The file itself never moves.
+pub fn drag_file(path: &Path) {
+    unsafe {
+        if let Ok(parcel) = parcel(path) {
+            // Without a source of our own, Windows uses its usual one.
+            let _ = SHDoDragDrop(None, &parcel, None, DROPEFFECT_COPY | DROPEFFECT_LINK);
+        }
+    }
 }
 
 /// A preview of the file, or its type's icon.
@@ -119,16 +188,22 @@ pub fn open_app(id: &str) -> bool {
     open(format!("shell:AppsFolder\\{id}"), "")
 }
 
-/// The name people know a running app by: its description, or its file name.
-pub fn app_name(process: u32) -> Option<String> {
-    static KNOWN: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
+pub fn app_path(process: u32) -> Option<PathBuf> {
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
         let (mut path, mut size) = ([0u16; 1024], 1024);
         let done = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut size);
         let _ = CloseHandle(handle);
         done.ok()?;
-        let path = PathBuf::from(text(&path));
+        Some(text(&path).into())
+    }
+}
+
+/// The name people know a running app by: its description, or its file name.
+pub fn app_name(process: u32) -> Option<String> {
+    static KNOWN: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
+    unsafe {
+        let path = app_path(process)?;
         let mut known = KNOWN.lock().ok()?;
         let known = known.get_or_insert_default();
         if let Some(name) = known.get(&path) {

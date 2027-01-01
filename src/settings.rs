@@ -26,6 +26,10 @@ pub struct Data {
     pub steam: bool,
     pub theme: i32,
     pub welcomed: bool,
+    /// How long the focus timer runs, in minutes.
+    pub focus: u32,
+    /// Apps pinned in the notch, by the id Windows gives them.
+    pub pinned: Vec<String>,
     /// Only the shortcuts that were changed.
     pub binds: BTreeMap<String, String>,
     /// Shortcuts that are switched off. They keep their keys for when they come back on.
@@ -37,7 +41,7 @@ impl Default for Data {
         Data {
             show: true, games: true, hover: false, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
-            jarvis: true, discord: true, steam: true, theme: 2, welcomed: false,
+            jarvis: true, discord: true, steam: true, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
             binds: BTreeMap::new(), binds_off: BTreeSet::new(),
         }
     }
@@ -47,6 +51,7 @@ impl Data {
     /// A hand-edited or imported file can hold anything, so every number is pulled back into its range.
     pub fn tidy(mut self) -> Self {
         let fit = |v: f32, low: f32, high: f32, usual: f32| if v.is_finite() { v.clamp(low, high) } else { usual };
+        self.focus = self.focus.clamp(1, 99);
         self.stay = fit(self.stay, 0.25, 30.0, 5.0);
         self.small = fit(self.small, 80.0, 150.0, 100.0);
         self.big = fit(self.big, 60.0, 150.0, 100.0);

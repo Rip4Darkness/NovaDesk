@@ -2,8 +2,8 @@
 export struct Person { name: string, initial: string, tint: color, speaking: bool, muted: bool, deafened: bool, has-face: bool, face: image }
 export struct Task { text: string, at: string, done: bool }
 export struct ClipItem { text: string, copied: bool }
-export struct AppItem { name: string, initial: string, tint: color, has-icon: bool, icon: image }
-export struct Mix { name: string, value: float }
+export struct AppItem { name: string, initial: string, tint: color, has-icon: bool, icon: image, id: string, favorite: bool }
+export struct Mix { name: string, value: float, has-icon: bool, icon: image }
 export struct ShelfFile { name: string, tint: color, has-icon: bool, icon: image }
 export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool }
 export struct Display { name: string, size: string, wide: float, tall: float }
@@ -78,12 +78,15 @@ export global App {
     in property <[Mix]> mix;
     in property <[int]> clock: [2, 5, 0, 0];
     in property <bool> timer-on: false;
+    in property <int> timer-minutes: 25;
     in property <[Task]> tasks;
     in property <[ClipItem]> clips;
     in property <bool> clips-paused: false;
     in property <[ShelfFile]> files;
     in property <bool> clip-ready: false;
     in property <[AppItem]> apps;
+    in property <[AppItem]> favorites;
+    in property <bool> searching: false;
     in property <bool> apps-loading: false;
     in property <[Reading]> gauges;
     in property <[Game]> games;
@@ -131,16 +134,24 @@ export global App {
     callback set-volume(int, float);
     callback toggle-timer;
     callback reset-timer;
+    callback set-timer(int);
     callback toggle-task(int);
     callback add-task(string);
+    callback task-words(int) -> string;
+    callback change-task(int, string);
+    callback remove-task(int);
     callback snooze;
     callback finish-reminder;
     callback copy-clip(int);
     callback pause-clips;
     callback open-file(int);
+    callback copy-file(int);
+    callback remove-file(int);
+    callback drag-file(int);
     callback save-clip;
     callback find-app(string);
-    callback open-app(int);
+    callback open-app(string);
+    callback favorite-app(string);
     callback play-game(int);
     callback settings-changed;
     callback size-changed(bool);

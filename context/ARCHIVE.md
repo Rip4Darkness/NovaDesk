@@ -11,6 +11,10 @@ Detail for finished work, by version. Search with grep.
 - **Settings window:** redrawn with cards, keycaps and look previews. The title bar could stop dragging after one short click (winit believes the drag never ended), so Nova Desk now starts the drag itself. Minimise did nothing after a restore, because Slint's own `minimized` stayed true. Both checked under Wine.
 - **Tray icon:** the blue tile, drawn for each tray size instead of shrunk from a large picture.
 - **Installer names and behaviour:** the same as Jarvis, see RELEASING.
+- **Right-click in the notch:** change the timer's length, edit or delete a to-do, copy or remove a file, pin an app. The choices appear in place of the item, so there is no menu window to take the keyboard.
+- **Files page:** keeps up to 20 files between starts, and a file can be dragged out as a copy. Under Wine the drag starts and ends cleanly, but dropping into another app needs a check on real Windows.
+- **Apps page:** pinned apps, then the latest opened ones from the list Windows keeps for its Start menu (UserAssist). Needs a check on real Windows.
+- **Volume page:** only apps that have a window open or are making sound, with their icons. Needs a check on real Windows.
 - **PC page:** four boxes with filled line graphs (processor, memory, graphics card, video memory), read twice a second while the page is open. The graphics numbers use the Windows counters behind Task Manager. Two boxes when there is no graphics card. The logic has tests, but real graphics numbers still need a check on Windows.
 - **Selector pill outside its row (fixed):** `Segment` drew its pill one cell to the left when nothing was picked.
 - **Blue bar across the notch (cause is a best guess, needs a check on the PC that had it):** the notch's window was made with a title bar style that was only taken off a moment later. `overlay::bare_from_the_start` now takes it off while the window is being made, and stops Windows from drawing a frame.

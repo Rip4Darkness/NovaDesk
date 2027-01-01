@@ -21,7 +21,8 @@ Add new entries directly below this template.
 - Branch `claude/project-thread-s8synq`, pull request open against `main`.
 - The repository moved to `Rip4Darkness/NovaDesk` and stays public. The old C# app is removed, the README is new, and GitHub builds the Rust app on a tag.
 - New PC page with graphics card and video memory. Fixed the selector pill. The notch's window is now bare from the moment it is made, which should end the blue bar.
-- Next: confirm on the owner's PC that the blue bar is gone and the graphics numbers match Task Manager, measure idle use, then blur behind the notch and Discord calls.
+- Right-click choices for the timer, to-dos, files and apps, files that stay, recent apps from Windows' own list, a shorter mixer, and "Open on hover".
+- Next: confirm on the owner's PC that dragging files out, recent apps and the mixer work, the blue bar is gone, the graphics numbers match Task Manager, measure idle use, then blur behind the notch and Discord calls.
 
 ### 2026-12-31 · Claude (cloud) · Windows side, window header, keybind switches, call circles
 

@@ -16,7 +16,7 @@ use std::{cell::RefCell, collections::VecDeque, fs, path::PathBuf, rc::Rc, sync:
 use windows::Win32::Foundation::{HWND, RECT};
 
 /// The size of the see-through window the notch moves around in.
-const ROOM: (f32, f32) = (1040.0, 560.0);
+const ROOM: (f32, f32) = (1040.0, 620.0);
 /// How far below the notch's edge still counts as being on it.
 const EDGE: f32 = 6.0;
 /// The Liquid Glass theme's place in the list.
@@ -134,6 +134,9 @@ fn settings_file() -> PathBuf {
 fn tasks_file() -> PathBuf {
     settings::folder().join("tasks.json")
 }
+fn files_file() -> PathBuf {
+    settings::folder().join("files.json")
+}
 
 pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
     if !system::only_one(|| on_ui(|n| n.open_desk()), || { let _ = slint::quit_event_loop(); }) {
@@ -141,6 +144,8 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
     }
     let data = settings::load::<Data>(&settings_file()).tidy();
     let mut tasks: Vec<Item> = settings::load(&tasks_file());
+    let files: Vec<PathBuf> = settings::load(&files_file());
+    let focus = Focus::new(data.focus);
     tasks.retain(|t| !t.done);
     let first = !data.welcomed;
     // The notch is the first window made and must be a bare one from the start, and the other gets Windows' own rounded corners.
@@ -162,7 +167,7 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
         ask: worker::start(|news| on_ui(|n| n.hear(news))),
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
         s: RefCell::new(State {
-            data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, files: Vec::new(), focus: Focus::default(),
+            data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, files: files.into_iter().map(|f| (f, None)).collect(), focus,
             last_page: "music".into(), touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
             last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, look: Look::default(),
@@ -188,6 +193,11 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
     n._tray.show()?;
     if first || !quiet {
         n.open_desk();
+    }
+    let (pinned, files) = { let s = n.s.borrow(); (s.data.pinned.clone(), s.files.iter().map(|f| f.0.clone()).collect::<Vec<_>>()) };
+    let _ = n.ask.send(Ask::Pinned(pinned));
+    for file in files {
+        let _ = n.ask.send(Ask::FileIcon(file));
     }
     update::clean_up();
     n.check_updates(true);
@@ -261,7 +271,7 @@ impl Nova {
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
                 display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !self.desk.global::<App>().get_welcome(),
-                theme: s.data.theme, binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(),
+                theme: s.data.theme, focus: s.data.focus, pinned: s.data.pinned.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(),
             }.tidy();
             if boot != s.data.boot {
                 desktop::start_with_windows(s.data.boot);
@@ -281,6 +291,7 @@ impl Nova {
         if s.unsaved.take().is_some() {
             let _ = settings::save(&settings_file(), &s.data);
             let _ = settings::save(&tasks_file(), &s.tasks);
+            let _ = settings::save(&files_file(), &s.files.iter().map(|f| &f.0).collect::<Vec<_>>());
         }
     }
 
@@ -529,6 +540,7 @@ impl Nova {
             app.set_clock(list(digits));
         }
         app.set_timer_on(s.focus.on());
+        app.set_timer_minutes(s.data.focus as i32);
     }
 
     fn run_timer(&self, now: Instant) {
@@ -552,8 +564,35 @@ impl Nova {
         self.app().set_clips_paused(s.clips_paused);
     }
 
+    fn app_items(&self, found: &[shell::Found]) -> ModelRc<AppItem> {
+        let s = self.s.borrow();
+        list(found.iter().map(|a| {
+            let (has_icon, icon) = picture(&a.icon);
+            AppItem { name: a.name.as_str().into(), initial: initial(&a.name), tint: tint(&a.name), has_icon, icon, id: a.id.as_str().into(), favorite: s.data.pinned.contains(&a.id) }
+        }))
+    }
+
+    /// Pins an app in the notch, or takes the pin out.
+    fn pin(&self, id: &str) {
+        let pinned = {
+            let pinned = &mut self.s.borrow_mut().data.pinned;
+            if pinned.iter().any(|p| p == id) { pinned.retain(|p| p != id) } else if pinned.len() < 6 { pinned.push(id.into()) } else { return }
+            pinned.clone()
+        };
+        self.changed();
+        let rows = self.app().get_apps();
+        for (i, row) in rows.iter().enumerate().filter(|(_, r)| r.id == id) {
+            rows.set_row_data(i, AppItem { favorite: !row.favorite, ..row });
+        }
+        let _ = self.ask.send(Ask::Pinned(pinned));
+    }
+
+    fn file(&self, i: i32) -> Option<PathBuf> {
+        self.s.borrow().files.get(i as usize).map(|f| f.0.clone())
+    }
+
     fn show_files(&self) {
-        self.app().set_files(list(self.s.borrow().files.iter().take(4).map(|(path, pixels)| {
+        self.app().set_files(list(self.s.borrow().files.iter().map(|(path, pixels)| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             let (has_icon, icon) = picture(pixels);
             ShelfFile { name: name.as_ref().into(), tint: if has_icon { Color::default() } else { tint(&name) }, has_icon, icon }
@@ -737,16 +776,22 @@ impl Nova {
                 // Changed in place, so a slider being dragged isn't pulled out from under the mouse.
                 let old = app.get_mix();
                 let same = old.row_count() == mix.len() && old.iter().zip(&mix).all(|(a, b)| a.name == b.0);
-                let rows = mix.into_iter().map(|(name, value)| Mix { name: name.into(), value });
-                if same { rows.enumerate().for_each(|(i, r)| if old.row_data(i).is_some_and(|o| o != r) { old.set_row_data(i, r) }) } else { app.set_mix(list(rows)) }
+                if same {
+                    for (i, (_, value, _)) in mix.into_iter().enumerate() {
+                        if let Some(row) = old.row_data(i).filter(|o| o.value != value) { old.set_row_data(i, Mix { value, ..row }) }
+                    }
+                } else {
+                    app.set_mix(list(mix.into_iter().map(|(name, value, icon)| {
+                        let (has_icon, icon) = picture(&icon);
+                        Mix { name: name.into(), value, has_icon, icon }
+                    })));
+                }
             }
             News::Apps(found) => {
                 app.set_apps_loading(false);
-                app.set_apps(list(found.iter().map(|a| {
-                    let (has_icon, icon) = picture(&a.icon);
-                    AppItem { name: a.name.as_str().into(), initial: initial(&a.name), tint: tint(&a.name), has_icon, icon }
-                })));
+                app.set_apps(self.app_items(&found));
             }
+            News::Pinned(found) => app.set_favorites(self.app_items(&found)),
             News::Load(gauges) => app.set_gauges(list(gauges.into_iter().map(|g| {
                 let (line, area) = gauge::graph(&Vec::from(g.values.clone()));
                 Reading { title: g.title.into(), detail: g.detail.into(), value: g.values.back().map_or(0, |v| v.round() as i32), line: line.into(), area: area.into() }
@@ -975,6 +1020,31 @@ impl Nova {
             };
             on_toggle_timer => |n| { n.s.borrow_mut().focus.toggle(Instant::now()); n.show_timer() };
             on_reset_timer => |n| { n.s.borrow_mut().focus.reset(); n.show_timer() };
+            on_set_timer => |n, minutes| {
+                {
+                    let s = &mut *n.s.borrow_mut();
+                    s.data.focus = minutes.clamp(1, 99) as u32;
+                    s.focus = Focus::new(s.data.focus);
+                }
+                n.changed();
+                n.show_timer();
+            };
+            on_task_words => |n, i| n.s.borrow().tasks.get(i as usize).map(|t| t.words(Local::now().naive_local())).unwrap_or_default().into();
+            on_change_task => |n, i, text| {
+                let now = Local::now().naive_local();
+                if let Some(t) = n.s.borrow_mut().tasks.get_mut(i as usize) && let Some(new) = t.rewritten(&text, now) { *t = new; }
+                n.changed();
+                n.show_tasks();
+            };
+            on_remove_task => |n, i| {
+                {
+                    let s = &mut *n.s.borrow_mut();
+                    if (i as usize) < s.tasks.len() { s.tasks.remove(i as usize); }
+                    s.reminding = s.reminding.filter(|r| *r != i as usize).map(|r| if r > i as usize { r - 1 } else { r });
+                }
+                n.changed();
+                n.show_tasks();
+            };
             on_toggle_task => |n, i| {
                 if let Some(t) = n.s.borrow_mut().tasks.get_mut(i as usize) { t.done = !t.done; }
                 n.changed();
@@ -1002,11 +1072,23 @@ impl Nova {
             on_pause_clips => |n| { { let s = &mut *n.s.borrow_mut(); s.clips_paused = !s.clips_paused; } n.show_clips() };
             on_open_file => |n, i| {
                 // Opening a file can let Windows run other messages first, so nothing may still be borrowed.
-                let path = n.s.borrow().files.get(i as usize).map(|f| f.0.clone());
-                if let Some(path) = path { shell::open(&path, ""); }
+                if let Some(path) = n.file(i) { shell::open(&path, ""); }
             };
-            on_find_app => |n, typed| { let _ = n.ask.send(Ask::FindApp(typed.into())); };
-            on_open_app => |n, i| { let _ = n.ask.send(Ask::OpenApp(i as usize)); n.go("rest") };
+            on_copy_file => |n, i| if let Some(path) = n.file(i) { shell::copy_file(&path); };
+            on_remove_file => |n, i| {
+                if (i as usize) < n.s.borrow().files.len() { n.s.borrow_mut().files.remove(i as usize); }
+                n.changed();
+                n.show_files();
+            };
+            on_drag_file => |n, i| if let (Some(path), Some(hwnd)) = (n.file(i), overlay::handle(n.notch.window())) {
+                // The notch's window is larger than it looks, and would catch the file when it is dropped underneath.
+                overlay::style(hwnd, true, false);
+                shell::drag_file(&path);
+                overlay::let_go(hwnd);
+            };
+            on_favorite_app => |n, id| n.pin(&id);
+            on_find_app => |n, typed| { n.app().set_searching(!typed.trim().is_empty()); let _ = n.ask.send(Ask::FindApp(typed.into())); };
+            on_open_app => |n, id| { let _ = n.ask.send(Ask::OpenApp(id.into())); n.go("rest") };
             on_play_game => |n, i| {
                 let _ = n.ask.send(Ask::Play(i as usize));
                 let rows = n.app().get_games();
@@ -1082,8 +1164,9 @@ impl Nova {
                         let files = &mut n.s.borrow_mut().files;
                         files.retain(|f| f.0 != *path);
                         files.insert(0, (path.clone(), None));
-                        files.truncate(4);
+                        files.truncate(20);
                     }
+                    n.changed();
                     n.show_files();
                     let _ = n.ask.send(Ask::FileIcon(path.clone()));
                 }

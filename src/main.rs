@@ -8,6 +8,7 @@ mod gauge;
 mod keys;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod looks;
+mod recent;
 mod settings;
 mod steam;
 mod tasks;
