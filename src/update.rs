@@ -1,4 +1,4 @@
-//! Installing into the PC's own Documents\nova-desk, and updating from the project's GitHub releases.
+//! Installing into the PC's own Documents\Nova-Desk, and updating from the project's GitHub releases.
 //! There is one exe: run from anywhere else, it installs itself.
 use crate::{VERSION, settings, win::{desktop, shell, system, wide}};
 use serde::Deserialize;
@@ -89,13 +89,32 @@ pub fn install_update(update: &Update, tell: impl Fn(f32) + Send + 'static) -> R
 /// Always the Documents folder on this PC, beside Jarvis. Windows' own "Documents" moves into OneDrive when that backs
 /// it up, and a program doesn't belong in anyone's cloud, so never ask Windows for that one here.
 pub fn home() -> Option<PathBuf> {
-    Some(shell::known(&FOLDERID_Profile)?.join(r"Documents\nova-desk"))
+    Some(shell::known(&FOLDERID_Profile)?.join(r"Documents\Nova-Desk"))
+}
+
+/// Windows doesn't tell capitals apart in paths, and the folder was called nova-desk before.
+fn is_home(folder: &Path) -> bool {
+    home().is_some_and(|h| h.as_os_str().eq_ignore_ascii_case(folder))
+}
+
+/// Gives a folder from before its capitals. It only works while nothing in it is running.
+fn capitals(home: &Path) {
+    let (Some(parent), Some(name)) = (home.parent(), home.file_name()) else { return };
+    for there in fs::read_dir(parent).into_iter().flatten().flatten() {
+        if there.file_name() != name && there.file_name().eq_ignore_ascii_case(name) {
+            // By way of another name, since a change of capitals alone may be ignored. The old version can take a moment to let go.
+            let aside = home.with_extension("moving");
+            if (0..10).any(|_| fs::rename(there.path(), &aside).is_ok() || { std::thread::sleep(Duration::from_millis(200)); false }) && fs::rename(&aside, home).is_err() {
+                let _ = fs::rename(&aside, there.path());
+            }
+        }
+    }
 }
 
 /// Where versions up to 0.9.0.023 went when Documents was in OneDrive, if one is still there.
 pub fn cloud_copy() -> Option<PathBuf> {
     let old = shell::known(&FOLDERID_Documents)?.join("nova-desk");
-    (Some(&old) != home().as_ref() && old.join("Nova Desk.exe").exists()).then_some(old)
+    (!is_home(&old) && old.join("Nova Desk.exe").exists()).then_some(old)
 }
 
 /// Takes the copy out of OneDrive once the one on this PC is there. Only our own files go, and the folder only if nothing else is in it.
@@ -155,6 +174,7 @@ pub fn install(tell: impl Fn(usize)) -> Result<(), String> {
         return Err("Nova Desk is still open. Quit it from the tray, then try again.".into());
     }
     tell(1);
+    capitals(&home);
     fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     swap(&me, &exe)?;
     tell(2);
@@ -210,7 +230,7 @@ pub fn uninstall() {
 /// True when this exe is the installed one, or a build being tried out.
 pub fn at_home() -> bool {
     let Ok(me) = std::env::current_exe() else { return true };
-    cfg!(debug_assertions) || home().is_some_and(|h| me.parent() == Some(h.as_path()))
+    cfg!(debug_assertions) || me.parent().is_some_and(is_home)
 }
 
 pub fn clean_up() {
@@ -221,7 +241,7 @@ pub fn clean_up() {
         }
         leave_cloud();
         // A build can also be put in place by hand, without the installer.
-        if home().is_some_and(|h| std::env::current_exe().is_ok_and(|me| me.parent() == Some(&h))) && installed().is_some_and(|v| v != VERSION) {
+        if std::env::current_exe().is_ok_and(|me| me.parent().is_some_and(is_home)) && installed().is_some_and(|v| v != VERSION) {
             desktop::write(ENTRY, "DisplayVersion", VERSION);
         }
         let _ = fs::remove_file(std::env::temp_dir().join(DOWNLOAD));

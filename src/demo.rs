@@ -76,7 +76,7 @@ fn fill(app: &App) {
     app.set_version(VERSION.into());
     app.set_notes(plain(NOTES).into());
     app.set_update_text("Nova Desk is up to date".into());
-    app.set_installed_in("Documents\\nova-desk".into());
+    app.set_installed_in("Documents\\Nova-Desk".into());
 }
 
 fn save(window: &slint::Window, path: PathBuf) {

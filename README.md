@@ -8,7 +8,7 @@ Nova Desk is written in Rust with [Slint](https://slint.dev). It uses no browser
 
 ## Install
 
-When a release is out, download `NovaDesk-Setup.exe` from [Releases](https://github.com/Rip4Darkness/NovaDesk/releases) and run it. It installs to `Documents/nova-desk` for your account only, without asking for administrator rights, and updates itself from this page.
+When a release is out, download `NovaDesk-Setup.exe` from [Releases](https://github.com/Rip4Darkness/NovaDesk/releases) and run it. It installs to `Documents/Nova-Desk` for your account only, without asking for administrator rights, and updates itself from this page.
 
 ## Build it
 
