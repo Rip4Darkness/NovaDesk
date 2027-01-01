@@ -220,6 +220,10 @@ pub fn clean_up() {
             let _ = fs::remove_file(home.join("Nova Desk.old"));
         }
         leave_cloud();
+        // A build can also be put in place by hand, without the installer.
+        if home().is_some_and(|h| std::env::current_exe().is_ok_and(|me| me.parent() == Some(&h))) && installed().is_some_and(|v| v != VERSION) {
+            desktop::write(ENTRY, "DisplayVersion", VERSION);
+        }
         let _ = fs::remove_file(std::env::temp_dir().join(DOWNLOAD));
         let _ = fs::remove_file(settings::folder().join("settings.new"));
     });

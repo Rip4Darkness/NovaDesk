@@ -16,6 +16,11 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Dev builds without an installer
+
+- The owner wants to press Restart and have the new build, as with Jarvis. The steps are in RELEASING.md. It needs write access to `Documents\nova-desk`, which was asked for.
+- A build put in place that way corrects the version Windows lists for it (`update::clean_up`).
+
 ### 2027-01-01 · Claude (cloud) · Every Steam game
 
 - Same branches, complete.
