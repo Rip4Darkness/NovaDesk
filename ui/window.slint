@@ -517,7 +517,11 @@ export component DeskWindow inherits Window {
         made := HorizontalLayout {
             spacing: 4px;
             Txt { text: "Built by"; font-size: 12px; quiet: true; vertical-alignment: center; }
-            Text { text: "NordStack Labs"; color: Theme.accent; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            HorizontalLayout {
+                spacing: 2px;
+                Text { text: "NordStack Labs"; color: Theme.link; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                VerticalLayout { alignment: center; Icon { source: @image-url("icons/out.svg"); size: 13px; ink: Theme.link; } }
+            }
         }
     }
     Rectangle {

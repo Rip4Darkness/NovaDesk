@@ -18,7 +18,7 @@ Add new entries directly below this template.
 
 ### 2027-01-01 · Claude (cloud) · NordStack Labs credit
 
-- The app window says "Built by NordStack Labs" at the bottom of the sidebar, and the name opens the website (`App.open-maker`). It is on `dev/v1.0.0` only, not in the v1.0.0 release.
+- The app window says "Built by NordStack Labs" at the bottom of the sidebar, and the name opens the website (`App.open-maker`). It is blue in every theme (`Theme.link`) with a small arrow, as the owner asked. It is on `dev/v1.0.0` only, not in the v1.0.0 release.
 - Checked in six themes in the demo. Test builds are now numbered from v1.0.0.
 - Next: it goes out with the next release, when the owner asks for one.
 
