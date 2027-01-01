@@ -16,6 +16,13 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · PC page, blue bar, repository
+
+- Branch `claude/project-thread-s8synq`, pull request open against `main`.
+- The repository moved to `Rip4Darkness/NovaDesk` and stays public. The old C# app is removed, the README is new, and GitHub builds the Rust app on a tag.
+- New PC page with graphics card and video memory. Fixed the selector pill. The notch's window is now bare from the moment it is made, which should end the blue bar.
+- Next: confirm on the owner's PC that the blue bar is gone and the graphics numbers match Task Manager, measure idle use, then blur behind the notch and Discord calls.
+
 ### 2026-12-31 · Claude (cloud) · Windows side, window header, keybind switches, call circles
 
 - Branch `claude/project-thread-s8synq`, in progress and pushed.

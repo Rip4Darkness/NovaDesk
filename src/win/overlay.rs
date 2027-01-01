@@ -1,10 +1,11 @@
 //! Keeps the notch above everything without ever taking the mouse or keyboard from a game.
 use super::text;
+use std::sync::atomic::{AtomicIsize, Ordering};
 use windows::{Win32::{
-    Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::{Dwm::*, Gdi::*},
-    System::LibraryLoader::{GetModuleHandleW, GetProcAddress},
-    UI::{Controls::MARGINS, WindowsAndMessaging::*},
+    System::{LibraryLoader::{GetModuleHandleW, GetProcAddress}, Threading::GetCurrentThreadId},
+    UI::{Controls::MARGINS, Input::KeyboardAndMouse::ReleaseCapture, WindowsAndMessaging::*},
 }, core::{s, w}};
 
 pub fn handle(window: &slint::Window) -> Option<HWND> {
@@ -15,17 +16,61 @@ pub fn handle(window: &slint::Window) -> Option<HWND> {
     })?
 }
 
+/// Makes the notch's window bare from its very first moment. Windows and apps that restyle windows look at a window
+/// while it is being made, and would give it a title bar or a blur. Call this on its thread before making it.
+pub fn bare_from_the_start() {
+    unsafe {
+        let _ = SetWindowsHookExW(WH_CBT, Some(made), None, GetCurrentThreadId());
+    }
+}
+
+static BEFORE: AtomicIsize = AtomicIsize::new(0);
+
+unsafe extern "system" fn made(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe {
+        if code == HCBT_CREATEWND as i32 {
+            let make = &*(*(l.0 as *const CBT_CREATEWNDW)).lpcs;
+            let hwnd = HWND(w.0 as _);
+            // Names up to 0xffff are numbers and not text.
+            if make.lpszName.0 as usize > 0xffff && make.lpszName.to_string().is_ok_and(|n| n == "Nova Desk notch") {
+                BEFORE.store(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, bare as *const () as isize), Ordering::Relaxed);
+            }
+        }
+        CallNextHookEx(None, code, w, l)
+    }
+}
+
+/// Stands in front of the window library's own handler and keeps it from ever having a frame.
+unsafe extern "system" fn bare(hwnd: HWND, message: u32, w: WPARAM, mut l: LPARAM) -> LRESULT {
+    unsafe {
+        match message {
+            WM_STYLECHANGING if w.0 as i32 == GWL_STYLE.0 => {
+                let style = &mut *(l.0 as *mut STYLESTRUCT);
+                style.styleNew = without_frame(style.styleNew);
+            }
+            WM_NCPAINT => return LRESULT(0),
+            // -1 asks Windows not to draw a title bar when the window starts or stops being the active one.
+            WM_NCACTIVATE => l = LPARAM(-1),
+            _ => {}
+        }
+        let next: WNDPROC = std::mem::transmute(BEFORE.load(Ordering::Relaxed));
+        let result = CallWindowProcW(next, hwnd, message, w, l);
+        if message == WM_NCCREATE {
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            SetWindowLongPtrW(hwnd, GWL_STYLE, without_frame(style as u32) as isize);
+        }
+        result
+    }
+}
+
+fn without_frame(style: u32) -> u32 {
+    (WINDOW_STYLE(style) & !(WS_OVERLAPPEDWINDOW | WS_BORDER) | WS_POPUP).0
+}
+
 /// `through`: clicks and hovering go to whatever is underneath. `typing`: the window may hold the keyboard.
 /// The window library rewrites these flags now and then, so this is called often and only acts on a difference.
 pub fn style(hwnd: HWND, through: bool, typing: bool) {
     unsafe {
-        // Without a title bar or buttons, neither Windows nor an app that restyles windows takes it for a normal one.
-        let frame = GetWindowLongPtrW(hwnd, GWL_STYLE);
-        let bare = WINDOW_STYLE(frame as u32) & !(WS_OVERLAPPEDWINDOW | WS_BORDER) | WS_POPUP;
-        if bare.0 != frame as u32 {
-            SetWindowLongPtrW(hwnd, GWL_STYLE, bare.0 as isize);
-            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-        }
         let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let mut new = WINDOW_EX_STYLE(old as u32) & !(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
         new |= WS_EX_LAYERED | WS_EX_TOOLWINDOW;
@@ -87,6 +132,22 @@ pub fn place(hwnd: HWND, want: RECT) {
             let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), want.left, want.top, want.right - want.left, want.bottom - want.top, SWP_NOACTIVATE);
         }
     }
+}
+
+/// Lets Windows move the window with the mouse, edge snapping included. The window library has its own way, but after
+/// one short click on the title bar it believes a drag is still going and ignores every later one.
+pub fn drag(hwnd: HWND) {
+    unsafe {
+        let _ = ReleaseCapture();
+    }
+    let window = hwnd.0 as isize;
+    // Windows only answers once the drag is over, so something else has to do the waiting.
+    std::thread::spawn(move || unsafe {
+        let hwnd = HWND(window as _);
+        SendMessageW(hwnd, WM_SYSCOMMAND, Some(WPARAM((SC_MOVE | HTCAPTION) as usize)), None);
+        // The drag swallowed the release of the button, and the title bar is still waiting for it.
+        let _ = PostMessageW(Some(hwnd), WM_LBUTTONUP, WPARAM(0), LPARAM(0));
+    });
 }
 
 pub fn raise(hwnd: HWND) {

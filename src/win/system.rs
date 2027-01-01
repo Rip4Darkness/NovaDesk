@@ -1,16 +1,29 @@
-//! Processor and memory use, a click sound, and making sure only one Nova Desk runs.
+//! Processor, memory and graphics card use, a click sound, and making sure only one Nova Desk runs.
+use super::text;
+use crate::gauge;
 use windows::{
     Win32::{
         Foundation::*,
+        Graphics::Dxgi::*,
         Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT},
-        System::{SystemInformation::*, Threading::*},
+        System::{Performance::*, Registry::*, SystemInformation::*, Threading::*},
     },
     core::{PCWSTR, w},
 };
 
-#[derive(Default)]
 pub struct Load {
+    pub name: String,
     last: (u64, u64),
+}
+
+impl Default for Load {
+    fn default() -> Self {
+        let (mut name, mut size) = ([0u16; 128], 256);
+        unsafe {
+            let _ = RegGetValueW(HKEY_LOCAL_MACHINE, w!("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"), w!("ProcessorNameString"), RRF_RT_REG_SZ, None, Some(name.as_mut_ptr() as _), Some(&mut size));
+        }
+        Self { name: gauge::short_name(&text(&name)), last: (0, 0) }
+    }
 }
 
 impl Load {
@@ -35,8 +48,85 @@ pub fn memory() -> (i32, String) {
     unsafe {
         let _ = GlobalMemoryStatusEx(&mut m);
     }
+    (m.dwMemoryLoad as i32, gigabytes(m.ullTotalPhys - m.ullAvailPhys, m.ullTotalPhys))
+}
+
+fn gigabytes(used: u64, all: u64) -> String {
     let gb = |b: u64| b as f64 / (1u64 << 30) as f64;
-    (m.dwMemoryLoad as i32, format!("{:.1} of {:.0} GB", gb(m.ullTotalPhys - m.ullAvailPhys), gb(m.ullTotalPhys)))
+    format!("{:.1} of {:.0} GB", gb(used), gb(all))
+}
+
+/// The graphics card with the most memory of its own, read through the same Windows counters Task Manager uses.
+pub struct Card {
+    pub name: String,
+    luid: String,
+    memory: u64,
+    query: PDH_HQUERY,
+    busy: PDH_HCOUNTER,
+    filled: PDH_HCOUNTER,
+}
+
+impl Card {
+    pub fn find() -> Option<Self> {
+        unsafe {
+            let dxgi: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+            let card = (0..).map_while(|i| dxgi.EnumAdapters1(i).ok()).filter_map(|a| a.GetDesc1().ok())
+                .filter(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0).max_by_key(|d| d.DedicatedVideoMemory)?;
+            // Graphics built into the processor have next to no memory of their own and borrow the PC's.
+            let own = card.DedicatedVideoMemory >= 512 << 20;
+            let mut query = PDH_HQUERY::default();
+            if PdhOpenQueryW(None, 0, &mut query) != 0 {
+                return None;
+            }
+            let mut found = Self {
+                name: text(&card.Description).replace("(R)", "").replace("(TM)", ""),
+                luid: format!("luid_0x{:08X}_0x{:08X}_", card.AdapterLuid.HighPart, card.AdapterLuid.LowPart),
+                memory: if own { card.DedicatedVideoMemory } else { card.SharedSystemMemory } as u64,
+                query, busy: PDH_HCOUNTER::default(), filled: PDH_HCOUNTER::default(),
+            };
+            let memory = if own { w!("\\GPU Adapter Memory(*)\\Dedicated Usage") } else { w!("\\GPU Adapter Memory(*)\\Shared Usage") };
+            if PdhAddEnglishCounterW(query, w!("\\GPU Engine(*)\\Utilization Percentage"), 0, &mut found.busy) != 0
+                || PdhAddEnglishCounterW(query, memory, 0, &mut found.filled) != 0 {
+                return None;
+            }
+            // How busy it is only makes sense between two looks, and this is the first.
+            PdhCollectQueryData(query);
+            Some(found)
+        }
+    }
+
+    /// (busy out of 100, memory out of 100, "5.1 of 8 GB")
+    pub fn read(&mut self) -> (f32, f32, String) {
+        unsafe {
+            PdhCollectQueryData(self.query);
+        }
+        let busy = gauge::busiest(list(self.busy).iter().map(|(n, v)| (n.as_str(), *v)), &self.luid);
+        let used: f64 = list(self.filled).iter().filter(|(n, _)| gauge::is_card(n, &self.luid)).map(|(_, v)| v).sum();
+        (busy as f32, (used * 100.0 / self.memory.max(1) as f64) as f32, gigabytes(used as u64, self.memory))
+    }
+}
+
+impl Drop for Card {
+    fn drop(&mut self) {
+        unsafe {
+            PdhCloseQuery(self.query);
+        }
+    }
+}
+
+/// Every name and value a counter has right now.
+fn list(counter: PDH_HCOUNTER) -> Vec<(String, f64)> {
+    unsafe {
+        let (mut size, mut count) = (0, 0);
+        PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, None);
+        // The names are stored after the items in the same memory, so this is larger than the count suggests.
+        let mut items = vec![PDH_FMT_COUNTERVALUE_ITEM_W::default(); (size as usize).div_ceil(size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>())];
+        if items.is_empty() || PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, Some(items.as_mut_ptr())) != 0 {
+            return Vec::new();
+        }
+        items[..count as usize].iter().filter(|i| i.FmtValue.CStatus <= PDH_CSTATUS_NEW_DATA)
+            .map(|i| (i.szName.to_string().unwrap_or_default(), i.FmtValue.Anonymous.doubleValue)).collect()
+    }
 }
 
 /// A soft 12 ms tick, made here so there is no sound file to ship.

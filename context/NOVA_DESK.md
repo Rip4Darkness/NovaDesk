@@ -4,8 +4,9 @@ Updated December 31, 2026 (Toronto). Short current state, loaded into every chat
 
 ## Current state
 
-- **Latest release:** the original C# app. The Rust app has not been released.
-- **Active branch:** `claude/project-thread-s8synq`, a rebuild from scratch in Rust for v1.0.0. The C# files stay until the Rust app can replace them.
+- **Latest release:** none. The Rust app has not been released.
+- **Active branch:** `claude/project-thread-s8synq`, a rebuild from scratch in Rust for v1.0.0. The old C# files are gone from it and stay in the history of `main`.
+- **Repository:** `Rip4Darkness/NovaDesk`, public so that the updater works without signing in.
 - **Next:** see the newest entry in [NOVA_DESK_HANDOFF.md](NOVA_DESK_HANDOFF.md).
 
 ## The app

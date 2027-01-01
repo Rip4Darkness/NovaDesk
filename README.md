@@ -1,42 +1,33 @@
 # Nova Desk
 
-Nova Desk is a translucent Windows desktop companion with twinkling stars and an occasional shooting star.
+A notch for the top of your Windows screen. It shows the time, and opens into your music, volume for each app, a focus timer, to-dos with reminders, clipboard history, a file shelf, your apps, PC usage and your Steam games. Everything is set up from one small settings window.
 
-## Start
+Nova Desk is written in Rust with [Slint](https://slint.dev). It uses no browser engine, and it never touches your games: while you play, your mouse goes straight through it.
 
-Double-click **NovaDesk-Commands.exe**. The C# and XAML files in this folder are the editable project source.
+> The new version is still being built. There is no release to download yet.
 
-To build a single-file installer to share, double-click **Build Nova Desk Installer.cmd**. It creates `NovaDesk-Setup.exe` beside this folder. The installer sets up Nova Desk for the current Windows account, adds Start menu and optional desktop shortcuts, and registers an uninstaller without requiring administrator access.
+## Install
 
-## Updates
+When a release is out, download `NovaDesk-Setup.exe` from [Releases](https://github.com/Rip4Darkness/NovaDesk/releases) and run it. It installs to `Documents/nova-desk` for your account only, without asking for administrator rights, and updates itself from this page.
 
-Nova Desk checks the latest public GitHub release from **Settings → Updates**. Each release must include the asset `NovaDesk-Setup.exe`; the updater downloads it, closes Nova Desk, installs the new version, then reopens the app.
+## Build it
 
-The GitHub Actions workflow builds and attaches that installer when a `vX.Y.Z` tag is pushed. Before each release, update `AppVersion` in `NovaDeskApp.cs` to the new version, then push a matching tag such as `v1.0.1`. The repository must be public so other computers can check and download releases without signing in.
+You need [Rust](https://rustup.rs).
 
-## Features
+| Command | What it does |
+| --- | --- |
+| `cargo run` | Builds and starts it on Windows, without installing it |
+| `cargo test` | Runs the tests |
+| `cargo run -- --demo shots` | Draws every page with made-up data into `shots/`, on Windows or Linux |
+| `cargo build --release --target x86_64-pc-windows-gnu` | Builds the Windows app from Linux |
 
-- A translucent, always-on-top window and a movable desktop widget that can show or hide its clock, date and quick links
-- Search for and open installed Windows apps
-- Recent text clipboard history, kept in memory while Nova Desk is running
-- PNG, JPG, BMP and GIF image conversion
-- Aurora, Moonlight, Ember and custom accent themes
-- Three configurable global hotkeys for the window, launcher and clipboard
-- An optional setting to start Nova Desk when you sign in to Windows
-- A single-instance guard so later launches bring the open Nova Desk window forward
-- A live seconds clock, a Discord launcher and quick links to Jarvis, Notepad, Calculator and File Explorer
-- A Jarvis launcher that checks each PC's Documents, Desktop and OneDrive folders, with a saved file picker for other install locations
-- A Commands page with a Spicetify installer that opens in PowerShell and selects Yes for Marketplace after confirmation
-- A temp folder cleaner that moves the contents of the signed-in user's `%TEMP%` and `C:\Windows\Temp` to the Recycle Bin while leaving both folders in place
+## Find your way around
 
-Click a hotkey field in **Settings** and press a combination that includes Ctrl, Alt, Shift or the Windows key. Settings are saved under `%APPDATA%\NovaDesk`.
+- `ui/`: the interface
+- `src/`: the logic, with everything that talks to Windows in `src/win/`
+- `context/`: what is planned, what is done, the design decisions, and how to release
+- `AGENTS.md`: the rules for AI agents working here
 
-The clipboard history is not written to disk and is cleared when the app closes. Image conversion uses the first frame of animated images.
+## Credits
 
-The temp cleanup button moves each temp folder's contents to the Recycle Bin. Items that Windows is using or that the current account cannot access may remain in place.
-
-The **Start Jarvis** button looks for `Start-Jarvis.vbs` in the signed-in user's Documents, Desktop and OneDrive folders. If it is installed elsewhere, choose the script once in Settings on that PC. This path is saved in that PC's local app data, so a path from one computer will not block discovery on another. Nova Desk starts VBScript files through Windows Script Host.
-
-## Design credit
-
-Interface refinement guidance by Damir Sokolovsky, [unslop](https://github.com/heydamir/unslop), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Made with [Slint](https://slint.dev). Interface guidance from [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

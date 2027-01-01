@@ -1,5 +1,5 @@
 //! Joins the interface to Windows: what opens, when it closes, and what each button does.
-use crate::{
+use crate::{gauge, 
     focus::Focus,
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data},
     tasks::{self, Item},
@@ -42,6 +42,8 @@ struct State {
     last_page: String,
     /// The mouse was on the notch, or something happened in it.
     touched: Instant,
+    /// When the mouse arrived on the notch, if hovering opens it.
+    rested: Option<Instant>,
     typing: bool,
     before_typing: HWND,
     front: HWND,
@@ -147,10 +149,11 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
         count.set(count.get() + 1);
         if count.get() == 1 { a.with_resizable(false).with_skip_taskbar(true).with_undecorated_shadow(false) } else { a.with_corner_preference(CornerPreference::Round) }
     }).select()?;
+    overlay::bare_from_the_start();
     let notch = NotchWindow::new()?;
     let _ = notch.window().scale_factor();
     let tray = Tray::new()?;
-    tray.set_on_light(desktop::light_taskbar());
+    tray.set_size(desktop::tray_size());
     let now = Instant::now();
     let n = Rc::new(Nova {
         notch,
@@ -160,7 +163,7 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, files: Vec::new(), focus: Focus::default(),
-            last_page: "music".into(), touched: now, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
+            last_page: "music".into(), touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
             last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, look: Look::default(),
         }),
@@ -174,8 +177,8 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
     n.show_timer();
     n.set_keys();
     for app in n.apps() {
-        app.set_version(env!("CARGO_PKG_VERSION").into());
-        app.set_notes(crate::NOTES.replace("- ", "").trim().into());
+        app.set_version(VERSION.into());
+        app.set_notes(plain(NOTES).into());
         app.set_update_text("Nova Desk is up to date".into());
         app.set_installed_in(std::env::current_exe().ok().and_then(|e| Some(e.parent()?.display().to_string())).unwrap_or_default().into());
         app.set_call_hint("Calls and messages are coming in a later build".into());
@@ -218,6 +221,7 @@ impl Nova {
         for set in [self.notch.global::<Settings>(), self.desk.global::<Settings>()] {
             set.set_show(data.show);
             set.set_games(data.games);
+            set.set_hover(data.hover);
             set.set_shape(data.shape);
             set.set_stay(data.stay);
             set.set_small(data.small);
@@ -252,7 +256,7 @@ impl Nova {
             let s = &mut *self.s.borrow_mut();
             let boot = s.data.boot;
             s.data = Data {
-                show: set.get_show(), games: set.get_games(), shape: set.get_shape(), stay: set.get_stay(), small: set.get_small(), big: set.get_big(),
+                show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), small: set.get_small(), big: set.get_big(),
                 calls: set.get_calls(), messages: set.get_messages(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
                 display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
@@ -338,7 +342,6 @@ impl Nova {
         }
         if woke || slow {
             self.find_screens(woke);
-            self._tray.set_on_light(desktop::light_taskbar());
         }
 
         if let Some(hwnd) = overlay::handle(self.desk.window()) {
@@ -376,6 +379,14 @@ impl Nova {
             near = dx <= half + 300.0 * scale && (-1.0..=bottom + 200.0 * scale).contains(&dy);
             if app.get_near() != on {
                 app.set_near(on);
+                let s = &mut *self.s.borrow_mut();
+                s.rested = (on && s.data.hover).then_some(now);
+            }
+            // A short wait, so that passing by on the way to something else doesn't open it.
+            let rested = self.s.borrow().rested;
+            if view == "rest" && rested.is_some_and(|r| now.duration_since(r) > Duration::from_millis(150)) {
+                self.s.borrow_mut().rested = None;
+                self.open();
             }
             overlay::style(hwnd, !on, typing);
             if std::mem::replace(&mut self.s.borrow_mut().cleared, hwnd) != hwnd {
@@ -403,7 +414,7 @@ impl Nova {
 
         let time: SharedString = tasks::clock(Local::now().naive_local()).into();
         if app.get_time() != time {
-            app.set_time(time);
+            self.apps().iter().for_each(|a| a.set_time(time.clone()));
         }
         self.run_timer(now);
         if slow {
@@ -571,7 +582,7 @@ impl Nova {
     fn show_binds(&self) {
         let s = self.s.borrow();
         let app = self.desk.global::<App>();
-        app.set_binds(list(keys::ALL.iter().enumerate().map(|(i, (id, name, usual))| Bind { id: (*id).into(), name: (*name).into(), keys: s.bind(i).into(), changed: s.bind(i) != *usual, on: !s.data.binds_off.contains(*id) })));
+        app.set_binds(list(keys::ALL.iter().enumerate().map(|(i, (id, name, usual))| Bind { id: (*id).into(), name: (*name).into(), keys: s.bind(i).into(), caps: list(s.bind(i).split(" + ").map(SharedString::from).collect::<Vec<_>>()), changed: s.bind(i) != *usual, on: !s.data.binds_off.contains(*id) })));
         self.app().set_answer_keys(if s.data.binds_off.contains("answer") { "" } else { s.bind(2) }.into());
         app.set_bind_open(s.recording.is_some());
         app.set_bind_note(s.taken.first().map(|i| format!("Another app already uses {}", s.bind(*i))).unwrap_or_default().into());
@@ -736,15 +747,10 @@ impl Nova {
                     AppItem { name: a.name.as_str().into(), initial: initial(&a.name), tint: tint(&a.name), has_icon, icon }
                 })));
             }
-            News::Load { cpu, memory, detail } => {
-                app.set_cpu(cpu.last().copied().unwrap_or(0.0) as i32);
-                app.set_memory(memory.last().copied().unwrap_or(0.0) as i32);
-                app.set_memory_detail(detail.into());
-                // Padded at the front, so the bars keep their width while the list fills up.
-                let pad = |v: Vec<f32>| list(std::iter::repeat_n(0.0, 20 - v.len().min(20)).chain(v));
-                app.set_cpu_bars(pad(cpu));
-                app.set_memory_bars(pad(memory));
-            }
+            News::Load(gauges) => app.set_gauges(list(gauges.into_iter().map(|g| {
+                let (line, area) = gauge::graph(&Vec::from(g.values.clone()));
+                Reading { title: g.title.into(), detail: g.detail.into(), value: g.values.back().map_or(0, |v| v.round() as i32), line: line.into(), area: area.into() }
+            }))),
             News::Games(games) => for app in self.apps() {
                 app.set_games(list(games.iter().map(|(g, cover)| {
                     let (has_cover, cover) = picture(cover);
@@ -816,7 +822,7 @@ impl Nova {
             let s = self.s.borrow();
             // In the middle of the main display, not wherever Windows happens to drop it.
             let spot = s.screens.iter().find(|d| d.main).map(|d| {
-                let (w, h) = ((740.0 * d.scale) as i32, (510.0 * d.scale) as i32);
+                let (w, h) = ((800.0 * d.scale) as i32, (600.0 * d.scale) as i32);
                 slint::PhysicalPosition::new((d.area.left + d.area.right - w) / 2, (d.area.top + d.area.bottom - h) / 2)
             });
             drop(s);
@@ -825,7 +831,7 @@ impl Nova {
             }
         }
         if let Some(hwnd) = overlay::handle(self.desk.window()) {
-            self.desk.window().set_minimized(false);
+            self.desk.window().with_winit_window(|w| w.set_minimized(false));
             overlay::bring_to_front(hwnd);
         }
     }
@@ -868,7 +874,7 @@ impl Nova {
                     }
                 });
             }
-            let answer = update::check(beta);
+            let answer = update::check(VERSION, beta);
             on_ui(move |n| {
                 n.s.borrow_mut().busy = false;
                 let desk = n.desk.global::<App>();
@@ -876,7 +882,7 @@ impl Nova {
                     Ok(Some(update)) => {
                         desk.set_update_text(format!("Nova Desk {} is ready", update.version).into());
                         desk.set_new_version(update.version.as_str().into());
-                        desk.set_notes(update.notes.replace("- ", "").trim().into());
+                        desk.set_notes(plain(&update.notes).into());
                         desk.set_update_ready(true);
                         n.s.borrow_mut().update = Some(update);
                     }
@@ -1052,8 +1058,11 @@ impl Nova {
             on_check_updates => |n| n.check_updates(false);
             on_export_settings => |n| n.move_settings(true);
             on_import_settings => |n| n.move_settings(false);
+            on_open_settings => |n| { n.go("rest"); n.open_desk(); };
             on_close_window => |n| n.close_desk();
-            on_drag_window => |n| { n.desk.window().with_winit_window(|w| { let _ = w.drag_window(); }); };
+            // Asked of Windows each time. Slint's own `minimized` stays true after a restore, and then setting it does nothing.
+            on_minimize_window => |n| { n.desk.window().with_winit_window(|w| w.set_minimized(true)); };
+            on_drag_window => |n| { if let Some(hwnd) = overlay::handle(n.desk.window()) { overlay::drag(hwnd); } };
             on_wants_keyboard => |n| n.start_typing();
         }
         let weak = Rc::downgrade(self);

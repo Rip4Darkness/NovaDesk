@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Txt, Press, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
-import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix } from "state.slint";
+import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix, Reading } from "state.slint";
 
 // A small red circle on someone's picture while they are muted or deafened.
 component Sign inherits Rectangle {
@@ -59,9 +59,12 @@ component Tab inherits Press {
     glows: false;
     opacity: App.view == id || id == "jarvis" || self.has-hover ? 1 : 0.62;
     animate opacity { duration: Theme.fade; easing: Theme.settle; }
-    clicked => { App.view = id; App.open-view(id); }
     if root.tinted: Icon { source: root.icon; size: root.size; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
     if !root.tinted: Image { source: root.icon; width: root.size; height: root.size; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+}
+
+component PageTab inherits Tab {
+    clicked => { App.view = root.id; App.open-view(root.id); }
 }
 
 component Off inherits Rectangle {
@@ -373,25 +376,39 @@ component AppsPage inherits Enter {
     if App.apps.length == 0: Txt { y: 64px; height: 92px; width: 100%; horizontal-alignment: center; text: App.apps-loading ? "Finding your apps" : "No app with that name"; quiet: true; }
 }
 
-component Meter inherits Rectangle {
-    in property <string> title;
-    in property <string> detail;
-    in property <int> value;
-    in property <[float]> bars;
-    Txt { text: root.title; x: 0; y: 0; font-weight: 500; }
-    Txt { x: parent.width - self.width; y: 0; text: root.detail; font-size: 14px; quiet: true; }
-    Txt { x: 0; y: 20px; text: root.value + "%"; font-size: 34px; font-weight: 300; }
-    for part[i] in root.bars: Rectangle {
-        property <length> tall: max(3px, part * 0.4px);
-        x: i * (root.width + 4px) / max(1, root.bars.length); width: (root.width + 4px) / max(1, root.bars.length) - 4px;
-        y: 72px + 40px - tall; height: tall; border-radius: 3px;
-        background: Theme.accent; opacity: i == root.bars.length - 1 ? 1 : 0.45;
+// One box on the PC page: the last half minute as a filled line, newest on the right.
+component Gauge inherits Rectangle {
+    in property <Reading> state;
+    property <length> graph-height: 58px;
+    width: 289px; height: 116px; border-radius: 16px;
+    background: Theme.fill;
+    clip: true;
+    accessible-role: text;
+    accessible-label: root.state.title + " " + root.state.value + "%, " + root.state.detail;
+    Txt { x: 14px; y: 9px; text: root.state.title; font-weight: 500; }
+    Txt { x: 14px; y: 30px; width: parent.width - 100px; text: root.state.detail; font-size: 14px; quiet: true; overflow: elide; }
+    Txt { x: parent.width - self.width - 14px; y: 9px; text: root.state.value + "%"; font-size: 28px; font-weight: 300; }
+    for part in [0, 1, 2]: Rectangle { y: root.height - root.graph-height + part * root.graph-height / 2; height: 1px; width: 100%; background: Theme.ink; opacity: 0.08; }
+    for part in [1, 2, 3, 4, 5]: Rectangle { x: part * root.width / 6; y: root.height - root.graph-height; height: root.graph-height; width: 1px; background: Theme.ink; opacity: 0.08; }
+    Path {
+        y: root.height - root.graph-height; width: 100%; height: root.graph-height;
+        viewbox-width: 289; viewbox-height: 58;
+        commands: root.state.area; fill: Theme.accent; opacity: 0.22;
+    }
+    Path {
+        // Slint leaves room for the line's own thickness, so this is larger by that much to match the fill.
+        x: -1px; y: root.height - root.graph-height - 1px; width: root.width + 2px; height: root.graph-height + 2px;
+        viewbox-width: 289; viewbox-height: 58;
+        commands: root.state.line; stroke: Theme.accent; stroke-width: 2px;
     }
 }
 
 component PcPage inherits Enter {
-    Meter { width: 260px; height: 112px; x: 0; y: 0; title: "Processor"; value: App.cpu; bars: App.cpu-bars; }
-    Meter { width: 260px; height: 112px; x: parent.width - 260px; y: 0; title: "Memory"; detail: App.memory-detail; value: App.memory; bars: App.memory-bars; }
+    for gauge[i] in App.gauges: Gauge {
+        x: mod(i, 2) == 0 ? 0 : parent.width - self.width;
+        y: floor(i / 2) * 128px;
+        state: gauge;
+    }
 }
 
 component SteamPage inherits Enter {
@@ -440,10 +457,10 @@ export component NotchWindow inherits Window {
         if (view == "clip") { return 300px; }
         if (view == "files") { return 276px; }
         if (view == "apps") { return 254px; }
-        if (view == "pc") { return 210px; }
+        if (view == "pc") { return App.gauges.length > 2 ? 342px : 214px; }
         return 262px;
     }
-    out property <length> body-width: (resting ? rest-width : App.view == "ring" ? (App.playing-game ? 500px : 440px) : App.view == "note" ? 440px : App.view == "due" ? 500px : 600px) * scale;
+    out property <length> body-width: (resting ? rest-width : App.view == "ring" ? (App.playing-game ? 500px : 440px) : App.view == "note" ? 440px : App.view == "due" ? 500px : 638px) * scale;
     out property <length> body-height: page-height(App.view) * scale;
     out property <length> body-top: App.tucked ? -body-height - 60px : floats ? 12px : 0px;
 
@@ -512,20 +529,22 @@ export component NotchWindow inherits Window {
                 }
                 HorizontalLayout {
                     x: 20px; y: 14px; height: 44px; spacing: 2px; alignment: start;
-                    if App.show-jarvis: Tab { id: "jarvis"; label: "Jarvis"; icon: @image-url("icons/jarvis.svg"); size: 30px; tinted: false; }
-                    if Settings.discord: Tab { id: "discord"; label: "Discord"; icon: @image-url("icons/discord.svg"); }
-                    Tab { id: "music"; label: "Music"; icon: @image-url("icons/music.svg"); }
-                    Tab { id: "vol"; label: "Volume"; icon: @image-url("icons/vol.svg"); }
-                    Tab { id: "focus"; label: "Focus timer"; icon: @image-url("icons/focus.svg"); }
-                    Tab { id: "todo"; label: "To-do"; icon: @image-url("icons/todo.svg"); }
-                    Tab { id: "clip"; label: "Clipboard"; icon: @image-url("icons/clip.svg"); }
-                    Tab { id: "files"; label: "Files"; icon: @image-url("icons/file.svg"); }
-                    Tab { id: "apps"; label: "Apps"; icon: @image-url("icons/apps.svg"); }
-                    Tab { id: "pc"; label: "This PC"; icon: @image-url("icons/pc.svg"); }
-                    if Settings.steam: Tab { id: "steam"; label: "Steam"; icon: @image-url("icons/steam.svg"); }
+                    if App.show-jarvis: PageTab { id: "jarvis"; label: "Jarvis"; icon: @image-url("icons/jarvis.svg"); size: 30px; tinted: false; }
+                    if Settings.discord: PageTab { id: "discord"; label: "Discord"; icon: @image-url("icons/discord.svg"); }
+                    PageTab { id: "music"; label: "Music"; icon: @image-url("icons/music.svg"); }
+                    PageTab { id: "vol"; label: "Volume"; icon: @image-url("icons/vol.svg"); }
+                    PageTab { id: "focus"; label: "Focus timer"; icon: @image-url("icons/focus.svg"); }
+                    PageTab { id: "todo"; label: "To-do"; icon: @image-url("icons/todo.svg"); }
+                    PageTab { id: "clip"; label: "Clipboard"; icon: @image-url("icons/clip.svg"); }
+                    PageTab { id: "files"; label: "Files"; icon: @image-url("icons/file.svg"); }
+                    PageTab { id: "apps"; label: "Apps"; icon: @image-url("icons/apps.svg"); }
+                    PageTab { id: "pc"; label: "This PC"; icon: @image-url("icons/pc.svg"); }
+                    if Settings.steam: PageTab { id: "steam"; label: "Steam"; icon: @image-url("icons/steam.svg"); }
                 }
+                // At the far right, apart from the pages, because it opens the app window.
+                Tab { x: parent.width - 68px; y: 14px; label: "Settings"; icon: @image-url("icons/gear.svg"); clicked => { App.open-settings(); } }
                 page := Rectangle {
-                    x: 24px; y: 74px; width: 552px; height: parent.height - 98px;
+                    x: 24px; y: 74px; width: 590px; height: parent.height - 98px;
                     if App.view == "jarvis": JarvisPage { }
                     if App.view == "discord": CallPage { }
                     if App.view == "music": MusicPage { }

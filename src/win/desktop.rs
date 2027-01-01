@@ -2,18 +2,13 @@
 use super::{text, wide};
 use sha2::{Digest, Sha256};
 use windows::{
-    Win32::{Foundation::*, System::{Pipes::WaitNamedPipeW, Registry::*}},
+    Win32::{Foundation::*, System::{Pipes::WaitNamedPipeW, Registry::*}, UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON}},
     core::{HSTRING, PCWSTR},
 };
 
 pub fn read(key: &str, name: &str) -> Option<String> {
     let (mut out, mut size) = ([0u16; 1024], 2048);
     unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_SZ, None, Some(out.as_mut_ptr() as _), Some(&mut size)).is_ok().then(|| text(&out)) }
-}
-
-fn number(key: &str, name: &str) -> Option<u32> {
-    let (mut out, mut size) = (0u32, 4);
-    unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_DWORD, None, Some(&mut out as *mut _ as _), Some(&mut size)).is_ok().then_some(out) }
 }
 
 pub fn write(key: &str, name: &str, value: &str) -> bool {
@@ -41,9 +36,9 @@ pub fn start_with_windows(on: bool) {
     }
 }
 
-/// The tray icon is black on a light taskbar and white on a dark one.
-pub fn light_taskbar() -> bool {
-    number(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme") == Some(1)
+/// How many pixels wide the tray draws its icons.
+pub fn tray_size() -> i32 {
+    unsafe { GetSystemMetrics(SM_CXSMICON) }
 }
 
 pub fn steam() -> Option<std::path::PathBuf> {

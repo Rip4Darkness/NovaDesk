@@ -24,6 +24,8 @@ export component Press inherits Rectangle {
     in property <bool> glows: true;
     in property <length> radius: self.height / 2;
     in property <bool> ring: false;
+    // How far inside its own edge the focus ring sits. Negative is outside.
+    in property <length> inset: -4px;
     in property <bool> checkable: false;
     in property <bool> checked: false;
     out property <bool> has-hover: ta.has-hover;
@@ -59,9 +61,9 @@ export component Press inherits Rectangle {
         animate opacity { duration: Theme.fade; easing: Theme.settle; }
     }
     if root.ring || fs.has-focus: Rectangle {
-        x: -4px; y: -4px;
-        width: parent.width + 8px; height: parent.height + 8px;
-        border-radius: root.border-radius + 4px;
+        x: root.inset; y: root.inset;
+        width: parent.width - 2 * root.inset; height: parent.height - 2 * root.inset;
+        border-radius: root.inset > 0 ? 10px : root.border-radius - root.inset;
         border-width: 2px;
         border-color: Theme.accent;
     }
@@ -187,21 +189,6 @@ export component Toggle inherits Rectangle {
     }
 }
 
-export component SwitchRow inherits Press {
-    in property <string> title;
-    in property <string> detail;
-    in property <bool> on;
-    label: title;
-    checkable: true;
-    checked: on;
-    sinks: false;
-    height: 55px;
-    radius: 14px;
-    Txt { x: 12px; y: 9px; text: root.title; font-weight: 500; }
-    Txt { x: 12px; y: 30px; text: root.detail; font-size: 13px; quiet: true; }
-    Toggle { on: root.on; lit: root.has-hover; x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2; }
-}
-
 export component Slide inherits Rectangle {
     in property <float> min: 0;
     in property <float> max: 100;
@@ -248,24 +235,6 @@ export component Slide inherits Rectangle {
     }
 }
 
-export component SlideRow inherits Rectangle {
-    in property <string> title;
-    in property <string> shown;
-    in property <float> min;
-    in property <float> max;
-    in property <float> step;
-    in property <float> value;
-    callback moved(float);
-    height: 48px;
-    Txt { x: 12px; y: 0; text: root.title; font-weight: 500; }
-    Txt { x: parent.width - self.width - 12px; y: 0; text: root.shown; quiet: true; }
-    Slide {
-        x: 12px; y: 27px; width: parent.width - 24px;
-        label: root.title; min: root.min; max: root.max; step: root.step; value: root.value;
-        moved(v) => { root.moved(v); }
-    }
-}
-
 export component Segment inherits Rectangle {
     in property <[string]> options;
     in property <int> index;
@@ -277,9 +246,12 @@ export component Segment inherits Rectangle {
     background: Theme.fill;
     Rectangle {
         width: root.cell; height: 36px; border-radius: 18px;
-        x: root.index * root.cell;
+        // Nothing may be picked yet (-1), and then the pill waits where the first choice is instead of outside the row.
+        x: max(0, root.index) * root.cell;
         background: Theme.accent;
+        opacity: root.index < 0 ? 0 : 1;
         animate x { duration: 380ms; easing: Theme.glide; }
+        animate opacity { duration: Theme.fade; }
     }
     for option[i] in root.options: Press {
         x: i * root.cell; width: root.cell; height: 36px;

@@ -1,6 +1,6 @@
 //! One background thread for everything that could be slow. It only reads what the open page shows.
-use super::{Pixels, audio, desktop, media::{Order, Player, Song}, shell::{self, Found}, system::{self, Load}};
-use crate::steam::{self, Installed};
+use super::{Pixels, audio, desktop, media::{Order, Player, Song}, shell::{self, Found}, system::{self, Card, Load}};
+use crate::{gauge, steam::{self, Installed}};
 use std::{collections::VecDeque, path::PathBuf, sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel}, time::{Duration, Instant}};
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 
@@ -20,9 +20,17 @@ pub enum News {
     Cover(Option<Pixels>),
     Mix(Vec<(String, f32)>),
     Apps(Vec<Found>),
-    Load { cpu: Vec<f32>, memory: Vec<f32>, detail: String },
+    /// Name, detail and the readings so far for each box on the PC page.
+    Load(Vec<Gauge>),
     Games(Vec<(Installed, Option<Pixels>)>),
     FileIcon(PathBuf, Option<Pixels>),
+}
+
+#[derive(Clone, Default)]
+pub struct Gauge {
+    pub title: &'static str,
+    pub detail: String,
+    pub values: VecDeque<f32>,
 }
 
 pub fn start(tell: impl Fn(News) + Send + 'static) -> Sender<Ask> {
@@ -31,7 +39,7 @@ pub fn start(tell: impl Fn(News) + Send + 'static) -> Sender<Ask> {
         unsafe {
             let _ = RoInitialize(RO_INIT_MULTITHREADED);
         }
-        Worker { tell, player: None, apps: None, shown: Vec::new(), games: Vec::new(), load: Load::default(), cpu: VecDeque::new(), memory: VecDeque::new() }.run(asks);
+        Worker { tell, player: None, apps: None, shown: Vec::new(), games: Vec::new(), load: None, gauges: Vec::new() }.run(asks);
     });
     send
 }
@@ -42,9 +50,9 @@ struct Worker<T> {
     apps: Option<(Instant, Vec<Found>)>,
     shown: Vec<String>,
     games: Vec<Installed>,
-    load: Load,
-    cpu: VecDeque<f32>,
-    memory: VecDeque<f32>,
+    /// Only held while the PC page is open.
+    load: Option<(Load, Option<Card>)>,
+    gauges: Vec<Gauge>,
 }
 
 impl<T: Fn(News)> Worker<T> {
@@ -62,7 +70,7 @@ impl<T: Fn(News)> Worker<T> {
                 }
             }
             let live = matches!(page.as_str(), "music" | "vol" | "pc");
-            match asks.recv_timeout(Duration::from_secs(if live { 1 } else { 3 })) {
+            match asks.recv_timeout(Duration::from_millis(match page.as_str() { "pc" => 500, _ if live => 1000, _ => 3000 })) {
                 Ok(ask) => self.answer(ask, &mut page),
                 Err(RecvTimeoutError::Timeout) if live => self.refresh(&page),
                 Err(RecvTimeoutError::Timeout) => {}
@@ -75,10 +83,13 @@ impl<T: Fn(News)> Worker<T> {
         match ask {
             Ask::Page(new) => {
                 if new == "pc" {
-                    self.cpu.clear();
-                    self.memory.clear();
-                    self.load.processor();
+                    self.gauges.clear();
+                    let mut load = Load::default();
+                    load.processor();
+                    self.load = Some((load, Card::find()));
                     std::thread::sleep(Duration::from_millis(120));
+                } else {
+                    self.load = None;
                 }
                 if new == "steam" {
                     self.find_games();
@@ -135,14 +146,22 @@ impl<T: Fn(News)> Worker<T> {
             }
             "vol" => (self.tell)(News::Mix(audio::list().unwrap_or_default())),
             "pc" => {
+                let Some((load, card)) = &mut self.load else { return };
                 let (used, detail) = system::memory();
-                for (bars, value) in [(&mut self.cpu, self.load.processor()), (&mut self.memory, used)] {
-                    bars.push_back(value as f32);
-                    if bars.len() > 20 {
-                        bars.pop_front();
+                let mut now = vec![("Processor", load.name.clone(), load.processor() as f32), ("Memory", detail, used as f32)];
+                if let Some(card) = card {
+                    let (busy, filled, detail) = card.read();
+                    now.extend([("Graphics card", card.name.clone(), busy), ("Video memory", detail, filled)]);
+                }
+                self.gauges.resize_with(now.len(), Gauge::default);
+                for (gauge, (title, detail, value)) in self.gauges.iter_mut().zip(now) {
+                    (gauge.title, gauge.detail) = (title, detail);
+                    gauge.values.push_back(value);
+                    if gauge.values.len() > gauge::KEEP {
+                        gauge.values.pop_front();
                     }
                 }
-                (self.tell)(News::Load { cpu: self.cpu.iter().copied().collect(), memory: self.memory.iter().copied().collect(), detail });
+                (self.tell)(News::Load(self.gauges.clone()));
             }
             _ => {}
         }

@@ -4,6 +4,7 @@ slint::include_modules!();
 mod app;
 mod demo;
 mod focus;
+mod gauge;
 mod keys;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod looks;
@@ -15,7 +16,14 @@ mod update;
 #[cfg(windows)]
 mod win;
 
-const NOTES: &str = include_str!("../release-notes/latest.md");
+const NOTES: &str = include_str!(concat!("../release-notes/v", env!("CARGO_PKG_VERSION"), ".md"));
+/// Beta builds are numbered from the release they build on, such as 1.0.0.012, which the workflow passes in.
+const VERSION: &str = match option_env!("NOVA_VERSION") { Some(v) => v, None => env!("CARGO_PKG_VERSION") };
+
+/// Release notes without their title and list marks.
+fn plain(notes: &str) -> String {
+    notes.lines().filter(|l| !l.starts_with('#')).map(|l| l.trim_start_matches("- ")).collect::<Vec<_>>().join("\n").trim().into()
+}
 
 fn main() -> Result<(), slint::PlatformError> {
     let mut args = std::env::args().skip(1);
@@ -37,7 +45,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 std::process::exit(done.err().map_or(0, |why| why as i32));
             }
             Some("--install") => report(update::install()),
-            _ if !update::at_home() => report(update::install()),
+            _ if !update::at_home() => report(update::set_up()),
             other => return app::run(other == Some("--quiet")),
         }
         Ok(())

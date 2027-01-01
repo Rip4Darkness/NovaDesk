@@ -18,10 +18,13 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - A label that changes blends in place inside a fixed slot. Text never jumps, moves or vanishes.
 - Call controls are small round icon buttons: mute and deafen on the left with space between, red leave alone on the right.
 - Mute and deafen follow Discord: deafen also mutes, unmuting while deafened also undeafens, and undeafening leaves you muted only if you were muted before.
+- The PC page is a small Task Manager: a box each for processor, memory, graphics card and video memory, with a filled line graph. It never lists programs.
 - Music follows Spotify: artwork on the left, bare icons around one filled round play button, and the seek bar underneath. An active shuffle or repeat takes the accent colour and a dot.
 
 ## The app window
 
+- Every panel is made of cards: related rows share one rounded box with thin lines between them. Shortcuts are drawn as separate keys, and looks and themes as small pictures.
+- The notch has a gear at its far right that opens this window. Opening the notch is a click by default, or resting the mouse on it with "Open on hover".
 - A sidebar with Notch, Alerts, Keybinds, Themes, Connections, General and Updates. It must stay simple.
 - It has its own header with minimise, square and X on the right, drawn in the theme, and rounded corners (8 px, the same as Windows 11 uses) that go square when maximised. Dragging the header moves the window and double-clicking it maximises.
 - Keybinds work like in Jarvis: press the keys in a dialog, taken keys are refused, each one has its own Reset. Each also has an on/off switch and keeps its keys while it is off.

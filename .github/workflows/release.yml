@@ -1,39 +1,49 @@
-name: Build and publish Nova Desk release
+name: Versioned Windows release
 
+# Push a branch such as release/v1.0.0. It publishes NovaDesk-Setup-v1.0.0.exe, tags it and moves main to it.
 on:
   push:
-    tags:
-      - "v*"
+    branches: ["release/v[0-9]*"]
 
 permissions:
   contents: write
 
 jobs:
   release:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Confirm tag matches app version
-        shell: pwsh
+      - name: Check the version and its notes
         run: |
-          $source = Get-Content NovaDeskApp.cs -Raw
-          if ($source -notmatch 'AppVersion = "([0-9]+\.[0-9]+\.[0-9]+)"') { throw "AppVersion was not found." }
-          $appVersion = $Matches[1]
-          $tagVersion = $env:GITHUB_REF_NAME.TrimStart('v')
-          if ($tagVersion -ne $appVersion) { throw "Tag v$tagVersion does not match AppVersion $appVersion." }
+          set -euo pipefail
+          tag=${GITHUB_REF_NAME#release/}
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected release/vX.Y.Z"; exit 1; }
+          grep -qx "version = \"${tag#v}\"" Cargo.toml || { echo "Cargo.toml has another version"; exit 1; }
+          test -s "release-notes/$tag.md"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
 
-      - name: Build app and installer
-        shell: cmd
+      - name: Build
         run: |
-          call "Build Nova Desk.cmd"
-          if errorlevel 1 exit /b 1
-          call "Build Nova Desk Installer.cmd"
-          if errorlevel 1 exit /b 1
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y mingw-w64 libfontconfig1-dev
+          rustup target add x86_64-pc-windows-gnu
+          cargo test --locked
+          cargo build --locked --release --target x86_64-pc-windows-gnu
+          cp target/x86_64-pc-windows-gnu/release/nova-desk.exe "NovaDesk-Setup-$TAG.exe"
+          # The same program under a name that never changes. Without a version in its name it fetches the newest one.
+          cp "NovaDesk-Setup-$TAG.exe" NovaDesk-Setup.exe
 
-      - name: Publish release installer
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME ../NovaDesk-Setup.exe --title $env:GITHUB_REF_NAME --generate-notes
+      - name: Publish
+        run: |
+          set -euo pipefail
+          notes="release-notes/$TAG.md"
+          title=$(head -n 1 "$notes" | tr -d '\r')
+          gh release create "$TAG" "NovaDesk-Setup-$TAG.exe" NovaDesk-Setup.exe --target "$GITHUB_SHA" --title "${title#\# }" --notes-file "$notes" --latest
+          # The version is out, so its rolling beta is done.
+          gh release delete "$TAG-beta" --cleanup-tag --yes || true
+          # Fast-forward only: GitHub refuses if main has commits that the release lacks.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false

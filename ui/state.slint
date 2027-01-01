@@ -7,11 +7,13 @@ export struct Mix { name: string, value: float }
 export struct ShelfFile { name: string, tint: color, has-icon: bool, icon: image }
 export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool }
 export struct Display { name: string, size: string, wide: float, tall: float }
-export struct Bind { id: string, name: string, keys: string, changed: bool, on: bool }
+export struct Reading { title: string, detail: string, value: int, line: string, area: string }
+export struct Bind { id: string, name: string, keys: string, caps: [string], changed: bool, on: bool }
 
 export global Settings {
     in-out property <bool> show: true;
     in-out property <bool> games: true;
+    in-out property <bool> hover: false; // open when the mouse rests on it, without a click
     in-out property <int> shape: 0; // 0 dock, 1 island, 2 both
     in-out property <int> display: 0;
     in-out property <float> stay: 5;
@@ -83,11 +85,7 @@ export global App {
     in property <bool> clip-ready: false;
     in property <[AppItem]> apps;
     in property <bool> apps-loading: false;
-    in property <int> cpu: 0;
-    in property <int> memory: 0;
-    in property <string> memory-detail: "";
-    in property <[float]> cpu-bars;
-    in property <[float]> memory-bars;
+    in property <[Reading]> gauges;
     in property <[Game]> games;
     // The app window
     in-out property <string> panel: "notch";
@@ -165,7 +163,9 @@ export global App {
     callback check-updates;
     callback export-settings;
     callback import-settings;
+    callback open-settings;
     callback close-window;
+    callback minimize-window;
     callback drag-window;
     callback wants-keyboard;
     callback tap;

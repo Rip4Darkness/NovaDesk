@@ -7,6 +7,7 @@ use std::{collections::{BTreeMap, BTreeSet}, fs, io, path::{Path, PathBuf}};
 pub struct Data {
     pub show: bool,
     pub games: bool,
+    pub hover: bool,
     pub shape: i32,
     /// The display's own id, so it is still right after monitors are unplugged or reordered.
     pub display: String,
@@ -34,7 +35,7 @@ pub struct Data {
 impl Default for Data {
     fn default() -> Self {
         Data {
-            show: true, games: true, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
+            show: true, games: true, hover: false, shape: 0, display: String::new(), stay: 5.0, small: 100.0, big: 100.0,
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, theme: 2, welcomed: false,
             binds: BTreeMap::new(), binds_off: BTreeSet::new(),

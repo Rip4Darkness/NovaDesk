@@ -1,0 +1,58 @@
+name: Beta build
+
+# Every push to a branch such as dev/v1.0.0 replaces the rolling prerelease v1.0.0-beta.
+# People with "Beta builds" switched on get it from there.
+on:
+  push:
+    branches: ["dev/v[0-9]*"]
+    paths-ignore: ["context/**", ".claude/**", ".agents/**", "AGENTS.md", "CLAUDE.md", "README.md", "tests/**", "tools/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta-build
+  cancel-in-progress: true
+
+jobs:
+  beta:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Number the build
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#dev/}-beta"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta$ ]] || { echo "Expected dev/vX.Y.Z"; exit 1; }
+          # Numbered from the release it builds on: 1.0.0.001, 1.0.0.002 and so on. Before the first release, from 0.9.0.
+          if base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' HEAD 2>/dev/null); then
+            range="$base..HEAD"
+          else
+            base=v0.9.0 range=HEAD
+          fi
+          version=$(printf '%s.%03d' "${base#v}" "$(git rev-list --count "$range")")
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "NOVA_VERSION=$version" >> "$GITHUB_ENV"
+          git log --no-merges -n 30 --format='- %s' "$range" -- src ui assets > beta-notes.md
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y mingw-w64 libfontconfig1-dev
+          rustup target add x86_64-pc-windows-gnu
+          cargo test --locked
+          cargo build --locked --release --target x86_64-pc-windows-gnu
+          cp target/x86_64-pc-windows-gnu/release/nova-desk.exe "NovaDesk-Setup-v$NOVA_VERSION.exe"
+
+      - name: Replace the beta prerelease
+        run: |
+          set -euo pipefail
+          gh release delete "$TAG" --cleanup-tag --yes || true
+          gh release create "$TAG" "NovaDesk-Setup-v$NOVA_VERSION.exe" --target "$GITHUB_SHA" --prerelease --latest=false --title "Nova Desk v$NOVA_VERSION beta" --notes-file beta-notes.md

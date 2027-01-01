@@ -4,8 +4,9 @@ import { NotchWindow } from "notch.slint";
 import { DeskWindow } from "window.slint";
 
 export component Tray inherits SystemTrayIcon {
-    in property <bool> on-light;
-    icon: on-light ? @image-url("../assets/tray-black.svg") : @image-url("../assets/tray-white.svg");
+    // Drawn for each size the tray can have, because Windows shrinks a large picture badly.
+    in property <int> size: 16;
+    icon: size <= 16 ? @image-url("../assets/tray-16.png") : size <= 20 ? @image-url("../assets/tray-20.png") : size <= 24 ? @image-url("../assets/tray-24.png") : @image-url("../assets/tray-32.png");
     tooltip: "Nova Desk";
     callback open;
     callback quit;

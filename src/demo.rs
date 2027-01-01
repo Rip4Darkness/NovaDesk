@@ -57,20 +57,20 @@ fn fill(app: &App) {
     app.set_files(list(vec![file("slides.pdf", 0xffe06060), file("notes.txt", 0xff6090e0)]));
     let item = |n: &str, tint: u32| AppItem { name: n.into(), initial: n[..1].into(), tint: Color::from_argb_encoded(tint), has_icon: false, icon: Image::default() };
     app.set_apps(list(vec![item("Notepad", 0xff5b8def), item("Paint", 0xffe08a4f), item("Calculator", 0xff58b57a), item("Spotify", 0xff1db954)]));
-    app.set_cpu(23);
-    app.set_memory(61);
-    app.set_memory_detail("9.8 of 16 GB".into());
-    let bars = |s: f32| list((0..20).map(|i| 20.0 + 15.0 * ((i as f32 * s).sin() + 1.0)).collect::<Vec<f32>>());
-    app.set_cpu_bars(bars(0.7));
-    app.set_memory_bars(bars(0.2));
+    let gauge = |title: &str, detail: &str, base: f32, swing: f32| {
+        let values: Vec<f32> = (0..gauge::KEEP).map(|i| base + swing * ((i as f32 * 0.35).sin() + (i as f32 * 1.3).sin() * 0.5)).collect();
+        let (line, area) = gauge::graph(&values);
+        Reading { title: title.into(), detail: detail.into(), value: values[values.len() - 1] as i32, line: line.into(), area: area.into() }
+    };
+    app.set_gauges(list(vec![gauge("Processor", "Example Core 7 1234", 30.0, 14.0), gauge("Memory", "9.8 of 16 GB", 61.0, 2.0), gauge("Graphics card", "Example Graphics 4000", 55.0, 22.0), gauge("Video memory", "3.4 of 8 GB", 42.0, 4.0)]));
     let game = |n: &str, d: &str, tint: u32| Game { name: n.into(), detail: d.into(), tint: Color::from_argb_encoded(tint), has_cover: false, cover: Image::default(), starting: false };
     app.set_games(list(vec![game("Example Game", "42 hours", 0xff44617b), game("Other Game", "7 hours", 0xff7b4461)]));
     let screen = |n: &str, s: &str, w, t| Display { name: n.into(), size: s.into(), wide: w, tall: t };
     app.set_displays(list(vec![screen("Big screen", "2560 x 1440", 80.0, 45.0), screen("Side screen", "1920 x 1080", 60.0, 34.0), screen("Laptop", "1920 x 1200", 60.0, 38.0)]));
-    app.set_binds(list(crate::keys::ALL.iter().enumerate().map(|(i, b)| Bind { id: b.0.into(), name: b.1.into(), keys: b.2.into(), changed: i == 1, on: i != 3 }).collect()));
+    app.set_binds(list(crate::keys::ALL.iter().enumerate().map(|(i, b)| Bind { id: b.0.into(), name: b.1.into(), keys: b.2.into(), caps: list(b.2.split(" + ").map(Into::into).collect()), changed: i == 1, on: i != 3 }).collect()));
     app.set_bind_name("Mute".into());
-    app.set_version(env!("CARGO_PKG_VERSION").into());
-    app.set_notes(crate::NOTES.replace("- ", "").trim().into());
+    app.set_version(VERSION.into());
+    app.set_notes(plain(NOTES).into());
     app.set_update_text("Nova Desk is up to date".into());
     app.set_installed_in("Documents\\nova-desk".into());
 }
@@ -122,6 +122,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
         let has = |k: &str| extras.split(',').any(|e| e == k);
         let number = |k: &str| extras.split(',').find_map(|e| e.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
         for app in [n.global::<App>(), d.global::<App>()] {
+            app.set_look(if has("none") { -1 } else { 1 });
             app.set_jarvis_open(has("jarvis"));
             app.set_in_call(has("call"));
             app.set_bind_open(has("dialog"));
