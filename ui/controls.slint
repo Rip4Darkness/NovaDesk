@@ -1,0 +1,338 @@
+import { Theme, Palette } from "theme.slint";
+
+export component Icon inherits Image {
+    in property <length> size: 20px;
+    in property <brush> ink: Theme.ink;
+    width: size;
+    height: size;
+    colorize: ink;
+}
+
+export component Txt inherits Text {
+    in property <bool> quiet;
+    color: quiet ? Theme.sub : Theme.ink;
+    font-size: 15px;
+    vertical-alignment: center;
+}
+
+// The base of every button: dips on press, springs back, and brightens on hover. Nothing inside ever moves on its own.
+export component Press inherits Rectangle {
+    in property <string> label;
+    in property <brush> tint: Theme.ink;
+    in property <bool> sinks: true;
+    in property <bool> glows: true;
+    in property <length> radius: self.height / 2;
+    in property <bool> ring: false;
+    in property <bool> checkable: false;
+    in property <bool> checked: false;
+    out property <bool> has-hover: ta.has-hover;
+    out property <bool> pressed: ta.pressed;
+    callback clicked;
+    callback key(KeyEvent) -> bool;
+
+    border-radius: radius;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-checkable: checkable;
+    accessible-checked: checked;
+    accessible-action-default => { root.clicked(); }
+    transform-scale: ta.pressed && sinks ? 0.96 : 1;
+    animate transform-scale {
+        duration: ta.pressed ? Theme.press : Theme.release;
+        easing: ta.pressed ? Theme.settle : Theme.spring;
+    }
+    animate background { duration: Theme.fade; easing: Theme.settle; }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (root.key(e)) { return accept; }
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    Rectangle {
+        border-radius: root.border-radius;
+        background: root.tint;
+        opacity: !root.glows ? 0 : ta.pressed ? 0.15 : ta.has-hover ? 0.08 : 0;
+        animate opacity { duration: Theme.fade; easing: Theme.settle; }
+    }
+    if root.ring || fs.has-focus: Rectangle {
+        x: -4px; y: -4px;
+        width: parent.width + 8px; height: parent.height + 8px;
+        border-radius: root.border-radius + 4px;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    @children
+}
+
+// Two labels share one fixed slot and blend in place, so a word never jumps when it changes.
+export component Swap inherits Rectangle {
+    in property <bool> on;
+    in property <string> off-text;
+    in property <string> on-text;
+    in property <brush> ink: Theme.ink;
+    in property <length> size: 15px;
+    in property <int> weight: 600;
+    preferred-width: max(a.preferred-width, b.preferred-width);
+    preferred-height: a.preferred-height;
+    a := Text {
+        text: root.off-text; color: root.ink; font-size: root.size; font-weight: root.weight;
+        horizontal-alignment: center; vertical-alignment: center;
+        width: 100%; height: 100%;
+        opacity: root.on ? 0 : 1;
+        animate opacity { duration: Theme.fade; easing: ease-in-out-sine; }
+    }
+    b := Text {
+        text: root.on-text; color: root.ink; font-size: root.size; font-weight: root.weight;
+        horizontal-alignment: center; vertical-alignment: center;
+        width: 100%; height: 100%;
+        opacity: root.on ? 1 : 0;
+        animate opacity { duration: Theme.fade; easing: ease-in-out-sine; }
+    }
+}
+
+export component TextButton inherits Press {
+    in property <string> text;
+    in property <string> on-text: text;
+    in property <bool> on;
+    in property <bool> primary;
+    in property <length> size: 15px;
+    in property <length> pad: 20px;
+    in property <int> weight: 600;
+    label: on ? on-text : text;
+    height: 44px;
+    width: s.preferred-width + 2 * pad;
+    background: primary ? Theme.accent : Theme.fill;
+    tint: primary ? Theme.accent-ink : Theme.ink;
+    s := Swap {
+        width: 100%; height: 100%;
+        on: root.on; off-text: root.text; on-text: root.on-text;
+        ink: root.tint; size: root.size; weight: root.weight;
+    }
+}
+
+export component RoundButton inherits Press {
+    in property <image> icon;
+    in property <length> glyph: 20px;
+    in property <brush> fill: Theme.fill;
+    in property <brush> ink: Theme.ink;
+    width: 44px;
+    height: 44px;
+    background: fill;
+    tint: ink;
+    Icon { source: root.icon; size: root.glyph; ink: root.ink; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+}
+
+// A round icon button that fills in and crosses its icon out while it is on.
+export component CrossButton inherits Press {
+    in property <image> icon;
+    in property <bool> on;
+    width: 44px;
+    height: 44px;
+    background: on ? Theme.ink : Theme.fill;
+    tint: on ? Theme.top : Theme.ink;
+    property <brush> ink: on ? Theme.top : Theme.ink;
+    animate ink { duration: Theme.fade; easing: Theme.settle; }
+    Icon { source: root.icon; ink: root.ink; x: 12px; y: 12px; }
+    Path {
+        x: 12px; y: 12px; width: 20px; height: 20px;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.ink; stroke-width: 1.5px;
+        property <float> reach: root.on ? 1 : 0;
+        animate reach { duration: 240ms; easing: Theme.settle; }
+        visible: reach > 0.01;
+        MoveTo { x: 4; y: 4; }
+        LineTo { x: 4 + 16 * reach; y: 4 + 16 * reach; }
+    }
+}
+
+// Two icons in one spot: one shrinks and turns away as the other arrives.
+export component MorphIcon inherits Rectangle {
+    in property <bool> on;
+    in property <image> off-icon;
+    in property <image> on-icon;
+    in property <brush> ink;
+    in property <length> size: 20px;
+    width: size;
+    height: size;
+    property <float> t: on ? 1 : 0;
+    animate t { duration: Theme.release; easing: Theme.settle; }
+    Icon { source: root.off-icon; size: root.size; ink: root.ink; opacity: 1 - root.t; transform-scale: 1 - 0.55 * root.t; transform-rotation: root.t * 50deg; }
+    Icon { source: root.on-icon; size: root.size; ink: root.ink; opacity: root.t; transform-scale: 0.45 + 0.55 * root.t; transform-rotation: (root.t - 1) * 50deg; }
+}
+
+export component Toggle inherits Rectangle {
+    in property <bool> on;
+    in property <bool> lit;
+    width: 46px;
+    height: 26px;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: on ? Theme.on-edge : Theme.off-edge;
+    background: on ? (lit ? Theme.on-hover : Theme.on-track) : (lit ? Theme.off-hover : Theme.off-track);
+    animate background, border-color { duration: 140ms; }
+    Rectangle {
+        width: 18px; height: 18px; border-radius: 9px; y: 4px;
+        x: root.on ? 24px : 4px;
+        background: root.on ? Theme.on-thumb : Theme.off-thumb;
+        animate x { duration: 160ms; easing: Theme.settle; }
+        animate background { duration: 140ms; }
+    }
+}
+
+export component SwitchRow inherits Press {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> on;
+    label: title;
+    checkable: true;
+    checked: on;
+    sinks: false;
+    height: 55px;
+    radius: 14px;
+    Txt { x: 12px; y: 9px; text: root.title; font-weight: 500; }
+    Txt { x: 12px; y: 30px; text: root.detail; font-size: 13px; quiet: true; }
+    Toggle { on: root.on; lit: root.has-hover; x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2; }
+}
+
+export component Slide inherits Rectangle {
+    in property <float> min: 0;
+    in property <float> max: 100;
+    in property <float> step: 1;
+    in property <float> value;
+    in property <string> label;
+    callback moved(float);
+    height: 20px;
+    property <float> part: clamp((value - min) / (max - min), 0, 1);
+    function put(x: length) {
+        root.moved(clamp(round((min + clamp((x - 10px) / (root.width - 20px), 0, 1) * (max - min)) / step) * step, min, max));
+    }
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: value;
+    accessible-value-minimum: min;
+    accessible-value-maximum: max;
+    accessible-value-step: step;
+    accessible-action-increment => { root.moved(Math.min(root.max, root.value + root.step)); }
+    accessible-action-decrement => { root.moved(Math.max(root.min, root.value - root.step)); }
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.moved(Math.min(root.max, root.value + root.step)); return accept; }
+            if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.moved(Math.max(root.min, root.value - root.step)); return accept; }
+            return reject;
+        }
+    }
+    Rectangle { y: 7px; height: 6px; width: 100%; border-radius: 3px; background: Theme.fill; }
+    Rectangle { x: 0; y: 7px; height: 6px; border-radius: 3px; width: 10px + root.part * (root.width - 20px); background: Theme.accent; }
+    Rectangle {
+        x: root.part * (root.width - 20px); y: 0;
+        width: 20px; height: 20px; border-radius: 10px;
+        background: Theme.accent;
+        border-width: fs.has-focus ? 3px : 0px;
+        border-color: Theme.ink;
+        transform-scale: ta.pressed ? 0.94 : ta.has-hover ? 1.1 : 1;
+        animate transform-scale { duration: Theme.fade; easing: Theme.spring; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.put(self.mouse-x); } }
+        moved => { if (self.pressed) { root.put(self.mouse-x); } }
+    }
+}
+
+export component SlideRow inherits Rectangle {
+    in property <string> title;
+    in property <string> shown;
+    in property <float> min;
+    in property <float> max;
+    in property <float> step;
+    in property <float> value;
+    callback moved(float);
+    height: 48px;
+    Txt { x: 12px; y: 0; text: root.title; font-weight: 500; }
+    Txt { x: parent.width - self.width - 12px; y: 0; text: root.shown; quiet: true; }
+    Slide {
+        x: 12px; y: 27px; width: parent.width - 24px;
+        label: root.title; min: root.min; max: root.max; step: root.step; value: root.value;
+        moved(v) => { root.moved(v); }
+    }
+}
+
+export component Segment inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    in property <length> cell: 76px;
+    callback picked(int);
+    width: cell * options.length;
+    height: 36px;
+    border-radius: 18px;
+    background: Theme.fill;
+    Rectangle {
+        width: root.cell; height: 36px; border-radius: 18px;
+        x: root.index * root.cell;
+        background: Theme.accent;
+        animate x { duration: 380ms; easing: Theme.glide; }
+    }
+    for option[i] in root.options: Press {
+        x: i * root.cell; width: root.cell; height: 36px;
+        glows: false;
+        label: option;
+        checked: root.index == i;
+        clicked => { root.picked(i); }
+        Text {
+            text: option; font-size: 14px; font-weight: 500;
+            color: root.index == i ? Theme.accent-ink : Theme.ink;
+            animate color { duration: Theme.fade; }
+            horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%;
+        }
+    }
+}
+
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> hint;
+    in property <length> pad: 20px;
+    callback accepted(string);
+    callback edited(string);
+    callback wants-keyboard;
+    height: 44px;
+    border-radius: self.height / 2;
+    background: Theme.fill;
+    clip: true;
+    public function grab() { input.focus(); }
+    Text {
+        x: root.pad; width: parent.width - 2 * root.pad; height: 100%;
+        text: root.hint; color: Theme.sub; font-size: 15px; vertical-alignment: center; overflow: elide;
+        visible: input.text == "";
+    }
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { root.wants-keyboard(); input.focus(); }
+    }
+    input := TextInput {
+        x: root.pad; width: parent.width - 2 * root.pad; height: 100%;
+        color: Theme.ink; font-size: 15px; vertical-alignment: center; single-line: true;
+        selection-background-color: Theme.accent; selection-foreground-color: Theme.accent-ink;
+        accessible-label: root.hint;
+        accepted => { root.accepted(self.text); }
+        edited => { root.edited(self.text); }
+        changed has-focus => { if (self.has-focus) { root.wants-keyboard(); } }
+    }
+}
+
+// Fades its content in and lifts it a few pixels when a page opens.
+export component Enter inherits Rectangle {
+    property <bool> here;
+    init => { here = true; }
+    opacity: here ? 1 : 0;
+    property <length> lift: here ? 0px : 6px;
+    animate opacity, lift { duration: 280ms; easing: Theme.settle; }
+    Rectangle { y: root.lift; width: 100%; height: 100%; @children }
+}

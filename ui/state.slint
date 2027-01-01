@@ -1,0 +1,142 @@
+// Everything Rust writes into the interface, and every action the interface asks Rust for.
+export struct Person { name: string, initial: string, tint: color, speaking: bool, has-face: bool, face: image }
+export struct Task { text: string, at: string, done: bool }
+export struct ClipItem { text: string, copied: bool }
+export struct AppItem { name: string, initial: string, tint: color, has-icon: bool, icon: image }
+export struct Mix { name: string, value: float }
+export struct ShelfFile { name: string, tint: color, has-icon: bool, icon: image }
+export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool }
+export struct Display { name: string, size: string, wide: float, tall: float }
+export struct Bind { id: string, name: string, keys: string, recording: bool }
+
+export global Settings {
+    in-out property <bool> show: true;
+    in-out property <bool> games: true;
+    in-out property <int> shape: 0; // 0 dock, 1 island, 2 both
+    in-out property <int> display: 0;
+    in-out property <float> stay: 5;
+    in-out property <float> small: 100;
+    in-out property <float> big: 100;
+    in-out property <bool> calls: true;
+    in-out property <bool> messages: true;
+    in-out property <bool> reminders: true;
+    in-out property <bool> boot: false;
+    in-out property <bool> tray: true;
+    in-out property <bool> sounds: false;
+    in-out property <bool> beta: false;
+    in-out property <bool> jarvis: true;
+    in-out property <bool> discord: true;
+    in-out property <bool> steam: true;
+}
+
+export global App {
+    // The notch
+    in-out property <string> view: "rest";
+    in property <bool> playing-game: false;
+    in property <bool> tucked: false; // slid off the screen
+    in property <string> time: "";
+    // Calls
+    in property <bool> in-call: false;
+    in property <bool> call-ready: false;
+    in property <string> call-name: "";
+    in property <string> call-time: "";
+    in property <string> call-hint: "";
+    in property <[Person]> people;
+    in property <bool> muted: false;
+    in property <bool> deafened: false;
+    in property <string> caller: "";
+    in property <string> caller-initial: "";
+    in property <string> message: "";
+    in property <string> reminder: "";
+    in property <string> reminder-at: "";
+    // Jarvis
+    in property <bool> jarvis-open: false;
+    in property <bool> jarvis-ready: false;
+    // The Jarvis tile and page are only there while Jarvis is open on this PC.
+    out property <bool> show-jarvis: Settings.jarvis && jarvis-open;
+    in property <string> asked: "";
+    in property <string> answer: "";
+    // Music
+    in property <bool> has-song: false;
+    in property <string> song: "";
+    in property <string> artist: "";
+    in property <bool> has-cover: false;
+    in property <image> cover;
+    in property <bool> playing: false;
+    in property <bool> shuffle: false;
+    in property <bool> repeat: false;
+    in property <float> song-part: 0;
+    in property <string> song-at: "";
+    in property <string> song-length: "";
+    // Everything else
+    in property <[Mix]> mix;
+    in property <[int]> clock: [2, 5, 0, 0];
+    in property <bool> timer-on: false;
+    in property <[Task]> tasks;
+    in property <[ClipItem]> clips;
+    in property <bool> clips-paused: false;
+    in property <[ShelfFile]> files;
+    in property <bool> clip-ready: false;
+    in property <[AppItem]> apps;
+    in property <bool> apps-loading: false;
+    in property <int> cpu: 0;
+    in property <int> memory: 0;
+    in property <string> memory-detail: "";
+    in property <[float]> cpu-bars;
+    in property <[float]> memory-bars;
+    in property <[Game]> games;
+    // The app window
+    in-out property <string> panel: "notch";
+    in-out property <bool> welcome: false;
+    in property <[Display]> displays;
+    in property <[Bind]> binds;
+    in property <string> bind-note: "";
+    in property <string> answer-keys: "";
+    in property <string> version: "";
+    in property <string> update-text: "";
+    in property <string> installed-in: "";
+    in property <bool> update-ready: false;
+    in property <string> file-note: "One file, for moving to a new PC";
+
+    callback open-view(string);
+    callback answer-call;
+    callback decline-call;
+    callback leave-call;
+    callback join-call;
+    callback toggle-mute;
+    callback toggle-deafen;
+    callback ask(string);
+    callback play-pause;
+    callback next-song;
+    callback toggle-shuffle;
+    callback toggle-repeat;
+    callback seek(float);
+    callback previous-song;
+    callback set-volume(int, float);
+    callback toggle-timer;
+    callback reset-timer;
+    callback toggle-task(int);
+    callback add-task(string);
+    callback snooze;
+    callback finish-reminder;
+    callback copy-clip(int);
+    callback pause-clips;
+    callback open-file(int);
+    callback save-clip;
+    callback find-app(string);
+    callback open-app(int);
+    callback play-game(int);
+    callback settings-changed;
+    callback size-changed(bool);
+    callback shape-changed;
+    callback preview(string);
+    callback record-bind(string);
+    callback bind-key(string, bool, bool, bool) -> bool;
+    callback pick-theme(int);
+    callback check-updates;
+    callback export-settings;
+    callback import-settings;
+    callback close-window;
+    callback drag-window;
+    callback wants-keyboard;
+}

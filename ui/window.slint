@@ -1,0 +1,251 @@
+import { Theme, Palette } from "theme.slint";
+import { Icon, Txt, Press, Swap, TextButton, Toggle, SwitchRow, SlideRow, Segment } from "controls.slint";
+import { App, Settings, Display, Bind } from "state.slint";
+
+component Rail inherits Press {
+    in property <string> id;
+    in property <string> name;
+    in property <image> icon;
+    label: name;
+    width: 172px;
+    height: 40px;
+    glows: false;
+    checked: App.panel == id;
+    opacity: App.panel == id || self.has-hover ? 1 : 0.72;
+    animate opacity { duration: Theme.fade; easing: Theme.settle; }
+    clicked => { App.panel = id; }
+    Icon { source: root.icon; size: 18px; x: 14px; y: 11px; }
+    Txt { x: 44px; height: 100%; text: root.name; font-weight: 500; }
+}
+
+// Panels stay loaded and cross-fade, so switching never blinks.
+component Panel inherits Rectangle {
+    in property <string> id;
+    in property <string> name;
+    property <bool> here: App.panel == id;
+    opacity: here ? 1 : 0;
+    visible: self.opacity > 0;
+    property <length> lift: here ? 0px : 6px;
+    animate opacity { duration: here ? 200ms : 120ms; easing: Theme.settle; }
+    animate lift { duration: 280ms; easing: Theme.settle; }
+    Txt { x: 12px; y: 0; height: 26px; text: root.name; font-size: 20px; font-weight: 600; accessible-role: text; }
+    Rectangle { y: 40px + root.lift; height: parent.height - 40px; width: 100%; @children }
+}
+
+component Swatch inherits Press {
+    in property <Palette> look;
+    in property <bool> chosen;
+    ring: chosen;
+    label: look.name;
+    background: @linear-gradient(160deg, look.top 0%, look.mid 30%, look.bot 100%);
+    border-width: 1px;
+    border-color: Theme.line;
+    tint: look.ink;
+}
+
+component LinkRow inherits Rectangle {
+    in property <string> name;
+    in property <string> detail;
+    in property <bool> on;
+    callback flip;
+    height: 55px;
+    @children
+    SwitchRow { x: 60px; width: parent.width - 60px; title: root.name; detail: root.detail; on: root.on; clicked => { root.flip(); } }
+}
+
+component NotchPanel inherits Rectangle {
+    SwitchRow { y: 0; title: "Show the notch"; detail: "Turn it off and only this window stays"; on: Settings.show; clicked => { Settings.show = !Settings.show; App.settings-changed(); } }
+    SwitchRow { y: 55px; title: "Show over games"; detail: "Your mouse ignores it while you play"; on: Settings.games; clicked => { Settings.games = !Settings.games; App.settings-changed(); } }
+    Rectangle {
+        y: 115px; height: 36px;
+        Txt { x: 12px; height: 100%; text: "Shape"; font-weight: 500; }
+        Segment { x: parent.width - self.width - 12px; options: ["Dock", "Island", "Both"]; index: Settings.shape; picked(i) => { Settings.shape = i; App.shape-changed(); App.settings-changed(); } }
+    }
+    Rectangle {
+        y: 161px; height: 60px;
+        Txt { x: 12px; y: 12px; text: "Display"; font-weight: 500; }
+        Txt { x: 12px; y: 33px; width: 300px; overflow: elide; font-size: 13px; quiet: true;
+            text: App.displays[Settings.display].name + ", " + App.displays[Settings.display].size; }
+        HorizontalLayout {
+            x: parent.width - self.preferred-width - 12px; width: self.preferred-width; height: 60px; spacing: 6px;
+            for display[i] in App.displays: VerticalLayout {
+                alignment: end;
+                Press {
+                    property <bool> chosen: Settings.display == i;
+                    width: display.wide * 1px; height: display.tall * 1px; radius: 8px;
+                    label: "Display " + (i + 1) + ", " + display.name + ", " + display.size;
+                    checked: chosen;
+                    background: chosen ? Theme.accent : Theme.fill;
+                    clicked => { Settings.display = i; App.settings-changed(); }
+                    Rectangle {
+                        y: 0; width: 14px; height: 4px; border-bottom-left-radius: 4px; border-bottom-right-radius: 4px;
+                        background: Theme.accent-ink; opacity: parent.chosen ? 1 : 0;
+                        animate opacity { duration: Theme.fade; }
+                    }
+                    Text { text: i + 1; font-size: 14px; font-weight: 600; color: parent.chosen ? Theme.accent-ink : Theme.ink; }
+                }
+            }
+        }
+    }
+    SlideRow { y: 229px; title: "Stay open for"; shown: Settings.stay == 1 ? "1 second" : Settings.stay + " seconds"; min: 0.25; max: 30; step: 0.25; value: Settings.stay; moved(v) => { Settings.stay = v; App.settings-changed(); } }
+    SlideRow { y: 289px; title: "Small notch size"; shown: Settings.small + "%"; min: 80; max: 150; step: 5; value: Settings.small; moved(v) => { Settings.small = v; App.size-changed(false); App.settings-changed(); } }
+    SlideRow { y: 349px; title: "Open notch size"; shown: Settings.big + "%"; min: 60; max: 150; step: 5; value: Settings.big; moved(v) => { Settings.big = v; App.size-changed(true); App.settings-changed(); } }
+}
+
+component AlertsPanel inherits Rectangle {
+    SwitchRow { y: 0; title: "Incoming calls"; detail: "Drop down when someone rings"; on: Settings.calls; clicked => { Settings.calls = !Settings.calls; App.settings-changed(); } }
+    SwitchRow { y: 59px; title: "Message previews"; detail: "Show who sent it and what they said"; on: Settings.messages; clicked => { Settings.messages = !Settings.messages; App.settings-changed(); } }
+    SwitchRow { y: 118px; title: "Reminders"; detail: "Drop down when one is due"; on: Settings.reminders; clicked => { Settings.reminders = !Settings.reminders; App.settings-changed(); } }
+    Txt { x: 12px; y: 191px; text: "See what one looks like"; font-size: 14px; quiet: true; }
+    HorizontalLayout {
+        x: 12px; y: 220px; height: 40px; spacing: 10px; alignment: start;
+        for kind in [{ name: "Call", id: "ring" }, { name: "Message", id: "note" }, { name: "Reminder", id: "due" }]:
+            TextButton { height: 40px; size: 14px; pad: 16px; weight: 500; text: kind.name; clicked => { App.preview(kind.id); } }
+    }
+}
+
+component KeysPanel inherits Rectangle {
+    for bind[i] in App.binds: Rectangle {
+        y: i * 52px; height: 48px;
+        Txt { x: 12px; height: 100%; text: bind.name; font-weight: 500; }
+        Press {
+            x: parent.width - self.width - 12px; y: 4px; width: 144px; height: 40px; background: Theme.fill;
+            ring: bind.recording;
+            label: bind.name + ", " + (bind.recording ? "press the new keys" : bind.keys + ", click to change");
+            clicked => { App.record-bind(bind.id); catch.focus(); }
+            Swap { width: 100%; height: 100%; size: 14px; weight: 500; off-text: bind.keys; on-text: "Press keys"; on: bind.recording; }
+        }
+    }
+    catch := FocusScope {
+        focus-on-click: false;
+        width: 0; height: 0;
+        key-pressed(e) => { return App.bind-key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift) ? accept : reject; }
+    }
+    Txt { x: 12px; y: App.binds.length * 52px + 12px; text: App.bind-note; font-size: 14px; quiet: true; }
+}
+
+component ThemesPanel inherits Rectangle {
+    for look[i] in Theme.all: Swatch {
+        x: 12px + mod(i, 2) * ((parent.width - 36px) / 2 + 12px); y: floor(i / 2) * 72px;
+        width: (parent.width - 36px) / 2; height: 60px; radius: 16px;
+        look: look; chosen: Theme.index == i;
+        clicked => { App.pick-theme(i); }
+        Text { x: 16px; height: 100%; text: look.name; color: look.ink; font-size: 15px; font-weight: 500; vertical-alignment: center; }
+        Rectangle { x: parent.width - 32px; width: 16px; height: 16px; border-radius: 8px; background: look.accent; }
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <image> icon;
+    width: 34px; height: 34px; border-radius: 9px;
+    Icon { source: root.icon; size: 22px; ink: #ffffff; }
+}
+
+component LinksPanel inherits Rectangle {
+    LinkRow {
+        y: 0; name: "Jarvis"; on: Settings.jarvis;
+        detail: !Settings.jarvis ? "Off. Its page is hidden" : !App.jarvis-open ? "Jarvis isn't open on this PC" : App.jarvis-ready ? "Connected. Shares its chat, clips and reminders" : "Waiting for the Nova Desk plugin in Jarvis";
+        flip => { Settings.jarvis = !Settings.jarvis; App.settings-changed(); }
+        Image { source: @image-url("icons/jarvis.svg"); x: 12px; y: 10px; width: 34px; height: 34px; }
+    }
+    LinkRow {
+        y: 63px; name: "Discord"; on: Settings.discord;
+        detail: !Settings.discord ? "Off. Calls and messages are hidden" : App.call-ready ? "Connected. Calls, mute and messages" : App.call-hint;
+        flip => { Settings.discord = !Settings.discord; App.settings-changed(); }
+        Tile { x: 12px; y: 10px; background: #5865f2; icon: @image-url("icons/discord.svg"); }
+    }
+    LinkRow {
+        y: 126px; name: "Steam"; on: Settings.steam;
+        detail: !Settings.steam ? "Off. Its page is hidden" : App.games.length == 0 ? "No Steam games found on this PC" : "Connected. Games you played recently";
+        flip => { Settings.steam = !Settings.steam; App.settings-changed(); }
+        Tile { x: 12px; y: 10px; background: #171d25; border-width: 1px; border-color: #ffffff24; icon: @image-url("icons/steam.svg"); }
+    }
+}
+
+component GeneralPanel inherits Rectangle {
+    SwitchRow { y: 0; title: "Start with Windows"; detail: "The notch is there when you sign in"; on: Settings.boot; clicked => { Settings.boot = !Settings.boot; App.settings-changed(); } }
+    SwitchRow { y: 59px; title: "Keep running when closed"; detail: "Closing this window leaves the notch up"; on: Settings.tray; clicked => { Settings.tray = !Settings.tray; App.settings-changed(); } }
+    SwitchRow { y: 118px; title: "Click sounds"; detail: "A quiet pop when you press a button"; on: Settings.sounds; clicked => { Settings.sounds = !Settings.sounds; App.settings-changed(); } }
+    Txt { x: 12px; y: 190px; text: "Your settings"; font-weight: 500; }
+    Txt { x: 12px; y: 211px; width: parent.width - 210px; overflow: elide; text: App.file-note; font-size: 13px; quiet: true; }
+    im := TextButton { x: parent.width - self.width - 12px; y: 190px; height: 40px; size: 14px; pad: 16px; weight: 500; text: "Import"; clicked => { App.import-settings(); } }
+    TextButton { x: im.x - self.width - 10px; y: 190px; height: 40px; size: 14px; pad: 16px; weight: 500; text: "Export"; clicked => { App.export-settings(); } }
+    TextButton { x: 12px; y: 252px; height: 40px; size: 14px; pad: 16px; weight: 500; text: "Show the welcome screen"; clicked => { App.welcome = true; } }
+}
+
+component UpdatesPanel inherits Rectangle {
+    Txt { x: 12px; y: 0; text: App.update-text; font-weight: 500; }
+    Txt { x: 12px; y: 22px; width: parent.width - 24px; overflow: elide; text: App.installed-in; font-size: 14px; quiet: true; }
+    TextButton { x: 12px; y: 60px; primary: App.update-ready; text: App.update-ready ? "Install and restart" : "Check for updates"; clicked => { App.check-updates(); } }
+    SwitchRow { y: 118px; title: "Beta builds"; detail: "Get new things early, with more bugs"; on: Settings.beta; clicked => { Settings.beta = !Settings.beta; App.settings-changed(); } }
+    Txt { x: 12px; y: 187px; text: "New in " + App.version; font-weight: 500; }
+    Text {
+        x: 12px; y: 214px; width: parent.width - 24px; color: Theme.sub; font-size: 14px; wrap: word-wrap;
+        text: "A notch that opens into calls, music, volume and more\nDock, island or both, in eight themes\nReminders you can snooze";
+    }
+}
+
+component Welcome inherits Rectangle {
+    opacity: App.welcome ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: Theme.fade; easing: Theme.settle; }
+    background: @linear-gradient(160deg, Theme.top 0%, Theme.mid 45%, Theme.bot 100%);
+    TouchArea { }
+    Image { source: @image-url("../assets/nova-desk.svg"); y: 58px; width: 76px; height: 76px; }
+    Txt { y: 160px; width: 100%; horizontal-alignment: center; text: "Welcome to Nova Desk"; font-size: 26px; font-weight: 600; }
+    Txt { y: 200px; width: 100%; horizontal-alignment: center; text: "It lives at the top of your screen. Pick a look to start."; quiet: true; }
+    HorizontalLayout {
+        y: 246px; height: 44px; spacing: 14px; alignment: center;
+        for look[i] in Theme.all: Swatch {
+            width: 44px; height: 44px; look: look; chosen: Theme.index == i;
+            clicked => { App.pick-theme(i); }
+            Rectangle { width: 14px; height: 14px; border-radius: 7px; background: look.accent; }
+        }
+    }
+    TextButton { x: (parent.width - self.width) / 2; y: 330px; height: 48px; pad: 32px; primary: true; text: "Get started"; clicked => { App.welcome = false; App.settings-changed(); } }
+}
+
+export component DeskWindow inherits Window {
+    title: "Nova Desk";
+    icon: @image-url("../assets/nova-desk.svg");
+    no-frame: true;
+    width: 740px;
+    height: 510px;
+    background: Theme.mid;
+    default-font-family: Theme.font;
+    default-font-size: 15px;
+    property <float> turning: Theme.turn;
+    animate turning { duration: 400ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    changed turning => { Theme.blend = clamp(1 - (Theme.turn - turning), 0, 1); }
+    Rectangle { background: @linear-gradient(160deg, Theme.top 0%, Theme.mid 45%, Theme.bot 100%); }
+    Rectangle { // title bar
+        y: 0; height: 40px;
+        TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { App.drag-window(); } } }
+        Image { source: @image-url("../assets/nova-desk.svg"); x: 18px; width: 18px; height: 18px; }
+        Txt { x: 46px; height: 100%; text: "Nova Desk"; font-size: 13px; }
+    }
+    Rectangle {
+        x: 12px; y: 50px; width: 172px; height: 304px;
+        property <int> spot: App.panel == "notch" ? 0 : App.panel == "alerts" ? 1 : App.panel == "keys" ? 2 : App.panel == "theme" ? 3 : App.panel == "links" ? 4 : App.panel == "general" ? 5 : 6;
+        Rectangle { y: parent.spot * 44px; height: 40px; border-radius: 20px; background: Theme.fill; animate y { duration: 380ms; easing: Theme.glide; } }
+        Rail { y: 0; id: "notch"; name: "Notch"; icon: @image-url("icons/notch.svg"); }
+        Rail { y: 44px; id: "alerts"; name: "Alerts"; icon: @image-url("icons/bell.svg"); }
+        Rail { y: 88px; id: "keys"; name: "Keybinds"; icon: @image-url("icons/keys.svg"); }
+        Rail { y: 132px; id: "theme"; name: "Themes"; icon: @image-url("icons/palette.svg"); }
+        Rail { y: 176px; id: "links"; name: "Connections"; icon: @image-url("icons/link.svg"); }
+        Rail { y: 220px; id: "general"; name: "General"; icon: @image-url("icons/general.svg"); }
+        Rail { y: 264px; id: "updates"; name: "Updates"; icon: @image-url("icons/update.svg"); }
+    }
+    Rectangle {
+        x: 208px; y: 54px; width: 508px; height: 446px;
+        Panel { id: "notch"; name: "Notch"; NotchPanel { } }
+        Panel { id: "alerts"; name: "Alerts"; AlertsPanel { } }
+        Panel { id: "keys"; name: "Keybinds"; KeysPanel { } }
+        Panel { id: "theme"; name: "Themes"; ThemesPanel { } }
+        Panel { id: "links"; name: "Connections"; LinksPanel { } }
+        Panel { id: "general"; name: "General"; GeneralPanel { } }
+        Panel { id: "updates"; name: "Updates"; UpdatesPanel { } }
+    }
+    Welcome { }
+    Press { x: parent.width - 48px; y: 0; width: 48px; height: 40px; radius: 0px; sinks: false; label: "Close"; clicked => { App.close-window(); } Icon { source: @image-url("icons/x.svg"); size: 16px; } }
+}

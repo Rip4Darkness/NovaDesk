@@ -1,0 +1,69 @@
+// Colours and timings shared by the notch and the app window. The eight themes match Jarvis by name.
+export struct Palette {
+    name: string,
+    top: color,
+    mid: color,
+    bot: color,
+    ink: color,
+    sub: color,
+    accent: color,
+    accent-ink: color,
+    light: bool,
+}
+
+export global Theme {
+    out property <[Palette]> all: [
+        { name: "Dark", top: #0e0e0e, mid: #141414, bot: #303030, ink: #efefef, sub: #b4b4b4, accent: #dcdcdc, accent-ink: #1e1e1e, light: false },
+        { name: "Light", top: #ffffff, mid: #fafafa, bot: #e6e6e6, ink: #141414, sub: #4f4f4f, accent: #1c1c1c, accent-ink: #ffffff, light: true },
+        { name: "Ocean", top: #0b0e11, mid: #101820, bot: #1f4260, ink: #e9f0f5, sub: #b0c0cd, accent: #8dbee6, accent-ink: #121f2a, light: false },
+        { name: "Lavender", top: #0d0b11, mid: #171221, bot: #432f6b, ink: #eee9f5, sub: #bfb3d0, accent: #b18de6, accent-ink: #1c122a, light: false },
+        { name: "Evergreen", top: #0b110e, mid: #121d16, bot: #2f5235, ink: #f0f5e9, sub: #b4c7b7, accent: #cbe68d, accent-ink: #1d2a12, light: false },
+        { name: "Linen", top: #fffcf5, mid: #f8f2e9, bot: #e6d3b5, ink: #19140f, sub: #644e3a, accent: #7a4f32, accent-ink: #fffaf0, light: true },
+        { name: "Stark", top: #01060e, mid: #031120, bot: #0d4a68, ink: #e4f8ff, sub: #9dd6ed, accent: #49bbdf, accent-ink: #02131f, light: false },
+        { name: "Rose", top: #0c0309, mid: #1b0816, bot: #64214f, ink: #fbe8f5, sub: #dda6cc, accent: #ff85cf, accent-ink: #2b071e, light: false },
+    ];
+    in-out property <int> index: 2;
+    in-out property <int> from: 2;
+    // Runs from 0 to 1 while one theme melts into the next. The notch window drives it.
+    in-out property <float> blend: 1;
+    property <Palette> now: all[index];
+    property <Palette> was: all[from];
+
+    out property <color> top: now.top.mix(was.top, blend);
+    out property <color> mid: now.mid.mix(was.mid, blend);
+    out property <color> bot: now.bot.mix(was.bot, blend);
+    out property <color> ink: now.ink.mix(was.ink, blend);
+    out property <color> sub: now.sub.mix(was.sub, blend);
+    out property <color> accent: now.accent.mix(was.accent, blend);
+    out property <color> accent-ink: now.accent-ink.mix(was.accent-ink, blend);
+    out property <color> fill: now.light ? #00000011 : #ffffff1c;
+    out property <color> line: now.light ? #0000001f : #ffffff1a;
+    out property <color> bad: now.light ? #c62828 : #ff8d93;
+    out property <color> leave: #f0616b;
+    out property <color> leave-ink: #1f0508;
+    out property <color> live: #46c97a;
+    // Switches are green when on and red when off, in every theme, with the same colours Jarvis uses.
+    out property <color> on-track: now.light ? #ddf2c8 : #26391f;
+    out property <color> on-hover: now.light ? #cce9b0 : #324922;
+    out property <color> on-edge: now.light ? #628043 : #719c48;
+    out property <color> on-thumb: now.light ? #2c7115 : #b6f65d;
+    out property <color> off-track: now.light ? #fce0e5 : #471f29;
+    out property <color> off-hover: now.light ? #f8cdd6 : #5a2833;
+    out property <color> off-edge: now.light ? #af4a5d : #c7606d;
+    out property <color> off-thumb: now.light ? #bd2440 : #ff6675;
+    // Counts up on every change, so the animation restarts even halfway through another one.
+    out property <int> turn;
+    public function pick(i: int) {
+        if (i != index) { from = index; index = i; blend = 0; turn += 1; }
+    }
+
+    in property <string> font: "Segoe UI";
+
+    // Jarvis's motion rules: press fast, spring back, fade colours, never snap.
+    out property <duration> press: 100ms;
+    out property <duration> release: 320ms;
+    out property <duration> fade: 200ms;
+    out property <easing> spring: cubic-bezier(0.34, 1.52, 0.64, 1);
+    out property <easing> glide: cubic-bezier(0.34, 1.3, 0.64, 1);
+    out property <easing> settle: cubic-bezier(0.33, 1, 0.68, 1);
+}

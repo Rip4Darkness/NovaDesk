@@ -1,0 +1,31 @@
+# Nova Desk design brief
+
+Decisions by the owner unless marked otherwise. They win over the general `design` skill.
+
+## The notch
+
+- It sits at the top edge of the chosen display and opens into pages. Shape is a setting: **Dock** (attached to the edge), **Island** (floats below it) or **Both** (docked at rest, an island when hovered or opened). The gap above an island still counts as the notch, so hovering can't flicker.
+- At rest it shows the time and one icon. The icon is the **Jarvis tile only while Jarvis is running on this PC**, and the Nova Desk icon otherwise. The Jarvis tile is always the full original and never takes a theme colour. It is larger than the call faces.
+- In a call it also shows the callers' faces, and a crossed-out microphone or headphones while muted or deafened.
+- It works over every app, including fullscreen games. While someone is playing, the mouse never hovers or clicks it and the game never pauses. In a game's menu, where the cursor is visible, it can be clicked.
+- "Stay open for" runs from 0.25 to 30 seconds. Small size 80 to 150%, open size 60 to 150%, both previewed live.
+
+## Controls
+
+- Switches are **green when on and red when off** in every theme, with the colours Jarvis uses.
+- Buttons press to 0.96 in 100 ms and spring back in 320 ms with a slight overshoot. Colours fade over 200 ms. The highlight behind tabs slides over 380 ms.
+- A label that changes blends in place inside a fixed slot. Text never jumps, moves or vanishes.
+- Call controls are small round icon buttons: mute and deafen on the left with space between, red leave alone on the right.
+- Mute and deafen follow Discord: deafen also mutes, unmuting while deafened also undeafens, and undeafening leaves you muted only if you were muted before.
+- Music follows Spotify: artwork on the left, bare icons around one filled round play button, and the seek bar underneath. An active shuffle or repeat takes the accent colour and a dot.
+
+## The app window
+
+- A sidebar with Notch, Alerts, Keybinds, Themes, Connections, General and Updates. It must stay simple.
+- Display choice shows this PC's real displays as a small map drawn to scale, any number of them.
+- Connections shows the real Discord and Steam logos.
+- Eight themes with Jarvis's names, each a slight gradient.
+
+## Icon
+
+- "Notch N": an ice-blue tile with near-black notches. The tray uses a plain black or white version. Sources are in `assets/`.

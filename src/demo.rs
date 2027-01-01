@@ -1,0 +1,133 @@
+//! Sample data and pictures of every page, for checking the look without any real accounts.
+//! `nova-desk --demo <folder>` writes one PNG per page and quits.
+use crate::*;
+use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, Timer, VecModel};
+use std::{path::PathBuf, time::Duration};
+
+fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(items))
+}
+
+fn fill(app: &App) {
+    let person = |name: &str, tint: u32, speaking| Person {
+        name: name.into(),
+        initial: name[..1].into(),
+        tint: Color::from_argb_encoded(0xff00_0000 | tint),
+        speaking,
+        has_face: false,
+        face: Image::default(),
+    };
+    app.set_time("9:12 PM".into());
+    app.set_people(list(vec![person("Maya", 0x5b8def, true), person("Leo", 0xe08a4f, false), person("Sam", 0x58b57a, false)]));
+    app.set_call_name("General".into());
+    app.set_call_time("12:04".into());
+    app.set_call_ready(true);
+    app.set_caller("Maya".into());
+    app.set_caller_initial("M".into());
+    app.set_message("you on tonight?".into());
+    app.set_reminder("Call Mum".into());
+    app.set_reminder_at("8:00 PM".into());
+    app.set_jarvis_ready(true);
+    app.set_asked("What's on my list today?".into());
+    app.set_answer("Two things: call Mum at 8 and finish the slides.".into());
+    app.set_has_song(true);
+    app.set_song("Midnight City Lights".into());
+    app.set_artist("The Example Band".into());
+    app.set_playing(true);
+    app.set_shuffle(true);
+    app.set_song_part(0.42);
+    app.set_song_at("1:33".into());
+    app.set_song_length("3:41".into());
+    let mix = |n: &str, v| Mix { name: n.into(), value: v };
+    app.set_mix(list(vec![mix("Master", 64.0), mix("Spotify", 40.0), mix("Discord", 80.0)]));
+    let task = |t: &str, at: &str, done| Task { text: t.into(), at: at.into(), done };
+    app.set_tasks(list(vec![task("Finish the slides", "", false), task("Call Mum", "8:00 PM", false), task("Order a mouse pad", "", true)]));
+    let clip = |t: &str| ClipItem { text: t.into(), copied: false };
+    app.set_clips(list(vec![clip("https://slint.dev"), clip("Meeting moved to Thursday"), clip("#8dbee6")]));
+    let file = |n: &str, tint: u32| ShelfFile { name: n.into(), tint: Color::from_argb_encoded(tint), has_icon: false, icon: Image::default() };
+    app.set_files(list(vec![file("slides.pdf", 0xffe06060), file("notes.txt", 0xff6090e0)]));
+    let item = |n: &str, tint: u32| AppItem { name: n.into(), initial: n[..1].into(), tint: Color::from_argb_encoded(tint), has_icon: false, icon: Image::default() };
+    app.set_apps(list(vec![item("Notepad", 0xff5b8def), item("Paint", 0xffe08a4f), item("Calculator", 0xff58b57a), item("Spotify", 0xff1db954)]));
+    app.set_cpu(23);
+    app.set_memory(61);
+    app.set_memory_detail("9.8 of 16 GB".into());
+    let bars = |s: f32| list((0..20).map(|i| 20.0 + 15.0 * ((i as f32 * s).sin() + 1.0)).collect::<Vec<f32>>());
+    app.set_cpu_bars(bars(0.7));
+    app.set_memory_bars(bars(0.2));
+    let game = |n: &str, d: &str, tint: u32| Game { name: n.into(), detail: d.into(), tint: Color::from_argb_encoded(tint), has_cover: false, cover: Image::default(), starting: false };
+    app.set_games(list(vec![game("Example Game", "42 hours", 0xff44617b), game("Other Game", "7 hours", 0xff7b4461)]));
+    let screen = |n: &str, s: &str, w, t| Display { name: n.into(), size: s.into(), wide: w, tall: t };
+    app.set_displays(list(vec![screen("Big screen", "2560 x 1440", 80.0, 45.0), screen("Side screen", "1920 x 1080", 60.0, 34.0), screen("Laptop", "1920 x 1200", 60.0, 38.0)]));
+    let bind = |id: &str, n: &str, k: &str| Bind { id: id.into(), name: n.into(), keys: k.into(), recording: false };
+    app.set_binds(list(vec![bind("open", "Open the notch", "Alt + N"), bind("mute", "Mute", "Ctrl + Alt + M"), bind("answer", "Answer a call", "Not set"), bind("decline", "Decline a call", "Not set"), bind("clip", "Save a clip", "Not set")]));
+    app.set_version(env!("CARGO_PKG_VERSION").into());
+    app.set_update_text("Nova Desk is up to date".into());
+    app.set_installed_in("Documents\\nova-desk".into());
+}
+
+fn save(window: &slint::Window, path: PathBuf) {
+    let Ok(shot) = window.take_snapshot() else { return eprintln!("no picture for {}", path.display()) };
+    // A flat backdrop, so the transparent part of the notch window is easy to judge.
+    let mut out = Vec::with_capacity((shot.width() * shot.height() * 4) as usize);
+    for p in shot.as_slice() {
+        let under = |c: u8, back: u32| (c as u32 + back * (255 - p.a as u32) / 255).min(255) as u8;
+        out.extend([under(p.r, 0x9a), under(p.g, 0xa6), under(p.b, 0xb4), 255]);
+    }
+    let size = (shot.width(), shot.height());
+    if let Err(e) = image::save_buffer(&path, &out, size.0, size.1, image::ColorType::Rgba8) {
+        eprintln!("{e}");
+    }
+}
+
+/// Each step is `window:what:extras`, e.g. `notch:music` or `desk:alerts:theme=1`.
+pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformError> {
+    let notch = NotchWindow::new()?;
+    let desk = DeskWindow::new()?;
+    fill(&notch.global::<App>());
+    fill(&desk.global::<App>());
+    notch.show()?;
+    desk.show()?;
+    let steps: Vec<String> = if steps.is_empty() {
+        let pages = "rest ring note due jarvis discord music vol focus todo clip files apps pc steam";
+        let panels = "notch alerts keys theme links general updates";
+        pages.split(' ').map(|p| format!("notch:{p}:jarvis,call")).chain(panels.split(' ').map(|p| format!("desk:{p}"))).collect()
+    } else {
+        steps
+    };
+    let (n, d) = (notch.clone_strong(), desk.clone_strong());
+    let mut at = 0;
+    let mut posed = false;
+    let timer = Timer::default();
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(900), move || {
+        let Some(step) = steps.get(at) else { return slint::quit_event_loop().unwrap_or(()) };
+        let mut parts = step.split(':');
+        let (window, what, extras) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        if posed {
+            let name = step.replace([':', ',', '='], "-") + ".png";
+            if window == "desk" { save(d.window(), folder.join(name)) } else { save(n.window(), folder.join(name)) }
+            at += 1;
+            posed = false;
+            return;
+        }
+        let has = |k: &str| extras.split(',').any(|e| e == k);
+        let number = |k: &str| extras.split(',').find_map(|e| e.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
+        for app in [n.global::<App>(), d.global::<App>()] {
+            app.set_jarvis_open(has("jarvis"));
+            app.set_in_call(has("call"));
+            app.set_muted(has("muted") || has("deafened"));
+            app.set_deafened(has("deafened"));
+        }
+        for settings in [n.global::<Settings>(), d.global::<Settings>()] {
+            settings.set_shape(number("shape").unwrap_or(0));
+            settings.set_big(number("big").unwrap_or(100) as f32);
+            settings.set_small(number("small").unwrap_or(100) as f32);
+        }
+        for theme in [n.global::<Theme>(), d.global::<Theme>()] {
+            theme.invoke_pick(number("theme").unwrap_or(2));
+        }
+        let what: SharedString = what.into();
+        if window == "desk" { d.global::<App>().set_panel(what) } else { n.global::<App>().set_view(what) }
+        posed = true;
+    });
+    slint::run_event_loop()
+}

@@ -1,0 +1,19 @@
+import { Theme } from "theme.slint";
+import { App, Settings } from "state.slint";
+import { NotchWindow } from "notch.slint";
+import { DeskWindow } from "window.slint";
+
+export component Tray inherits SystemTrayIcon {
+    in property <bool> on-light;
+    icon: on-light ? @image-url("../assets/tray-black.svg") : @image-url("../assets/tray-white.svg");
+    tooltip: "Nova Desk";
+    callback open;
+    callback quit;
+    clicked => { root.open(); }
+    Menu {
+        MenuItem { title: "Open Nova Desk"; activated => { root.open(); } }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}
+
+export { Theme, App, Settings, NotchWindow, DeskWindow }
