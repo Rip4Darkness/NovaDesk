@@ -54,8 +54,8 @@ fn fill(app: &App) {
     app.set_mix(list(vec![mix("Master", 64.0), mix("Spotify", 40.0), mix("Discord", 80.0)]));
     let task = |t: &str, at: &str, done| Task { text: t.into(), at: at.into(), done };
     app.set_tasks(list(vec![task("Finish the slides", "", false), task("Call Mum", "8:00 PM", false), task("Order a mouse pad", "", true)]));
-    let clip = |t: &str| ClipItem { text: t.into(), copied: false };
-    app.set_clips(list(vec![clip("https://slint.dev"), clip("Meeting moved to Thursday"), clip("#8dbee6")]));
+    let clip = |t: &str, age: &str| ClipItem { text: t.into(), age: age.into(), copied: false };
+    app.set_clips(list(vec![clip("https://slint.dev", "Now"), clip("Meeting moved to Thursday", "12 min"), clip("#8dbee6", "2 hr")]));
     let file = |n: &str, tint: u32| ShelfFile { name: n.into(), tint: Color::from_argb_encoded(tint), has_icon: false, icon: Image::default() };
     app.set_files(list(vec![file("slides.pdf", 0xffe06060), file("notes.txt", 0xff6090e0)]));
     let item = |n: &str, tint: u32| AppItem { name: n.into(), initial: n[..1].into(), tint: Color::from_argb_encoded(tint), has_icon: false, icon: Image::default(), id: n.into(), favorite: false };

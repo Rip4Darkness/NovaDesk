@@ -38,7 +38,8 @@ struct State {
     data: Data,
     screens: Vec<Screen>,
     tasks: Vec<Item>,
-    clips: VecDeque<String>,
+    /// What was copied, and when.
+    clips: VecDeque<(String, Instant)>,
     clips_paused: bool,
     files: Vec<(PathBuf, Option<Pixels>)>,
     focus: Focus,
@@ -329,6 +330,9 @@ impl Nova {
         if was != page {
             app.set_view(page.into());
         }
+        if page == "clip" {
+            self.show_clips();
+        }
         if page == "rest" {
             self.stop_typing(true);
         }
@@ -574,7 +578,7 @@ impl Nova {
 
     fn show_clips(&self) {
         let s = self.s.borrow();
-        self.app().set_clips(list(s.clips.iter().take(3).map(|c| ClipItem { text: c.split_whitespace().take(40).collect::<Vec<_>>().join(" ").into(), copied: false })));
+        self.app().set_clips(list(s.clips.iter().take(3).map(|(c, at)| ClipItem { age: tasks::ago(at.elapsed()).into(), text: c.split_whitespace().take(40).collect::<Vec<_>>().join(" ").into(), copied: false })));
         self.app().set_clips_paused(s.clips_paused);
     }
 
@@ -746,8 +750,8 @@ impl Nova {
                     if s.clips_paused {
                         return;
                     }
-                    s.clips.retain(|c| *c != text);
-                    s.clips.push_front(text);
+                    s.clips.retain(|c| c.0 != text);
+                    s.clips.push_front((text, Instant::now()));
                     s.clips.truncate(20);
                 }
                 self.show_clips();
@@ -1157,7 +1161,7 @@ impl Nova {
             on_finish_reminder => |n| n.end_reminder(false);
             on_copy_clip => |n, i| {
                 let text = n.s.borrow().clips.get(i as usize).cloned();
-                if text.is_some_and(|t| listener::copy(&t)) {
+                if text.is_some_and(|t| listener::copy(&t.0)) {
                     let rows = n.app().get_clips();
                     if let Some(mut row) = rows.row_data(i as usize) { row.copied = true; rows.set_row_data(i as usize, row); }
                 }

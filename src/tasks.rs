@@ -118,9 +118,24 @@ fn time_of_day(word: &str, pm: Option<bool>) -> Option<(NaiveTime, bool)> {
     Some((time, pm.is_some() || time.hour() >= 12 || time.hour() == 0))
 }
 
+/// How long ago something was, in a word or two.
+pub fn ago(since: std::time::Duration) -> String {
+    match since.as_secs() / 60 {
+        0 => "Now".into(),
+        m if m < 60 => format!("{m} min"),
+        m => format!("{} hr", m / 60),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ages_are_short() {
+        let ago = |s| ago(std::time::Duration::from_secs(s));
+        assert_eq!([ago(59), ago(60), ago(3599), ago(7300)], ["Now", "1 min", "59 min", "2 hr"]);
+    }
     use chrono::NaiveDate;
 
     fn at(day: u32, hour: u32, minute: u32) -> NaiveDateTime {

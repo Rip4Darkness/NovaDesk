@@ -439,7 +439,7 @@ component ClipPage inherits Enter {
         y: i * 46px; height: 44px; width: 100%; sinks: false; label: "Copy " + item.text;
         clicked => { App.copy-clip(i); }
         Txt { x: 16px; height: 100%; width: parent.width - 110px; text: item.text; overflow: elide; }
-        Swap { x: parent.width - 76px; width: 60px; height: 100%; off-text: "Copy"; on-text: "Copied"; on: item.copied; ink: Theme.sub; size: 14px; weight: 400; }
+        Swap { x: parent.width - 76px; width: 60px; height: 100%; off-text: parent.has-hover ? "Copy" : item.age; on-text: "Copied"; on: item.copied; ink: Theme.sub; size: 14px; weight: 400; }
     }
     if App.clips.length == 0: Txt { height: 136px; width: 100%; y: 0; horizontal-alignment: center; text: "Copy some text and it shows up here"; quiet: true; }
     Txt { x: 16px; y: 152px; height: 44px; text: App.clips-paused ? "Paused. Nothing new is saved." : "Cleared when Nova Desk closes"; font-size: 14px; quiet: true; }
@@ -467,7 +467,7 @@ component FilesPage inherits Enter {
         // Pulling a file takes it out of the notch, so only the wheel scrolls.
         interactive: false;
         content-height: ceil(App.files.length / 5) * 110px - 8px;
-        for file[i] in App.files: Press {
+        for file[i] in App.files: file-tile := Press {
             x: mod(i, 5) * 119.5px; y: floor(i / 5) * 110px; width: 112px; height: 102px; radius: 16px; background: Theme.fill; label: "Open " + file.name;
             drags: true;
             clicked => { App.open-file(i); }
@@ -478,6 +478,13 @@ component FilesPage inherits Enter {
                 if file.has-icon: Image { source: file.icon; width: 100%; height: 100%; image-fit: contain; }
             }
             Txt { x: 10px; y: 74px; width: parent.width - 20px; height: 20px; horizontal-alignment: center; text: file.name; font-size: 13px; overflow: elide; }
+            off := Press {
+                x: parent.width - 30px; y: 6px; width: 24px; height: 24px; label: "Remove " + file.name; background: Theme.solid; glows: false;
+                opacity: file-tile.has-hover || self.has-hover ? 1 : 0;
+                animate opacity { duration: Theme.fade; easing: Theme.settle; }
+                clicked => { App.remove-file(i); }
+                Icon { source: @image-url("icons/x.svg"); size: 12px; ink: off.has-hover ? Theme.ink : Theme.sub; }
+            }
             if root.picked == i: TileChoices {
                 first: "Copy"; second: "Remove";
                 one => { root.picked = -1; App.copy-file(i); }
