@@ -1,11 +1,8 @@
 name: Beta build
 
-# Every push to a branch such as dev/v1.0.0 replaces the rolling prerelease v1.0.0-beta.
-# People with "Beta builds" switched on get it from there.
+# Only runs when it is started by hand, on a branch such as dev/v1.0.0. It replaces the rolling prerelease v1.0.0-beta.
+# Dev builds for the owner's PC are built locally with tools/build.sh.
 on:
-  push:
-    branches: ["dev/v[0-9]*"]
-    paths-ignore: ["context/**", ".claude/**", ".agents/**", "AGENTS.md", "CLAUDE.md", "README.md", "tests/**", "tools/**"]
   workflow_dispatch:
 
 permissions:

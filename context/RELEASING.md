@@ -5,14 +5,15 @@ Open this only when shipping. The Rust app is one file that installs itself to `
 Names follow Jarvis:
 
 - **Release:** push `release/vX.Y.Z`. `release.yml` publishes tag `vX.Y.Z`, titled by the first line of `release-notes/vX.Y.Z.md`, and moves `main` to it. Set the same version in `Cargo.toml` first and run `cargo test` so `Cargo.lock` follows.
-- **Beta:** push `dev/vX.Y.Z`. `beta.yml` replaces the rolling prerelease `vX.Y.Z-beta`. Builds are numbered from the release before it, such as `v1.0.0.012`, or from `v0.9.0` until there is one.
+- **Beta:** start `beta.yml` by hand on `dev/vX.Y.Z`, when the owner asks. It replaces the rolling prerelease `vX.Y.Z-beta`. Builds are numbered from the release before it, such as `v1.0.0.012`, or from `v0.9.0` until there is one.
 - **Files:** `NovaDesk-Setup-vX.Y.Z.exe` installs that version. `NovaDesk-Setup.exe`, on releases only, is the same program. Its link never changes: `https://github.com/Rip4Darkness/NovaDesk/releases/latest/download/NovaDesk-Setup.exe`.
 - **The installer's window** (`ui/setup.slint`, `src/setup.rs`) shows the version on this PC, the newest one (GitHub's, or its own if that is newer or GitHub can't be reached), and each step while it works. Running it again never adds a second copy.
-- **The owner's PC runs the dev build.** "Beta builds" is on there, so every push to `dev/v1.0.0` reaches it as an update. Try things there before a release. The owner agreed to these public betas on January 1, 2027.
+- **Dev builds are made locally, not on GitHub** (owner, January 1, 2027): commit, run `tools/build.sh`, test the file, push, and put it in the owner's Downloads folder. `beta.yml` and `check.yml` only run when started by hand, or for `main`.
+- **The owner's PC runs the dev build.** Try things there before a release.
 - The updater reads the version from the file's name, and only installs a file that matches the SHA-256 GitHub reports for it.
 - `--install` is the installer starting by itself after an update was agreed to, `--setup` opens its window, `--restart` replaces a running copy, `--uninstall` and `--quiet` do what they say. Installing or removing first asks a running copy to close.
 - The repository must stay public, or other people's copies can't see updates.
-- `.github/workflows/check.yml` runs the tests on Windows and Linux for every pull request.
+- `.github/workflows/check.yml` runs the tests on Windows and Linux for `main`, or by hand.
 - Only the owner decides when to release.
 
 ## Release log
