@@ -70,27 +70,32 @@ impl Card {
     pub fn find() -> Option<Self> {
         unsafe {
             let dxgi: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
-            let card = (0..).map_while(|i| dxgi.EnumAdapters1(i).ok()).filter_map(|a| a.GetDesc1().ok())
-                .filter(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0).max_by_key(|d| d.DedicatedVideoMemory)?;
-            // Graphics built into the processor have next to no memory of their own and borrow the PC's.
-            let own = card.DedicatedVideoMemory >= 512 << 20;
+            let mut cards: Vec<_> = (0..).map_while(|i| dxgi.EnumAdapters1(i).ok()).filter_map(|a| a.GetDesc1().ok())
+                .filter(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0).collect();
+            cards.sort_by_key(|d| std::cmp::Reverse(d.DedicatedVideoMemory));
+            let luid = |d: &DXGI_ADAPTER_DESC1| format!("luid_0x{:08X}_0x{:08X}_", d.AdapterLuid.HighPart, d.AdapterLuid.LowPart);
             let mut query = PDH_HQUERY::default();
             if PdhOpenQueryW(None, 0, &mut query) != 0 {
                 return None;
             }
-            let mut found = Self {
-                name: text(&card.Description).replace("(R)", "").replace("(TM)", ""),
-                luid: format!("luid_0x{:08X}_0x{:08X}_", card.AdapterLuid.HighPart, card.AdapterLuid.LowPart),
-                memory: if own { card.DedicatedVideoMemory } else { card.SharedSystemMemory } as u64,
-                query, busy: PDH_HCOUNTER::default(), filled: PDH_HCOUNTER::default(),
-            };
-            let memory = if own { w!("\\GPU Adapter Memory(*)\\Dedicated Usage") } else { w!("\\GPU Adapter Memory(*)\\Shared Usage") };
+            // Closes the query again wherever this gives up.
+            let mut found = Self { name: String::new(), luid: String::new(), memory: 0, query, busy: PDH_HCOUNTER::default(), filled: PDH_HCOUNTER::default() };
+            let (mut own_use, mut shared_use) = Default::default();
             if PdhAddEnglishCounterW(query, w!("\\GPU Engine(*)\\Utilization Percentage"), 0, &mut found.busy) != 0
-                || PdhAddEnglishCounterW(query, memory, 0, &mut found.filled) != 0 {
+                || PdhAddEnglishCounterW(query, w!("\\GPU Adapter Memory(*)\\Dedicated Usage"), 0, &mut own_use) != 0
+                || PdhAddEnglishCounterW(query, w!("\\GPU Adapter Memory(*)\\Shared Usage"), 0, &mut shared_use) != 0 {
                 return None;
             }
-            // How busy it is only makes sense between two looks, and this is the first.
             PdhCollectQueryData(query);
+            let counted: Vec<String> = list(own_use).into_iter().map(|(n, _)| n).collect();
+            let card = cards.get(gauge::counted(&cards.iter().map(luid).collect::<Vec<_>>(), &counted))?;
+            // Graphics built into the processor have next to no memory of their own and borrow the PC's.
+            let own = card.DedicatedVideoMemory >= 512 << 20;
+            found.name = text(&card.Description).replace("(R)", "").replace("(TM)", "");
+            found.luid = luid(card);
+            found.memory = if own { card.DedicatedVideoMemory } else { card.SharedSystemMemory } as u64;
+            found.filled = if own { own_use } else { shared_use };
+            // How busy it is only makes sense between two looks, and the one above was the first.
             Some(found)
         }
     }

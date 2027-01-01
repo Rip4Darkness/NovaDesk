@@ -57,7 +57,7 @@ component Tab inherits Press {
     width: 45px;
     height: 44px;
     glows: false;
-    opacity: App.view == id || id == "jarvis" || self.has-hover ? 1 : 0.62;
+    opacity: App.view == id || !tinted || self.has-hover ? 1 : 0.62;
     animate opacity { duration: Theme.fade; easing: Theme.settle; }
     if root.tinted: Icon { source: root.icon; size: root.size; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
     if !root.tinted: Image { source: root.icon; width: root.size; height: root.size; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
@@ -945,7 +945,7 @@ export component NotchWindow inherits Window {
                 }
                 HorizontalLayout {
                     x: 20px; y: 14px; height: 44px; spacing: 1px; alignment: start;
-                    PageTab { id: "home"; label: "Home"; icon: @image-url("icons/home.svg"); width: pages.pitch - 1px; }
+                    PageTab { id: "home"; label: "Home"; icon: @image-url("icons/nova.svg"); size: 28px; tinted: false; width: pages.pitch - 1px; }
                     if App.show-jarvis: PageTab { id: "jarvis"; label: "Jarvis"; icon: @image-url("icons/jarvis.svg"); size: 30px; tinted: false; width: pages.pitch - 1px; }
                     if Settings.discord: PageTab { id: "discord"; label: "Discord"; icon: @image-url("icons/discord.svg"); width: pages.pitch - 1px; }
                     PageTab { id: "music"; label: "Music"; icon: @image-url("icons/music.svg"); width: pages.pitch - 1px; }

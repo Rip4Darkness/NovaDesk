@@ -33,6 +33,12 @@ pub fn busiest<'a>(readings: impl Iterator<Item = (&'a str, f64)>, card: &str) -
     parts.into_values().fold(0.0, f64::max).min(100.0)
 }
 
+/// The first of these cards that Windows has readings for, or simply the first. Drivers for extra displays, such as
+/// DisplayLink, can make Windows list a card a second time under another id, and that copy never has any.
+pub fn counted(cards: &[String], readings: &[String]) -> usize {
+    cards.iter().position(|c| readings.iter().any(|r| is_card(r, c))).unwrap_or(0)
+}
+
 /// Whether a reading belongs to this card. Windows isn't consistent about capitals in these names.
 pub fn is_card(name: &str, card: &str) -> bool {
     name.to_ascii_lowercase().contains(&card.to_ascii_lowercase())
@@ -68,6 +74,13 @@ mod tests {
         ];
         assert_eq!(busiest(all.into_iter(), "luid_0x00000000_0x0000D3F4"), 45.0);
         assert_eq!(busiest(all.into_iter(), "luid_0x00000000_0x00000001"), 0.0);
+    }
+
+    #[test]
+    fn a_copy_of_a_card_is_passed_over() {
+        let cards = ["luid_0x00000000_0xECF0436A_".to_string(), "luid_0x00000000_0x00016744_".into()];
+        assert_eq!(counted(&cards, &["luid_0x00000000_0x00016744_phys_0".into()]), 1);
+        assert_eq!(counted(&cards, &[]), 0);
     }
 
     #[test]
