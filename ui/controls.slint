@@ -320,6 +320,26 @@ export component Field inherits Rectangle {
 }
 
 // Fades its content in and lifts it a few pixels when a page opens.
+// Soft shapes where the content is about to be. It only exists, and only moves, while something loads.
+export component Skeleton inherits Rectangle {
+    in property <int> rows: 3;
+    in property <bool> title: false;
+    property <float> wave: 0.5 + 0.5 * sin(360deg * mod(animation-tick(), 1400ms) / 1400ms);
+    property <length> top: title ? 44px : 0px;
+    property <length> step: title ? 72px : 58px;
+    clip: true;
+    accessible-role: text;
+    accessible-label: "Loading";
+    if root.title: Rectangle { x: 0; y: 4px; width: 132px; height: 20px; border-radius: 10px; background: Theme.fill; opacity: 0.5 + 0.5 * root.wave; }
+    for i in root.rows: Rectangle {
+        y: root.top + i * root.step; height: root.step - 10px; width: 100%; opacity: 0.5 + 0.5 * root.wave;
+        Rectangle { x: 0; y: 0; width: 48px; height: 48px; border-radius: 12px; background: Theme.fill; }
+        Rectangle { x: 62px; y: 8px; width: (parent.width - 170px) * (0.62 - mod(i, 3) * 0.12); height: 12px; border-radius: 6px; background: Theme.fill; }
+        Rectangle { x: 62px; y: 29px; width: (parent.width - 170px) * (0.36 + mod(i, 2) * 0.1); height: 10px; border-radius: 5px; background: Theme.fill; }
+        Rectangle { x: parent.width - 92px; y: 6px; width: 92px; height: 36px; border-radius: 18px; background: Theme.fill; }
+    }
+}
+
 export component Enter inherits Rectangle {
     property <bool> here;
     init => { here = true; }

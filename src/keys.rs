@@ -1,8 +1,9 @@
 //! Keyboard shortcuts as text, such as "Ctrl + Alt + M".
 
 /// Id, what it does, and the keys it starts with.
-pub const ALL: [(&str, &str, &str); 5] = [
+pub const ALL: [(&str, &str, &str); 6] = [
     ("open", "Open or close the notch", "Alt + N"),
+    ("restart", "Restart Nova Desk", "Ctrl + R"),
     ("mute", "Mute", "Alt + Shift + M"),
     ("answer", "Answer a call", "Alt + Shift + A"),
     ("decline", "Decline a call", "Alt + Shift + D"),

@@ -174,6 +174,10 @@ pub fn in_front() -> HWND {
     unsafe { GetForegroundWindow() }
 }
 
+pub fn minimized(hwnd: HWND) -> bool {
+    unsafe { IsIconic(hwnd).as_bool() }
+}
+
 pub fn bring_to_front(hwnd: HWND) {
     unsafe {
         let _ = SetForegroundWindow(hwnd);

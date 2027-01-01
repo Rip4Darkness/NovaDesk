@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon, Txt, Press, Segment, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
+import { Icon, Txt, Press, Segment, Skeleton, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
 import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix, Reading } from "state.slint";
 
 // A small red circle on someone's picture while they are muted or deafened.
@@ -756,8 +756,11 @@ export component NotchWindow inherits Window {
                 }
                 // At the far right, apart from the pages, because it opens the app window.
                 Tab { x: parent.width - 63px; y: 14px; label: "Settings"; icon: @image-url("icons/gear.svg"); clicked => { App.open-settings(); } }
+                if App.loading: Skeleton { x: 24px; y: 74px; width: 590px; height: parent.height - 98px; }
                 page := Rectangle {
                     x: 24px; y: 74px; width: 590px; height: parent.height - 98px;
+                    opacity: App.loading ? 0 : 1;
+                    animate opacity { duration: Theme.fade; easing: Theme.settle; }
                     if App.view == "jarvis": JarvisPage { }
                     if App.view == "discord": CallPage { }
                     if App.view == "music": MusicPage { }

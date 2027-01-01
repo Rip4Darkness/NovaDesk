@@ -134,6 +134,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_timer_on(has("timer"));
             app.set_lyrics_found(!has("nowords"));
             app.set_bind_open(has("dialog"));
+            app.set_loading(has("loading"));
             app.set_bind_error(if has("error") { "Alt + N is already used for Open or close the notch." } else { "" }.into());
             app.set_muted(has("muted") || has("deafened"));
             app.set_deafened(has("deafened"));

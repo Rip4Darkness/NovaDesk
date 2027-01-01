@@ -186,8 +186,8 @@ pub fn close_running() -> bool {
         let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, w!("NovaDesk-Quit")) else { return true };
         let _ = SetEvent(event);
         let _ = CloseHandle(event);
-        for _ in 0..50 {
-            std::thread::sleep(std::time::Duration::from_millis(100));
+        for _ in 0..500 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
             match OpenEventW(EVENT_MODIFY_STATE, false, w!("NovaDesk-Quit")) {
                 Ok(event) => { let _ = CloseHandle(event); }
                 Err(_) => return true,

@@ -99,6 +99,8 @@ export global App {
     in property <[AppItem]> favorites;
     in property <bool> searching: false;
     in property <bool> apps-loading: false;
+    // While Nova Desk restarts, soft shapes stand in for the pages.
+    in property <bool> loading: false;
     in property <[Reading]> gauges;
     in property <[Game]> games;
     in property <bool> any-games;

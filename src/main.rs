@@ -48,14 +48,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 let done = args.next().and_then(|w| looks::Job::from_words(&w)).map_or(Err(win::looks::Trouble::Refused), |job| win::looks::run(&job));
                 std::process::exit(done.err().map_or(0, |why| why as i32));
             }
-            Some("--restart") => {
-                win::system::close_running();
-                return app::run(true);
-            }
+            // Takes over from a running copy, which stays in view until this one is ready.
+            Some("--restart") => return app::run(true, Some(app::Place::from_words(&args.next().unwrap_or_default()))),
             // The installer, which an update also uses. Then it starts by itself.
             Some("--install") => return setup::run(true),
             _ if !update::at_home() || first.as_deref() == Some("--setup") => return setup::run(false),
-            other => return app::run(other == Some("--quiet")),
+            other => return app::run(other == Some("--quiet"), None),
         }
         Ok(())
     }

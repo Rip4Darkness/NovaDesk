@@ -48,6 +48,8 @@ struct State {
     files: Vec<(PathBuf, Option<Pixels>)>,
     focus: Focus,
     last_page: String,
+    /// The person is in Nova Desk: its window is in front, or the mouse is on the open notch.
+    inside: bool,
     /// The mouse was on the notch, or something happened in it.
     touched: Instant,
     /// When the mouse arrived on the notch, if hovering opens it.
@@ -154,8 +156,38 @@ fn files_file() -> PathBuf {
     settings::folder().join("files.json")
 }
 
-pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
-    if !system::only_one(|| on_ui(|n| n.open_desk()), || { let _ = slint::quit_event_loop(); }) {
+fn alone() -> bool {
+    system::only_one(|| on_ui(|n| n.open_desk()), || { let _ = slint::quit_event_loop(); })
+}
+
+/// What was open before a restart, so that it comes back the same.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Place {
+    /// The settings window's panel, position, size and whether it was maximised.
+    desk: Option<(String, [i32; 4], bool)>,
+    /// The notch's open page.
+    page: Option<String>,
+}
+
+impl Place {
+    fn to_words(&self) -> String {
+        let desk = self.desk.as_ref().map(|(panel, [x, y, w, h], big)| format!("{panel},{x},{y},{w},{h},{}", *big as i32)).unwrap_or_default();
+        format!("{desk}/{}", self.page.as_deref().unwrap_or_default())
+    }
+    pub fn from_words(words: &str) -> Place {
+        let (desk, page) = words.split_once('/').unwrap_or_default();
+        let parts: Vec<&str> = desk.split(',').collect();
+        let spot: Vec<i32> = parts.iter().skip(1).filter_map(|p| p.parse().ok()).collect();
+        Place {
+            desk: <[i32; 5]>::try_from(spot).ok().map(|[x, y, w, h, big]| (parts[0].into(), [x, y, w, h], big == 1)),
+            page: Some(page).filter(|p| !p.is_empty()).map(Into::into),
+        }
+    }
+}
+
+/// `back`: this copy takes over from a running one, and opens what was open there.
+pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError> {
+    if back.is_none() && !alone() {
         return Ok(());
     }
     let data = settings::load::<Data>(&settings_file()).tidy();
@@ -185,7 +217,7 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
         singer: Timer::default(),
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
-            last_page: "music".into(), touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
+            last_page: "music".into(), inside: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
             last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(),
         }),
@@ -197,7 +229,9 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
     n.show_clips();
     n.show_files();
     n.show_timer();
-    n.set_keys();
+    if back.is_none() {
+        n.set_keys();
+    }
     for app in n.apps() {
         app.set_version(VERSION.into());
         app.set_notes(plain(NOTES).into());
@@ -210,6 +244,9 @@ pub fn run(quiet: bool) -> Result<(), slint::PlatformError> {
     n._tray.show()?;
     if first || !quiet {
         n.open_desk();
+    }
+    if let Some(place) = back {
+        n.take_over(place);
     }
     let (pinned, files) = { let s = n.s.borrow(); (s.data.pinned.clone(), s.files.iter().map(|f| f.0.clone()).collect::<Vec<_>>()) };
     let _ = n.ask.send(Ask::Pinned(pinned));
@@ -439,6 +476,11 @@ impl Nova {
                 self.s.borrow_mut().touched = now;
             }
         }
+        let open = !matches!(view.as_str(), "rest" | "ring" | "note" | "due");
+        let inside = (open && app.get_near()) || [self.desk.window(), self.notch.window()].into_iter().any(|w| overlay::handle(w) == Some(front));
+        if std::mem::replace(&mut self.s.borrow_mut().inside, inside) != inside && !app.get_loading() {
+            self.set_keys();
+        }
         let idle = now.duration_since(self.s.borrow().touched);
         let waits = matches!(view.as_str(), "rest" | "ring") || (view == "due" && !self.s.borrow().sample);
         if !waits && idle > Duration::from_secs_f32(stay) || (view == "ring" && self.s.borrow().sample && idle > Duration::from_secs_f32(stay.max(4.0))) {
@@ -649,6 +691,8 @@ impl Nova {
                 "mute" => app.get_in_call(),
                 "answer" | "decline" => app.get_view() == "ring",
                 "clip" => app.get_clip_ready(),
+                // Most apps use these keys themselves, so they are only taken while the person is in this one.
+                "restart" => s.inside,
                 _ => true,
             },
         }).collect());
@@ -658,7 +702,7 @@ impl Nova {
         let s = self.s.borrow();
         let app = self.desk.global::<App>();
         app.set_binds(list(keys::ALL.iter().enumerate().map(|(i, (id, name, usual))| Bind { id: (*id).into(), name: (*name).into(), keys: s.bind(i).into(), caps: list(s.bind(i).split(" + ").map(SharedString::from).collect::<Vec<_>>()), changed: s.bind(i) != *usual, on: !s.data.binds_off.contains(*id) })));
-        self.app().set_answer_keys(if s.data.binds_off.contains("answer") { "" } else { s.bind(2) }.into());
+        self.app().set_answer_keys(if s.data.binds_off.contains("answer") { "" } else { s.bind(keys::ALL.iter().position(|k| k.0 == "answer").unwrap_or(0)) }.into());
         app.set_bind_open(s.recording.is_some());
         app.set_bind_note(s.taken.first().map(|i| format!("Another app already uses {}", s.bind(*i))).unwrap_or_default().into());
     }
@@ -760,6 +804,7 @@ impl Nova {
             Heard::Key(i) => match keys::ALL.get(i).map(|k| k.0) {
                 Some("open") if self.app().get_view() == "rest" => self.open(),
                 Some("open") => self.go("rest"),
+                Some("restart") => self.restart(),
                 _ => {}
             },
             Heard::Copied(text) => {
@@ -987,6 +1032,63 @@ impl Nova {
             self.desk.window().with_winit_window(|w| w.set_minimized(false));
             overlay::bring_to_front(hwnd);
         }
+    }
+
+    /// Starts a new copy, which closes this one once it is ready to be seen.
+    fn restart(&self) {
+        if self.app().get_loading() {
+            return;
+        }
+        self.stop_recording();
+        self.save_now();
+        let window = self.desk.window();
+        let shown = window.is_visible() && !overlay::handle(window).is_some_and(overlay::minimized);
+        let (spot, size) = (window.position(), window.size());
+        let view = self.app().get_view();
+        let place = Place {
+            desk: shown.then(|| (self.desk.global::<App>().get_panel().into(), [spot.x, spot.y, size.width as i32, size.height as i32], window.is_maximized())),
+            page: Some(view.to_string()).filter(|v| !matches!(v.as_str(), "rest" | "ring" | "note" | "due")),
+        };
+        self.loading(true);
+        if std::env::current_exe().and_then(|e| std::process::Command::new(e).args(["--restart", &place.to_words()]).spawn()).is_err() {
+            return self.loading(false);
+        }
+        // Still here after this long means that the new copy never got going.
+        Timer::single_shot(Duration::from_secs(8), || if let Some(n) = nova() { n.loading(false) });
+    }
+
+    fn loading(&self, on: bool) {
+        self.apps().iter().for_each(|a| a.set_loading(on));
+    }
+
+    /// Opens what the old copy had open, in the same place, and then lets the old copy go.
+    fn take_over(&self, place: Place) {
+        self.loading(true);
+        if let Some(page) = place.page {
+            self.s.borrow_mut().last_page = page;
+            self.open();
+        }
+        if let Some((panel, [x, y, w, h], big)) = place.desk {
+            self.desk.global::<App>().set_panel(panel.into());
+            self.open_desk();
+            let window = self.desk.window();
+            window.set_position(slint::PhysicalPosition::new(x, y));
+            if big { window.set_maximized(true) } else { window.set_size(slint::PhysicalSize::new(w.max(1) as u32, h.max(1) as u32)) }
+        }
+        // By now this copy's windows have been drawn over the old ones.
+        Timer::single_shot(Duration::from_millis(60), || {
+            std::thread::spawn(|| {
+                system::close_running();
+                on_ui(|n| {
+                    if !alone() {
+                        let _ = slint::quit_event_loop();
+                        return;
+                    }
+                    n.set_keys();
+                    n.loading(false);
+                });
+            });
+        });
     }
 
     fn close_desk(&self) {
@@ -1318,8 +1420,24 @@ impl Nova {
             EventResult::Propagate
         });
         self._tray.on_open(|| if let Some(n) = nova() { n.open_desk() });
-        // The new copy closes this one and waits for it to be gone.
-        self._tray.on_restart(|| { let _ = std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("--restart").spawn()); });
+        self._tray.on_restart(|| if let Some(n) = nova() { n.restart() });
         self._tray.on_quit(|| { let _ = slint::quit_event_loop(); });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Place;
+
+    #[test]
+    fn a_restart_remembers_what_was_open() {
+        for place in [
+            Place::default(),
+            Place { desk: Some(("theme".into(), [-1900, 40, 800, 600], false)), page: None },
+            Place { desk: Some(("keys".into(), [0, 0, 1920, 1040], true)), page: Some("steam".into()) },
+        ] {
+            assert_eq!(Place::from_words(&place.to_words()), place);
+        }
+        assert_eq!(Place::from_words("oops"), Place::default());
     }
 }

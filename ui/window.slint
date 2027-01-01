@@ -1,5 +1,5 @@
 import { Theme, Palette } from "theme.slint";
-import { Icon, Txt, Press, Swap, TextButton, Toggle, Slide, Segment } from "controls.slint";
+import { Icon, Txt, Press, Swap, TextButton, Toggle, Slide, Segment, Skeleton } from "controls.slint";
 import { App, Settings, Display, Bind } from "state.slint";
 
 component Rail inherits Press {
@@ -224,9 +224,9 @@ component KeyGroup inherits VerticalLayout {
 
 component KeysPanel inherits VerticalLayout {
     alignment: start; spacing: 16px;
-    KeyGroup { name: "Notch"; from: 0; count: 1; }
-    KeyGroup { name: "Calls"; from: 1; count: 3; }
-    KeyGroup { name: "Clips"; from: 4; count: 1; }
+    KeyGroup { name: "Nova Desk"; from: 0; count: 2; }
+    KeyGroup { name: "Calls"; from: 2; count: 3; }
+    KeyGroup { name: "Clips"; from: 5; count: 1; }
     Txt { text: App.bind-note == "" ? "Click a shortcut to change it." : App.bind-note; font-size: 13px; quiet: true; }
 }
 
@@ -512,6 +512,8 @@ export component DeskWindow inherits Window {
     }
     Rectangle {
         x: max(208px, (parent.width - self.width) / 2); y: 54px; width: min(parent.width - 232px, 760px); height: parent.height - 64px;
+        opacity: App.loading ? 0 : 1;
+        animate opacity { duration: Theme.fade; easing: Theme.settle; }
         Panel { id: "notch"; name: "Notch"; NotchPanel { } }
         Panel { id: "alerts"; name: "Alerts"; AlertsPanel { } }
         Panel { id: "keys"; name: "Keybinds"; KeysPanel { } }
@@ -521,6 +523,7 @@ export component DeskWindow inherits Window {
         Panel { id: "general"; name: "General"; GeneralPanel { } }
         Panel { id: "updates"; name: "Updates"; UpdatesPanel { } }
     }
+    if App.loading: Skeleton { x: max(208px, (parent.width - self.width) / 2); y: 54px; width: min(parent.width - 232px, 760px); height: parent.height - 64px; rows: 5; title: true; }
     BindDialog { }
     Welcome { }
     HeadButton { x: parent.width - 138px; label: "Minimise"; icon: @image-url("icons/min.svg"); clicked => { App.minimize-window(); } }

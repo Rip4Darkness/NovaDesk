@@ -16,6 +16,12 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Ctrl + R
+
+- Ctrl + R restarts Nova Desk while its window is in front or the mouse is on the open notch (`State::inside`). Everywhere else the keys stay with the other app. It is a normal keybind, so it can be changed or switched off. Restart in the tray menu does the same.
+- The old copy shows a skeleton and starts a new one with what was open (`app::Place`). The new copy draws the same page in the same spot over it, then closes the old copy, takes the shortcuts and fades the page in. So nothing disappears in between, and there is no added wait.
+- Checked under Wine frame by frame from the notch and from the window, with a double press, and with the mouse elsewhere, where nothing happened. Real Windows remains.
+
 ### 2027-01-01 · Claude (cloud) · Steam filter and clipboard scrolling
 
 - The Steam page has Recent (played in the last 30 days), All and Hidden. Hidden starts from Steam's own hidden collection in `cloud-storage-namespace-1.json`, whose shape was checked on the owner's PC. Right-clicking a game hides or shows it in Nova Desk only (`games_hidden`), which wins over Steam. Steam's files are never written. Only installed games are listed.
