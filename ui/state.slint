@@ -150,12 +150,13 @@ export global App {
     in property <int> game-filter: 1;
     // Widgets on the taskbar, and the card that one opens
     in property <[Capsule]> capsules;
-    in property <bool> bar-shown: false;
+    in property <length> bar-slid; // how far the taskbar is from its place while it comes and goes
     in property <string> card: "";
     in property <[PillSwitch]> widgets;
     in property <string> widget-note: "";
     in property <[Drive]> drives;
     in property <[Battery]> batteries;
+    in property <[Battery]> batteries-off; // with their last level
     in property <string> timer-left: "";
     in property <float> timer-part: 1;
     callback open-card(string);

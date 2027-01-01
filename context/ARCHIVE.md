@@ -2,6 +2,12 @@
 
 Detail for finished work, by version. Search with grep.
 
+## After v1.1.0 (beta)
+
+- **Widgets move with the taskbar:** they rise and sink with it, keep their last settled places while its icons slide in, and only move once two looks at the taskbar agree. Checked frame by frame under Wine with a stand-in taskbar that slides, and tested. The owner's PC remains.
+- **The taskbar stays while a card is open:** opening a card puts a self-hiding taskbar in front, closing it gives the front back. Under Wine only the first half could be seen. The owner's PC remains.
+- **Batteries keep their last level:** a device that misses answers keeps its level for half an hour, then counts as off. Devices that are off are listed last in the card, grey. Tested for the remembering. Real devices remain.
+
 ## v1.1.0 (January 1, 2027)
 
 - **Credit:** "Built by NordStack Labs" at the bottom of the app window's sidebar, with a link to the website. Checked in six themes in the demo.

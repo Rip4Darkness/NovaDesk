@@ -1,15 +1,20 @@
 //! The widgets on the taskbar. They are drawn in a window of their own that lies over the taskbar, and every click
 //! that isn't on a widget goes through to what is underneath.
 use super::*;
-use crate::{bar, win::{battery::Battery as Charge, overlay::Fullscreen, taskbar::{self, Found}}};
+use crate::{bar, win::{battery::Battery as Charge, overlay::Fullscreen, taskbar::{self, Found, Moves, Seen}}};
 
 #[derive(Default)]
 pub struct Strip {
     /// Where the taskbar is and what is on it, from the last time all of it could be seen.
     found: Found,
     eyes: Option<Sender<bool>>,
-    /// The taskbar can be seen now.
+    /// The taskbar can be seen now, and all of it.
     up: bool,
+    full: bool,
+    /// Tells when this taskbar moves.
+    moves: Option<(HWND, Option<Moves>)>,
+    /// What was in front before the open card needed the taskbar there.
+    before: Option<HWND>,
     /// The scale the widgets were last laid out for.
     scale: f32,
     /// What the worker was last asked to read.
@@ -54,6 +59,7 @@ impl Nova {
             app.set_gauges(from.get_gauges());
             app.set_drives(from.get_drives());
             app.set_batteries(from.get_batteries());
+            app.set_batteries_off(from.get_batteries_off());
         }
         self.connect(&[app]);
     }
@@ -84,12 +90,18 @@ impl Nova {
         }
         let Some(strip) = self.make_strip() else { return false };
         let below = taskbar::window().filter(|b| wanted && !(full.covered && taskbar::covered_by(front, *b)));
-        let bar = below.and_then(taskbar::shown);
-        let (up, card) = (bar.is_some(), strip.global::<App>().get_card());
+        let seen = below.and_then(taskbar::seen);
+        let (up, full, card) = (seen.is_some(), seen.is_some_and(|b| b.slid == 0), strip.global::<App>().get_card());
         {
             let s = &mut *self.s.borrow_mut();
-            if std::mem::replace(&mut s.strip.up, up) != up && let Some(eyes) = &s.strip.eyes {
-                let _ = eyes.send(up);
+            // Another one after Explorer was restarted.
+            if s.strip.moves.as_ref().map(|m| m.0) != below {
+                s.strip.moves = None;
+                s.strip.moves = below.map(|b| (b, taskbar::moves(b, || on_ui(|n| { n.slide(); }))));
+            }
+            s.strip.up = up;
+            if std::mem::replace(&mut s.strip.full, full) != full && let Some(eyes) = &s.strip.eyes {
+                let _ = eyes.send(full);
             }
             // Nothing is read for widgets nobody can see.
             let read: Vec<String> = if up { s.data.widgets.iter().cloned().collect() } else { Some(card.to_string()).filter(|c| !c.is_empty()).into_iter().collect() };
@@ -99,13 +111,9 @@ impl Nova {
             }
         }
         let mouse = overlay::cursor();
-        let ready = bar.filter(|b| { let s = self.s.borrow(); s.strip.found.bar == *b && !s.strip.places.is_empty() });
+        let ready = self.slide();
         let mut over = false;
         if let Some(bar) = ready {
-            if !strip.window().is_visible() {
-                strip.window().set_position(slint::PhysicalPosition::new(bar.left, bar.top));
-                let _ = strip.show();
-            }
             if let Some(hwnd) = overlay::handle(strip.window()) {
                 let scale = strip.window().scale_factor();
                 over = {
@@ -113,8 +121,6 @@ impl Nova {
                     let at = (mouse.0 - bar.left) as f32 / scale;
                     s.strip.held.is_some() || (inside(bar, mouse) && s.strip.places.iter().any(|(_, x, wide)| (*x..*x + wide).contains(&at)))
                 };
-                overlay::place(hwnd, bar);
-                overlay::show(hwnd, true);
                 overlay::style(hwnd, !over, false);
                 if std::mem::replace(&mut self.s.borrow_mut().strip.cleared, hwnd) != hwnd {
                     overlay::clear_effects(hwnd);
@@ -126,18 +132,47 @@ impl Nova {
                     self.lay_strip();
                 }
             }
-        } else if let Some(hwnd) = overlay::handle(strip.window()).filter(|_| strip.window().is_visible()) {
-            overlay::show(hwnd, false);
         }
-        strip.global::<App>().set_bar_shown(ready.is_some());
 
         let open = !card.is_empty();
         if open && overlay::pressing() && !over && !self.card.get().is_some_and(|c| inside(area(c.window()), mouse)) {
+            // The click already put something else in front.
+            self.s.borrow_mut().strip.before = None;
             self.open_card("");
         } else if open && let Some(place) = { let s = self.s.borrow(); s.strip.places.iter().find(|p| card == p.0).copied() } {
             self.place_card(place);
         }
         open || ready.is_some_and(|b| inside(b, mouse))
+    }
+
+    /// Moves the widgets along with the taskbar. Their window never leaves the taskbar's own place on the display, only what
+    /// is in it moves, or it would end up on the display below and take on its scale.
+    fn slide(&self) -> Option<RECT> {
+        let strip = self.strip.get()?;
+        let wanted = { let s = self.s.borrow(); s.data.beta && !s.strip.places.is_empty() && s.strip.moves.is_some() };
+        let front = overlay::in_front();
+        let hidden = |b: &HWND| overlay::fullscreen(front).covered && taskbar::covered_by(front, *b);
+        let seen = taskbar::window().filter(|b| wanted && !hidden(b)).and_then(taskbar::seen).filter(|b| b.home == self.s.borrow().strip.found.bar);
+        let Some(Seen { home, slid }) = seen else {
+            if let Some(hwnd) = overlay::handle(strip.window()).filter(|_| strip.window().is_visible()) {
+                overlay::show(hwnd, false);
+            }
+            return None;
+        };
+        strip.global::<App>().set_bar_slid(slid as f32 / strip.window().scale_factor());
+        if !strip.window().is_visible() {
+            strip.window().set_position(slint::PhysicalPosition::new(home.left, home.top));
+            let _ = strip.show();
+        }
+        if let Some(hwnd) = overlay::handle(strip.window()) {
+            let back = !overlay::shown(hwnd);
+            overlay::place(hwnd, home);
+            overlay::show(hwnd, true);
+            if back {
+                overlay::style(hwnd, true, false);
+            }
+        }
+        Some(home)
     }
 
     /// Finds a place for every widget that is switched on.
@@ -265,8 +300,22 @@ impl Nova {
         if let (false, Some(place)) = (close, place) {
             card.global::<App>().set_card(id.into());
             self.place_card(place);
-        } else if let Some(hwnd) = overlay::handle(card.window()) {
-            overlay::show(hwnd, false);
+            // A taskbar that hides itself stays while it is in front, also when the mouse goes up to the card.
+            if let Some(bar) = taskbar::window().filter(|_| taskbar::hides()) {
+                let front = overlay::in_front();
+                if front != bar {
+                    self.s.borrow_mut().strip.before = Some(front);
+                    overlay::bring_to_front(bar);
+                }
+            }
+        } else {
+            if let Some(hwnd) = overlay::handle(card.window()) {
+                overlay::show(hwnd, false);
+            }
+            let before = self.s.borrow_mut().strip.before.take();
+            if let Some(before) = before && taskbar::window() == Some(overlay::in_front()) {
+                overlay::bring_to_front(before);
+            }
         }
     }
 
@@ -310,9 +359,14 @@ impl Nova {
     }
 
     pub(super) fn show_batteries(&self, found: Vec<Charge>) {
-        self.s.borrow_mut().strip.batteries = found.len();
-        let rows = list(found.into_iter().map(|b| Battery { name: b.name.into(), kind: b.kind.into(), level: b.level as i32, charging: b.charging }));
-        self.strip_apps().for_each(|a| a.set_batteries(rows.clone()));
+        let (on, off): (Vec<_>, Vec<_>) = found.into_iter().partition(|b| b.here);
+        self.s.borrow_mut().strip.batteries = on.len();
+        let rows = |found: Vec<Charge>| list(found.into_iter().map(|b| Battery { name: b.name.into(), kind: b.kind.into(), level: b.level as i32, charging: b.charging }));
+        let (on, off) = (rows(on), rows(off));
+        for app in self.strip_apps() {
+            app.set_batteries(on.clone());
+            app.set_batteries_off(off.clone());
+        }
         self.lay_strip();
     }
 }

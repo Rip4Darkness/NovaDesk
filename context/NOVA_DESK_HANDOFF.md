@@ -16,6 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · v1.1.0 released, taskbar fixes in beta
+
+- v1.1.0 is released. The `beta` branch exists and publishes the newest code. The four taskbar fixes are on `dev/v1.0.0` and `beta`.
+- Measured on the owner's PC: the taskbar window moves in steps of about 20 ms, 0.2 s in and 0.4 s out. Its icons slide for up to 0.9 s, and what UI Automation says during that is wrong. Hidden, it lies almost wholly on the display below, which has another scale (125%). That probably causes the icon slide, not Windhawk (fits the numbers, not tried).
+- So `taskbar::seen` works out the place from the main display, `taskbar::moves` is told by Windows when the taskbar moves, and `Strip.slide` moves the contents inside a window that never leaves the main display.
+- A card puts the taskbar in front (`taskbar::hides`, `strip.before`), because Windows only keeps it up then.
+- Checks: 43 tests on Linux, 50 under Wine, frames of the slide with a stand-in taskbar. Giving the front back could not be checked under Wine.
+- Next: hear from the owner how it feels on the real taskbar. Then batteries of HyperX and AULA, Discord, Spotify.
+
 ### 2027-01-01 · Claude (cloud) · Taskbar widgets and polish
 
 - On `dev/v1.0.0`, build 1.0.0.009. Widgets on the taskbar: `src/bar.rs` (places, tested), `src/strip.rs` (behaviour, part of `app`), `src/win/taskbar.rs` (reads the taskbar through UI Automation), `src/win/battery.rs` (Bluetooth, Logitech HID++), `ui/strip.slint`, and `WidgetsPanel` in `ui/window.slint`.

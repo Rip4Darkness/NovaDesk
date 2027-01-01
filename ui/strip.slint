@@ -103,8 +103,7 @@ export component StripWindow inherits Window {
     animate turning { duration: 400ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
     changed turning => { Theme.blend = clamp(1 - (Theme.turn - turning), 0, 1); }
     Rectangle {
-        opacity: App.bar-shown ? 1 : 0;
-        animate opacity { duration: App.bar-shown ? 180ms : 0ms; easing: Theme.settle; }
+        y: App.bar-slid; height: root.height;
         for capsule in App.capsules: Pinned { state: capsule; room: root.height; opacity: capsule.held ? 0 : 1; }
         // The one being dragged passes over the others.
         for capsule in App.capsules: Rectangle { if capsule.held: Pinned { state: capsule; room: root.height; background: Theme.solid; } }
@@ -139,7 +138,7 @@ export component CardWindow inherits Window {
     // How tall the window has to be for what is in it.
     out property <length> need:
         App.card == "cpu" || App.card == "ram" ? 192px : App.card == "gpu" ? 318px : App.card == "disk" ? 24px + App.drives.length * 54px :
-        App.card == "battery" ? 24px + max(1, App.batteries.length) * 54px : App.card == "timer" ? 176px : App.card == "todo" ? 176px : 176px;
+        App.card == "battery" ? 24px + max(1, App.batteries.length + App.batteries-off.length) * 54px : App.card == "timer" ? 176px : App.card == "todo" ? 176px : 176px;
     Rectangle {
         border-radius: 22px; clip: true; border-width: 1px; border-color: Theme.line;
         background: @linear-gradient(180deg, Theme.top 0%, Theme.mid 40%, Theme.bot 100%);
@@ -160,7 +159,12 @@ export component CardWindow inherits Window {
                 x: 12px; y: 12px + i * 54px; width: parent.width - 24px; glows: false; name: device.name; detail: (device.charging ? "Charging, " : "") + device.level + "%"; part: device.level / 100; ink: Theme.charge(device.level);
                 DeviceIcon { x: 12px; device: device; ink: parent.ink; }
             }
-            if App.batteries.length == 0: Txt { width: 100%; height: 100%; horizontal-alignment: center; text: "No batteries found"; font-size: 14px; quiet: true; }
+            // Switched off ones last, grey, with the level they had.
+            for device[i] in App.batteries-off: CardRow {
+                x: 12px; y: 12px + (App.batteries.length + i) * 54px; width: parent.width - 24px; glows: false; opacity: 0.55; name: device.name; detail: "Off, " + device.level + "%"; part: device.level / 100; ink: Theme.sub;
+                DeviceIcon { x: 12px; device: device; ink: parent.ink; }
+            }
+            if App.batteries.length + App.batteries-off.length == 0: Txt { width: 100%; height: 100%; horizontal-alignment: center; text: "No batteries found"; font-size: 14px; quiet: true; }
         }
         if App.card == "timer": Enter {
             Txt { x: 20px; y: 14px; height: 52px; text: App.timer-left; font-size: 42px; font-weight: 300; }

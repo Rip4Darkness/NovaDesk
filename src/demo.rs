@@ -85,7 +85,7 @@ fn fill(app: &App) {
     app.set_batteries(list(vec![battery("Wireless Mouse", "mouse", 95, false), battery("Headset", "head", 41, true), battery("Controller", "pad", 14, false)]));
     app.set_timer_left("18:42".into());
     app.set_timer_part(0.75);
-    app.set_bar_shown(true);
+    app.set_batteries_off(list(vec![battery("Earbuds", "head", 72, false)]));
     app.set_bind_name("Mute".into());
     app.set_version(VERSION.into());
     app.set_notes(plain(NOTES).into());

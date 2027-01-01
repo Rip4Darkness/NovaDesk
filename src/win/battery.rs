@@ -2,7 +2,7 @@
 //! their devices answer when they are asked. Each other maker has a way of its own, so those are left out, never shown as 0%.
 use super::{text, wide};
 use crate::bar;
-use std::time::{Duration, Instant};
+use std::{sync::Mutex, time::{Duration, Instant}};
 use windows::{
     Win32::{
         Devices::{DeviceAndDriverInstallation::*, HumanInterfaceDevice::*, Properties::*},
@@ -19,13 +19,33 @@ pub struct Battery {
     pub kind: &'static str,
     pub level: u8,
     pub charging: bool,
+    /// Switched on and connected. One that isn't shows its last level.
+    pub here: bool,
 }
 
-/// Every device that is connected now and says how full it is. Takes up to a second or so.
+/// How many looks in a row a device may miss, one a minute, before it counts as switched off. A sleeping mouse doesn't
+/// answer, and G HUB talking to it at the same time can get in the way.
+const MISSES: u32 = 30;
+
+/// Takes what was heard now together with what is known from before.
+fn remember(known: &mut Vec<(Battery, u32)>, heard: Vec<Battery>) -> Vec<Battery> {
+    known.iter_mut().for_each(|k| k.1 += 1);
+    for one in heard {
+        known.retain(|k| k.0.name != one.name);
+        known.push((one, 0));
+    }
+    known.iter().map(|(b, missed)| Battery { here: b.here && *missed < MISSES, charging: b.charging && *missed == 0, ..b.clone() }).collect()
+}
+
+/// Every device that says how full it is, or did before. Takes up to a second or so.
 pub fn list() -> Vec<Battery> {
+    // Held until the end, because two looks at once would take each other's answers.
+    static KNOWN: Mutex<Vec<(Battery, u32)>> = Mutex::new(Vec::new());
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let mut out = bluetooth();
-    out.extend(logitech());
-    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out.extend(remember(&mut known, logitech()));
+    // The one that is connected first, when Windows lists a device twice.
+    out.sort_by(|a, b| a.name.cmp(&b.name).then(b.here.cmp(&a.here)));
     out.dedup_by(|a, b| a.name == b.name);
     out
 }
@@ -51,13 +71,14 @@ fn bluetooth() -> Vec<Battery> {
                 return None;
             }
             let level = *about(device, &LEVEL)?.first()?;
-            if level > 100 || about(device, &CONNECTED)?.first() == Some(&0) {
+            if level > 100 {
                 return None;
             }
+            let here = about(device, &CONNECTED)?.first() != Some(&0);
             let name = about(device, &NAME)?;
             let name = text(&name.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect::<Vec<_>>());
             let name = [" Hands-Free HF", " Hands-Free AG", " Hands-Free", " Avrcp Transport"].iter().fold(name.as_str(), |n, end| n.strip_suffix(end).unwrap_or(n)).to_string();
-            Some(Battery { kind: bar::kind(&name), name, level, charging: false })
+            Some(Battery { kind: bar::kind(&name), name, level, charging: false, here })
         }).collect()
     }).collect()
 }
@@ -130,7 +151,11 @@ fn receivers() -> Vec<Logi> {
 impl Logi {
     fn battery(&self, device: u8) -> Option<Battery> {
         // Nothing there, or it is asleep, and then every other question would have to run out of time too.
-        self.ask(device, 0, 1, [0; 3])?;
+        // The first question can also be what wakes it, so it gets a second one.
+        let busy = Instant::now();
+        if self.ask(device, 0, 1, [0; 3]).is_none() && (busy.elapsed() < Duration::from_millis(200) || self.ask(device, 0, 1, [0; 3]).is_none()) {
+            return None;
+        }
         let (level, charging) = self.level(device)?;
         let name = self.name(device).unwrap_or_else(|| "Logitech device".into());
         let kind = match self.find(device, 0x0005).and_then(|at| self.ask(device, at, 2, [0; 3])).map(|said| said[0]) {
@@ -140,7 +165,7 @@ impl Logi {
             Some(11 | 12) => "pad",
             _ => bar::kind(&name),
         };
-        Some(Battery { name, kind, level, charging })
+        Some(Battery { name, kind, level, charging, here: true })
     }
 
     /// Newer devices say how full they are. Some older ones only in steps.
@@ -210,5 +235,21 @@ impl Logi {
             let mut size = 0;
             (GetOverlappedResult(self.handle, &wait, &mut size, true).is_ok() && done).then_some(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missed_answer_keeps_the_last_level() {
+        let mouse = || Battery { name: "Mouse".into(), kind: "mouse", level: 68, charging: true, here: true };
+        let mut known = Vec::new();
+        assert_eq!(remember(&mut known, vec![mouse()]), [mouse()]);
+        assert_eq!(remember(&mut known, Vec::new()), [Battery { charging: false, ..mouse() }]);
+        (0..MISSES).for_each(|_| { remember(&mut known, Vec::new()); });
+        assert!(!remember(&mut known, Vec::new())[0].here);
+        assert_eq!(remember(&mut known, vec![mouse()]), [mouse()]);
     }
 }
