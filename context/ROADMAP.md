@@ -12,8 +12,7 @@ Planned for v1.0.0 but not in it.
 - **Windhawk setup on ARM PCs** (Snapdragon): Windhawk has separate `arm64` files for its mods, and `src/win/windhawk.rs` only gets the normal ones. Also try the rest of the app there. Before sharing widely.
 - Taskbar widgets on the other displays' taskbars. Only the main one has them.
 - **Discord, what is left:** testers, then Discord's approval for everyone. The call permissions are for approved partners only, and how to apply isn't documented, so the owner asks Discord's developer support.
-- **Discord, asked for on January 2:** pick what to share in the notch, and messages with the sender's picture in a notification of our own. Details in the newest handoff entry.
-- Real blur behind the notch in the Liquid Glass theme. The app window asks Windows for blur already, but the notch is only see-through, because blur would cover its whole empty window.
+- **Less memory, next** (owner, January 2): a trial that draws the small notch on the processor and only loads the graphics driver when the notch or the app opens. Measure it on the owner's PC before keeping it. Risks: a short wait on opening, and Slint's own text drawing only covering some scripts.
 
 ## After the app
 

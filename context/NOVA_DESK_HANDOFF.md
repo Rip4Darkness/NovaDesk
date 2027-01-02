@@ -16,16 +16,14 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
-### 2027-01-02 · Claude (cloud) · For tomorrow: screen picker, Discord messages, blur
+### 2027-01-02 · Claude (cloud) · Messages, sharing an app, blur, fullscreen
 
-- Owner went to sleep at 02:49, "we will continue tmr". On `dev/v1.0.0`, tests pass. Nothing is half-finished. The owner's PC runs beta 1.1.0.031 (5e14d2c).
-- **Nothing is built or pushed to `beta` until the owner says "build it"** (owner, 02:23). **Then build it on the owner's PC, and never make them wait for GitHub** (owner, 02:33): commit to `dev/v1.0.0`, build there with `tools/build.sh` in `Documents\Nova-Desk-source` through Remote Control, swap it in, and push `beta` afterwards for everyone else.
-- The list for the next build:
-  1. Dragging a window past the notch doesn't open it. Done on dev.
-  2. **Pick what to share in the notch** (owner), instead of in Discord's window, which has to be open now. Not known to be possible: find out first whether `TOGGLE_SCREENSHARE` takes a window or display (perhaps a `pid`). The recorder already has a picker for areas, windows and displays. Also find out why Discord refused the permission on the owner's PC when it works for a friend.
-  3. **Real Discord messages** (owner): the sender's own picture and a notification of our own design, instead of Windows' notification with Discord's logo. Discord documents `NOTIFICATION_CREATE` (title, body, `icon_url`, the message) with the scope `rpc.notifications.read`. Before building: show the owner the design, don't show a message twice when Windows notifications are on too, and change the privacy policy first, because it says that Nova Desk doesn't read messages.
-  4. Real blur behind the taskbar cards and the open notch, see below.
-- Still to hear from the owner: whether the square box behind a new taskbar card is gone in 1.1.0.031.
+- On `dev/v1.0.0` (3cb4e38), not on `beta`. The owner's whole list is written and tests pass; it is being built and tried on the owner's PC. Details in the archive.
+- **Build on the owner's PC, never make them wait for GitHub** (owner): a clone in `C:\Nova-Desk-source`, because windres breaks on the space in the user folder, then the rename swap into `Documents\Nova-Desk`. Collect wishes and build only when the owner says so. Push `beta` afterwards.
+- **Before the push to `beta`:** the privacy policy has to say that messages can be read. The text is written and the owner gives it to ChatGPT for the site.
+- To try with the real Discord: the messages switch, a message with its picture and no second pop-up, sharing an app, and sharing a screen.
+- To hear from the friend with Minecraft: whether "Show over games" is on, the graphics card and the resolution.
+- **Next, picked by the owner:** the memory trial in the roadmap.
 
 ### 2027-01-02 · Claude (cloud) · Screen share button and policy pages
 
