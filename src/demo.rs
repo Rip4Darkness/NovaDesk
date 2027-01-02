@@ -26,7 +26,7 @@ fn fill(app: &App) {
     app.set_look_ready(true);
     app.set_look_changed(true);
     app.set_look_note("Some games with anti-cheat may not like Windhawk.".into());
-    app.set_look_parts(list(looks::PIECES.iter().enumerate().map(|(i, p)| LookPart { name: p.name.into(), detail: p.what.into(), on: i < 5, need: i == 6 }).collect()));
+    app.set_look_parts(list(looks::PIECES.iter().enumerate().map(|(i, p)| LookPart { name: p.name.into(), detail: p.what.into(), on: i < 5 }).collect()));
     app.set_call_name("General".into());
     app.set_call_time("12:04".into());
     app.set_call_ready(true);

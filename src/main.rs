@@ -12,6 +12,7 @@ mod gauge;
 mod keys;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod looks;
+mod recipe;
 mod pills;
 mod recent;
 mod lyrics;
@@ -53,7 +54,9 @@ fn main() -> Result<(), slint::PlatformError> {
             Some("--uninstall") => update::uninstall(),
             // The copy that Windows asked about. It does one job on Windhawk's settings and ends.
             Some("--looks") => {
-                let done = args.next().and_then(|w| looks::Job::from_words(&w)).map_or(Err(win::looks::Trouble::Refused), |job| win::looks::run(&job));
+                let done = args.next().and_then(|w| looks::Job::from_words(&w))
+                    // Downloads are waited for, which a thread set up for windows can't do.
+                    .and_then(|job| std::thread::spawn(move || win::looks::run(&job)).join().ok()).unwrap_or(Err(win::looks::Trouble::Refused));
                 std::process::exit(done.err().map_or(0, |why| why as i32));
             }
             // Takes over from a running copy, which stays in view until this one is ready.

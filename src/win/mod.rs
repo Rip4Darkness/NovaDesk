@@ -12,6 +12,7 @@ pub mod shell;
 pub mod sounds;
 pub mod system;
 pub mod taskbar;
+pub mod windhawk;
 pub mod worker;
 
 use windows::core::{HSTRING, PWSTR};

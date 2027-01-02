@@ -94,7 +94,6 @@ component FlipRow inherits Press {
     in property <string> detail;
     in property <bool> on;
     in property <bool> first;
-    in property <bool> switchless;
     in property <length> lead: 16px;
     in property <length> room: 90px;
     label: title;
@@ -106,7 +105,7 @@ component FlipRow inherits Press {
     height: 56px;
     if !root.first: Divider { lead: root.lead; }
     RowText { title: root.title; detail: root.detail; lead: root.lead; room: root.room; }
-    if !root.switchless: Toggle { on: root.on; lit: root.has-hover; x: parent.width - self.width - 16px; y: (parent.height - self.height) / 2; }
+    Toggle { on: root.on; lit: root.has-hover; x: parent.width - self.width - 16px; y: (parent.height - self.height) / 2; }
     @children
 }
 
@@ -341,34 +340,21 @@ component LookCard inherits Press {
 }
 
 component LooksPanel inherits Rectangle {
-    if !App.look-ready: Card {
-        y: 0; height: 168px;
-        Rectangle {
-            Txt { x: 20px; y: 18px; text: "Give Windows itself a glass look"; font-size: 16px; font-weight: 600; }
-            Text {
-                x: 20px; y: 46px; width: parent.width - 40px; height: 48px; wrap: word-wrap; color: Theme.sub; font-size: 14px;
-                text: "This uses Windhawk, a free app that restyles the taskbar, Start menu and more. Install it, then come back and Nova Desk sets it up for you.";
-            }
-            TextButton { x: 20px; y: 106px; height: 40px; size: 14px; primary: true; text: "Get Windhawk"; clicked => { App.open-windhawk(); } }
-        }
-    }
-    if App.look-ready: Rectangle {
+    Rectangle {
         for name[i] in App.looks: LookCard {
             x: i * (root.width + 10px) / 5; y: 0; width: (root.width + 10px) / 5 - 10px; height: 110px;
             name: name; kind: i; chosen: App.look == i; clicked => { App.pick-look(i); }
         }
         Card {
             y: 122px; height: 7 * 42px;
-            for part[i] in App.look-parts: line := FlipRow {
-                property <bool> missing: part.need && !App.look-adds;
-                first: i == 0; height: 42px; title: part.name; room: self.width - 192px; on: part.on; switchless: self.missing;
-                clicked => { if (line.missing) { App.get-look(i); } else { App.flip-look(i); } }
+            for part[i] in App.look-parts: FlipRow {
+                first: i == 0; height: 42px; title: part.name; room: self.width - 192px; on: part.on;
+                clicked => { App.flip-look(i); }
                 Txt { x: 192px; width: parent.width - 278px; height: 100%; overflow: elide; text: part.detail; font-size: 13px; quiet: true; }
-                if line.missing: SmallButton { x: parent.width - self.width - 12px; height: 30px; text: "Get it"; label: "Get " + part.name; clicked => { App.get-look(i); } }
             }
         }
-        Text { x: 0; y: 430px; width: parent.width - 120px; height: 40px; wrap: word-wrap; overflow: elide; vertical-alignment: center; color: Theme.sub; font-size: 13px; text: App.look-note; }
-        TextButton { x: parent.width - self.width; y: 430px; height: 40px; size: 14px; pad: 20px; weight: 600; primary: App.look-changed; opacity: App.look-changed && !App.look-busy ? 1 : 0.5; text: App.look-busy ? "Working" : "Apply"; clicked => { if (App.look-changed && !App.look-busy) { App.apply-look(); } } }
+        Text { x: 0; y: 430px; width: parent.width - 176px; height: 40px; wrap: word-wrap; overflow: elide; vertical-alignment: center; color: Theme.sub; font-size: 13px; text: App.look-note; }
+        TextButton { x: parent.width - self.width; y: 430px; height: 40px; size: 14px; pad: 20px; weight: 600; primary: App.look-changed; opacity: App.look-changed && !App.look-busy ? 1 : 0.5; text: App.look-busy ? "Working" : App.look-ready ? "Apply" : "Install and apply"; clicked => { if (App.look-changed && !App.look-busy) { App.apply-look(); } } }
     }
 }
 

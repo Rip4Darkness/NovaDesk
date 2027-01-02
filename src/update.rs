@@ -60,23 +60,25 @@ pub fn check(current: &str, beta: bool) -> Result<Option<Update>, String> {
     Ok(newest(&list.to_string(), current, beta))
 }
 
+/// Downloads a file. `tell` hears how much has arrived, from 0 to 1.
+pub fn fetch(url: &str, tell: impl Fn(f32) + Send + 'static) -> windows::core::Result<Vec<u8>> {
+    let asked = client()?.GetBufferAsync(&Uri::CreateUri(&wide(url))?)?;
+    asked.SetProgress(&windows_future::AsyncOperationProgressHandler::new(move |_, now: windows::core::Ref<HttpProgress>| {
+        if let Some(now) = now.as_ref() && let Some(Ok(all)) = now.TotalBytesToReceive.as_ref().map(|t| t.Value()) {
+            tell(now.BytesReceived as f32 / all.max(1) as f32);
+        }
+        Ok(())
+    }))?;
+    let buffer = asked.join()?;
+    let mut bytes = vec![0; buffer.Length()? as usize];
+    DataReader::FromBuffer(&buffer)?.ReadBytes(&mut bytes)?;
+    Ok(bytes)
+}
+
 /// Downloads the new version, checks it arrived whole, and hands over to it. The caller then quits.
 /// `tell` hears how much has arrived, from 0 to 1.
 pub fn install_update(update: &Update, tell: impl Fn(f32) + Send + 'static) -> Result<(), String> {
-    let get = || -> windows::core::Result<Vec<u8>> {
-        let asked = client()?.GetBufferAsync(&Uri::CreateUri(&wide(&update.url))?)?;
-        asked.SetProgress(&windows_future::AsyncOperationProgressHandler::new(move |_, now: windows::core::Ref<HttpProgress>| {
-            if let Some(now) = now.as_ref() && let Some(Ok(all)) = now.TotalBytesToReceive.as_ref().map(|t| t.Value()) {
-                tell(now.BytesReceived as f32 / all.max(1) as f32);
-            }
-            Ok(())
-        }))?;
-        let buffer = asked.join()?;
-        let mut bytes = vec![0; buffer.Length()? as usize];
-        DataReader::FromBuffer(&buffer)?.ReadBytes(&mut bytes)?;
-        Ok(bytes)
-    };
-    let bytes = get().map_err(|_| "The download didn't finish")?;
+    let bytes = fetch(&update.url, tell).map_err(|_| "The download didn't finish")?;
     if Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>() != update.sha256 {
         return Err("The download was damaged, so it wasn't installed".into());
     }

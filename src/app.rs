@@ -1419,7 +1419,6 @@ impl Nova {
         let found = windhawk::look();
         let app = self.desk.global::<App>();
         app.set_look_ready(found.windhawk);
-        app.set_look_adds(found.can_add);
         {
             let look = &mut self.s.borrow_mut().look;
             // Until Nova Desk has changed something, whatever is there is the person's own, even if it matches a look.
@@ -1433,6 +1432,7 @@ impl Nova {
             app.set_look_note(note.unwrap_or(match look.found {
                 Some(_) => "Some games with anti-cheat may not like Windhawk.",
                 None if own => "These are your own Windhawk settings. Try any look, and Custom brings them back.",
+                None if !found.windhawk => "Pick a look. Nova Desk also installs Windhawk, the free app that restyles Windows.",
                 None => "Pick a look to start. Nothing changes until you press Apply.",
             }).into());
         }
@@ -1445,13 +1445,19 @@ impl Nova {
         app.set_look(look.pick.map_or(0, |p| p as i32 + 1));
         app.set_look_changed(look.pick != look.found || look.now.iter().zip(look.on).any(|(n, on)| n.on != on));
         app.set_look_parts(list(PIECES.iter().enumerate().map(|(i, p)| LookPart {
-            name: p.name.into(), detail: p.what.into(), on: look.on[i], need: !look.now[i].installed,
+            name: p.name.into(), detail: p.what.into(), on: look.on[i],
         })));
     }
 
     /// Windows asks for permission once, then another copy of Nova Desk does the work.
     fn change_looks(&self, job: Job) {
-        self.desk.global::<App>().set_look_busy(true);
+        let app = self.desk.global::<App>();
+        app.set_look_busy(true);
+        if !app.get_look_ready() {
+            app.set_look_note("Installing Windhawk and the look. This can take a few minutes.".into());
+        } else if self.s.borrow().look.now.iter().zip(job.on).any(|(n, on)| on && !n.installed) {
+            app.set_look_note("Downloading what this look needs.".into());
+        }
         std::thread::spawn(move || {
             let done = windhawk::ask(&job);
             on_ui(move |n| {
@@ -1459,7 +1465,8 @@ impl Nova {
                 n.see_looks(match done {
                     Ok(()) => None,
                     Err(windhawk::Trouble::Declined) => Some("Nothing changed, because Windows wasn't given permission."),
-                    Err(windhawk::Trouble::SomeMissing) => Some("Windhawk couldn't add every mod. Add the rest in Windhawk, then apply again."),
+                    Err(windhawk::Trouble::SomeMissing) => Some("Some parts couldn't be downloaded. Check your internet, then press Apply again."),
+                    Err(windhawk::Trouble::NoWindhawk) => Some("Windhawk couldn't be installed. Check your internet, then try again."),
                     Err(windhawk::Trouble::Refused) => Some("Windows wouldn't let those settings change."),
                 });
             });
@@ -1839,8 +1846,7 @@ impl Nova {
                         look.on = look.own;
                     } else if !look.on[..4].contains(&true) {
                         // A look with none of the styled parts on would change nothing.
-                        let adds = n.desk.global::<App>().get_look_adds();
-                        for i in 0..5 { look.on[i] = adds || look.now[i].installed; }
+                        look.on[..5].fill(true);
                     }
                 }
                 n.show_looks();
@@ -1849,12 +1855,10 @@ impl Nova {
                 { let on = &mut n.s.borrow_mut().look.on[i as usize]; *on = !*on; }
                 n.show_looks();
             };
-            on_get_look => |n, i| { let _ = n; shell::open(format!("https://windhawk.net/mods/{}", PIECES[i as usize].id), ""); };
             on_apply_look => |n| {
                 let job = { let s = n.s.borrow(); Job { look: s.look.pick, on: s.look.on } };
                 n.change_looks(job);
             };
-            on_open_windhawk => |n| { let _ = n; if !windhawk::open_windhawk() { shell::open("https://windhawk.net", ""); } };
             on_cancel_bind => |n| n.stop_recording();
             on_reset_bind => |n, id| if let Some(i) = keys::ALL.iter().position(|k| k.0 == id.as_str()) { n.reset_bind(i) };
             on_pick_theme => |n, i| { n.s.borrow_mut().data.theme = i; n.changed(); n.apply() };

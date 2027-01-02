@@ -1,9 +1,9 @@
 //! Reads and changes Windhawk's mods where Windhawk 1.7 and 2.0 both keep them: one registry key for each mod.
 //! Changing them needs administrator rights, so that part runs in a second copy of Nova Desk that Windows asks about first.
-use super::{text, wide};
+use super::{text, wide, windhawk};
 use crate::looks::{Job, LOOKS, Now, PIECES, Piece, Setting};
 use serde::{Deserialize, Serialize};
-use std::{os::windows::process::CommandExt, path::PathBuf, process::Command};
+use std::path::PathBuf;
 use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_CANCELLED, WIN32_ERROR},
@@ -13,11 +13,11 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-const MODS: &str = r"SOFTWARE\Windhawk\Engine\Mods";
+pub(super) const MODS: &str = r"SOFTWARE\Windhawk\Engine\Mods";
 /// How each mod was before Nova Desk first touched it. Only an administrator can write here.
 const BEFORE: &str = r"SOFTWARE\NovaDesk\Before";
 
-fn read(key: &str, name: &str) -> Option<String> {
+pub(super) fn read(key: &str, name: &str) -> Option<String> {
     let (mut out, mut size) = ([0u16; 2048], 4096);
     unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_SZ, None, Some(out.as_mut_ptr() as _), Some(&mut size)).is_ok().then(|| text(&out)) }
 }
@@ -31,12 +31,12 @@ fn done(code: WIN32_ERROR) -> Result<(), Trouble> {
     code.ok().map_err(|_| Trouble::Refused)
 }
 
-fn write(key: &str, name: &str, value: &str) -> Result<(), Trouble> {
+pub(super) fn write(key: &str, name: &str, value: &str) -> Result<(), Trouble> {
     let units: Vec<u16> = value.encode_utf16().chain([0]).collect();
     done(unsafe { RegSetKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(key), &HSTRING::from(name), REG_SZ.0, Some(units.as_ptr() as _), units.len() as u32 * 2) })
 }
 
-fn write_number(key: &str, name: &str, value: u32) -> Result<(), Trouble> {
+pub(super) fn write_number(key: &str, name: &str, value: u32) -> Result<(), Trouble> {
     done(unsafe { RegSetKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(key), &HSTRING::from(name), REG_DWORD.0, Some(&value as *const _ as _), 4) })
 }
 
@@ -44,26 +44,27 @@ fn write_number(key: &str, name: &str, value: u32) -> Result<(), Trouble> {
 pub enum Trouble {
     /// The person said no when Windows asked.
     Declined = 1,
-    /// Windhawk can't add mods by itself before version 2, or it couldn't reach its catalogue.
+    /// Windhawk's catalogue couldn't be reached, or has nothing for this PC.
     SomeMissing,
     Refused,
+    /// Windhawk couldn't be downloaded or installed.
+    NoWindhawk,
 }
 
 /// Windhawk's folder, or None if it isn't installed on this PC.
-fn home() -> Option<PathBuf> {
+pub(super) fn home() -> Option<PathBuf> {
     let service = read(r"SYSTEM\CurrentControlSet\Services\Windhawk", "ImagePath").and_then(|p| Some(PathBuf::from(p.trim_start_matches('"').split('"').next()?).parent()?.to_path_buf()));
     let usual = std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Windhawk"));
     service.into_iter().chain(usual).find(|p| p.join("windhawk.exe").is_file())
 }
 
 /// The command line tool that comes with Windhawk 2, which can add mods.
-fn tool() -> Option<PathBuf> {
+pub(super) fn tool() -> Option<PathBuf> {
     home().map(|h| h.join("windhawk-cli.exe")).filter(|t| t.is_file())
 }
 
 pub struct Found {
     pub windhawk: bool,
-    pub can_add: bool,
     pub mods: Vec<Now>,
     /// The look that was applied last, unless it was the person's own.
     pub look: Option<usize>,
@@ -84,15 +85,10 @@ fn now(id: &str, key: Option<&str>) -> Now {
 pub fn look() -> Found {
     Found {
         windhawk: home().is_some(),
-        can_add: tool().is_some(),
         look: read(BEFORE, "Look").and_then(|l| l.parse().ok()).filter(|l| *l < LOOKS.len()),
         before: PIECES.iter().map(|p| before(p.id).map(|b| b.on)).collect(),
         mods: PIECES.iter().map(|p| now(p.id, p.key())).collect(),
     }
-}
-
-pub fn open_windhawk() -> bool {
-    home().is_some_and(|h| super::shell::open(h.join("windhawk.exe"), ""))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -150,6 +146,9 @@ fn set(piece: &Piece, value: Option<String>, extra: Vec<Option<Setting>>, on: bo
 
 /// Runs as administrator.
 pub fn run(job: &Job) -> Result<(), Trouble> {
+    if job.on.contains(&true) {
+        windhawk::install()?;
+    }
     let mut missing = false;
     for (piece, on) in PIECES.iter().zip(job.on) {
         let was = now(piece.id, piece.key());
@@ -169,8 +168,7 @@ pub fn run(job: &Job) -> Result<(), Trouble> {
             None => (mine.value, mine.more),
         };
         if !was.installed {
-            let added = tool().is_some_and(|t| Command::new(t).args(["--json", "--quiet", "mod", "install", piece.id]).creation_flags(0x0800_0000).status().is_ok_and(|s| s.success()));
-            if !added || !now(piece.id, None).installed {
+            if !windhawk::add(piece.id) || !now(piece.id, None).installed {
                 missing = true;
                 forget(piece.id);
                 continue;
@@ -207,6 +205,7 @@ pub fn ask(job: &Job) -> Result<(), Trouble> {
         match code {
             0 => Ok(()),
             c if c == Trouble::SomeMissing as u32 => Err(Trouble::SomeMissing),
+            c if c == Trouble::NoWindhawk as u32 => Err(Trouble::NoWindhawk),
             _ => Err(Trouble::Refused),
         }
     }

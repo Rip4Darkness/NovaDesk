@@ -42,8 +42,8 @@ export global Settings {
     in-out property <bool> battery-names: false;
 }
 
-// One part of Windows that a look changes. `need`: its mod isn't in Windhawk yet.
-export struct LookPart { name: string, detail: string, on: bool, need: bool }
+// One part of Windows that a look changes.
+export struct LookPart { name: string, detail: string, on: bool }
 
 export global App {
     // The notch
@@ -180,8 +180,7 @@ export global App {
     // 0 is what the person had before Nova Desk: "Custom", or "Original" if that was nothing.
     in property <int> look: 0;
     in property <[LookPart]> look-parts;
-    in property <bool> look-ready: false;
-    in property <bool> look-adds: false;
+    in property <bool> look-ready: false; // Windhawk is installed
     in property <bool> look-busy: false;
     in property <bool> look-changed: false;
     in property <string> look-note: "";
@@ -240,9 +239,7 @@ export global App {
     callback see-looks;
     callback pick-look(int);
     callback flip-look(int);
-    callback get-look(int);
     callback apply-look;
-    callback open-windhawk;
     callback record-bind(string);
     callback bind-key(string, bool, bool, bool);
     callback bind-release;
