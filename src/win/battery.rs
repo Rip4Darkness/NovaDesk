@@ -1,14 +1,16 @@
-//! How full the batteries of wireless devices are. Bluetooth ones tell Windows. Logitech's 2.4 GHz receivers don't, but
-//! their devices answer when they are asked. Each other maker has a way of its own, so those are left out, never shown as 0%.
+//! How full the batteries of wireless devices are. Bluetooth ones tell Windows. Those with a 2.4 GHz receiver don't, but
+//! they answer when they are asked in their maker's own way. Logitech's is here and the others are in `brands.rs`. A
+//! device that doesn't say is left out, never shown as 0%.
 use super::{text, wide};
-use crate::bar;
-use std::{sync::Mutex, time::{Duration, Instant}};
+use crate::{bar, brands::{self, Spot, Talk}};
+use std::{collections::HashMap, sync::Mutex, time::{Duration, Instant}};
 use windows::{
     Win32::{
         Devices::{DeviceAndDriverInstallation::*, HumanInterfaceDevice::*, Properties::*},
         Foundation::*,
         Storage::FileSystem::*,
         System::{IO::*, Threading::*},
+        UI::Input::XboxController::*,
     },
     core::{GUID, HSTRING, PCWSTR, w},
 };
@@ -43,11 +45,33 @@ pub fn list() -> Vec<Battery> {
     static KNOWN: Mutex<Vec<(Battery, u32)>> = Mutex::new(Vec::new());
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let mut out = bluetooth();
-    out.extend(remember(&mut known, logitech()));
+    let mut heard = Vec::new();
+    for (path, spot) in spots() {
+        // The long messages of Logitech's protocol, which are always 20 bytes.
+        if spot.maker == 0x046d && spot.page >= 0xff00 && spot.usage & 2 != 0 && spot.says == 20 && spot.hears == 20 {
+            heard.extend(Line::open(&path, &spot).map(|l| l.logitech()).unwrap_or_default());
+        } else {
+            heard.extend(others(&path, &spot));
+        }
+    }
+    // A controller that is also connected over Bluetooth has told Windows more exactly.
+    if !out.iter().any(|b| b.here && b.name.to_lowercase().contains("xbox")) {
+        heard.extend(xbox());
+    }
+    out.extend(remember(&mut known, heard));
     // The one that is connected first, when Windows lists a device twice.
     out.sort_by(|a, b| a.name.cmp(&b.name).then(b.here.cmp(&a.here)));
     out.dedup_by(|a, b| a.name == b.name);
     out
+}
+
+/// Everything `list` finds, and every spot it looked at. Device names and numbers only, no serial numbers.
+pub fn report() -> String {
+    let heard = list().iter().map(|b| format!("{b:?}\n")).collect::<String>();
+    let seen = spots().iter().map(|(_, s)| {
+        format!("{:04x}:{:04x} side {:?} page {:04x}:{:04x} hears {} says {} feature {} asked {} \"{}\"\n", s.maker, s.model, s.side, s.page, s.usage, s.hears, s.says, s.feature, brands::rows(s).count(), s.name)
+    }).collect::<String>();
+    format!("{heard}\n{seen}")
 }
 
 const LEVEL: DEVPROPKEY = DEVPROPKEY { fmtid: GUID::from_u128(0x104EA319_6EE2_4701_BD47_8DDBF425BBE5), pid: 2 };
@@ -91,32 +115,9 @@ unsafe fn about(device: u32, key: &DEVPROPKEY) -> Option<Vec<u8>> {
     }
 }
 
-/// A Logitech receiver, or a device plugged straight in, spoken to in the maker's own published way (HID++ 2.0).
-struct Logi {
-    handle: HANDLE,
-    ready: HANDLE,
-}
-
-impl Drop for Logi {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = CloseHandle(self.handle);
-            let _ = CloseHandle(self.ready);
-        }
-    }
-}
-
-/// Marks our questions, so that answers meant for G HUB aren't mistaken for ours.
-const OURS: u8 = 0x0b;
-
-fn logitech() -> Vec<Battery> {
-    receivers().iter().flat_map(|one| {
-        // A receiver has up to six devices. 0xff is a device that is plugged in itself.
-        (1..=6).chain([0xff]).filter_map(|device| one.battery(device)).collect::<Vec<_>>()
-    }).collect()
-}
-
-fn receivers() -> Vec<Logi> {
+/// Every spot on every HID device that is connected now. What one is like never changes, so each is only looked at once.
+fn spots() -> Vec<(String, Spot)> {
+    static SEEN: Mutex<Option<HashMap<String, Spot>>> = Mutex::new(None);
     unsafe {
         let (class, mut size) = (HidD_GetHidGuid(), 0);
         if CM_Get_Device_Interface_List_SizeW(&mut size, &class, PCWSTR::null(), CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS {
@@ -126,29 +127,171 @@ fn receivers() -> Vec<Logi> {
         if CM_Get_Device_Interface_ListW(&class, PCWSTR::null(), &mut paths, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS {
             return Vec::new();
         }
-        paths.split(|c| *c == 0).map(String::from_utf16_lossy).filter(|p| p.to_lowercase().contains("vid_046d")).filter_map(|path| {
-            let share = FILE_SHARE_READ | FILE_SHARE_WRITE;
-            // Without asking for reading or writing, this can't get in anyone's way.
-            let look = CreateFileW(&wide(&path), 0, share, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).ok()?;
-            let (mut data, mut caps) = (PHIDP_PREPARSED_DATA::default(), HIDP_CAPS::default());
-            let known = HidD_GetPreparsedData(look, &mut data) && HidP_GetCaps(data, &mut caps) == HIDP_STATUS_SUCCESS;
-            let _ = HidD_FreePreparsedData(data);
-            let _ = CloseHandle(look);
-            // The long messages of this protocol, which are always 20 bytes.
-            if !known || caps.UsagePage < 0xff00 || caps.Usage & 2 == 0 || caps.OutputReportByteLength != 20 || caps.InputReportByteLength != 20 {
-                return None;
-            }
-            let handle = CreateFileW(&wide(&path), (GENERIC_READ | GENERIC_WRITE).0, share, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, None).ok()?;
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let mut before = seen.take().unwrap_or_default();
+        let now: Vec<_> = paths.split(|c| *c == 0).filter(|p| !p.is_empty()).map(String::from_utf16_lossy).filter_map(|path| {
+            let spot = before.remove(&path).or_else(|| look(&path))?;
+            Some((path, spot))
+        }).collect();
+        *seen = Some(now.iter().cloned().collect());
+        now
+    }
+}
+
+fn look(path: &str) -> Option<Spot> {
+    unsafe {
+        // Without asking for reading or writing, this can't get in anyone's way.
+        let look = CreateFileW(&wide(path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).ok()?;
+        let (mut data, mut caps, mut ids, mut name) = (PHIDP_PREPARSED_DATA::default(), HIDP_CAPS::default(), HIDD_ATTRIBUTES::default(), [0u16; 128]);
+        let known = HidD_GetPreparsedData(look, &mut data) && HidP_GetCaps(data, &mut caps) == HIDP_STATUS_SUCCESS && HidD_GetAttributes(look, &mut ids);
+        let named = HidD_GetProductString(look, name.as_mut_ptr().cast(), 254);
+        let _ = HidD_FreePreparsedData(data);
+        let _ = CloseHandle(look);
+        let side = path.to_lowercase().split_once("&mi_").and_then(|(_, rest)| u8::from_str_radix(rest.get(..2)?, 16).ok());
+        known.then(|| Spot {
+            maker: ids.VendorID, model: ids.ProductID, side, page: caps.UsagePage, usage: caps.Usage,
+            hears: caps.InputReportByteLength, says: caps.OutputReportByteLength, feature: caps.FeatureReportByteLength,
+            name: if named { text(&name).trim().to_string() } else { String::new() },
+        })
+    }
+}
+
+/// Everyone but Logitech.
+fn others(path: &str, spot: &Spot) -> Vec<Battery> {
+    /// What each spot said last and when, because some makers' devices shouldn't be asked every minute.
+    static SAID: Mutex<Option<HashMap<String, (Instant, Vec<Battery>)>>> = Mutex::new(None);
+    brands::rows(spot).flat_map(|row| {
+        let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+        let said = said.get_or_insert_default();
+        if let Some((at, before)) = said.get(path) && at.elapsed() < Duration::from_secs(row.rest()) {
+            return before.clone();
+        }
+        let Some(line) = Line::open(path, spot) else { return Vec::new() };
+        let heard: Vec<_> = row.ask(&line).into_iter().map(|(name, kind, level, charging)| Battery { name, kind, level, charging, here: true }).collect();
+        // One that didn't answer is asked again next time.
+        if heard.is_empty() { said.remove(path) } else { said.insert(path.into(), (Instant::now(), heard.clone())) };
+        heard
+    }).collect()
+}
+
+/// Xbox controllers and others that act like one. They only know four steps.
+fn xbox() -> Vec<Battery> {
+    (0..4).filter_map(|n| unsafe {
+        let mut about = XINPUT_BATTERY_INFORMATION::default();
+        let found = XInputGetBatteryInformation(n, BATTERY_DEVTYPE_GAMEPAD, &mut about) == 0;
+        let level = match about.BatteryLevel { BATTERY_LEVEL_FULL => 100, BATTERY_LEVEL_MEDIUM => 60, BATTERY_LEVEL_LOW => 25, _ => 5 };
+        let name = if n == 0 { "Xbox controller".into() } else { format!("Xbox controller {}", n + 1) };
+        (found && matches!(about.BatteryType, BATTERY_TYPE_ALKALINE | BATTERY_TYPE_NIMH)).then_some(Battery { name, kind: "pad", level, charging: false, here: true })
+    }).collect()
+}
+
+/// An open way to one spot.
+struct Line {
+    handle: HANDLE,
+    ready: HANDLE,
+    spot: Spot,
+}
+
+impl Drop for Line {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.handle);
+            let _ = CloseHandle(self.ready);
+        }
+    }
+}
+
+impl Line {
+    fn open(path: &str, spot: &Spot) -> Option<Line> {
+        unsafe {
+            let open = |rights| CreateFileW(&wide(path), rights, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, None);
+            // Windows keeps mice and keyboards to itself, but their feature reports can still be used.
+            let handle = open((GENERIC_READ | GENERIC_WRITE).0).or_else(|_| open(0)).ok()?;
             let Ok(ready) = CreateEventW(None, true, false, None) else {
                 let _ = CloseHandle(handle);
                 return None;
             };
-            Some(Logi { handle, ready })
-        }).collect()
+            Some(Line { handle, ready, spot: spot.clone() })
+        }
+    }
+
+    /// Sends or receives one message, and gives up when the time is over, such as for a device that is asleep.
+    fn pass(&self, data: &mut [u8], send: bool, until: Instant) -> Option<()> {
+        unsafe {
+            let _ = ResetEvent(self.ready);
+            let mut wait = OVERLAPPED { hEvent: self.ready, ..Default::default() };
+            let started = if send { WriteFile(self.handle, Some(data), None, Some(&mut wait)) } else { ReadFile(self.handle, Some(data), None, Some(&mut wait)) };
+            if started.is_err() && GetLastError() != ERROR_IO_PENDING {
+                return None;
+            }
+            let left = until.saturating_duration_since(Instant::now()).as_millis() as u32;
+            let done = WaitForSingleObject(self.ready, left) == WAIT_OBJECT_0;
+            if !done {
+                let _ = CancelIoEx(self.handle, Some(&wait));
+            }
+            // Also after giving up, because Windows may still be writing into this memory until it says it is done.
+            let mut size = 0;
+            (GetOverlappedResult(self.handle, &wait, &mut size, true).is_ok() && done).then_some(())
+        }
     }
 }
 
-impl Logi {
+/// Windows wants every message at its full length. A longer one than that isn't for this spot.
+fn filled(message: &[u8], length: u16) -> Option<Vec<u8>> {
+    let mut full = message.to_vec();
+    (message.len() <= length as usize).then(|| full.resize(length as usize, 0))?;
+    Some(full)
+}
+
+impl Talk for Line {
+    fn spot(&self) -> &Spot {
+        &self.spot
+    }
+
+    fn tell(&self, message: &[u8]) -> Option<()> {
+        self.pass(&mut filled(message, self.spot.says)?, true, Instant::now() + Duration::from_millis(250))
+    }
+
+    fn hear(&self, fits: &dyn Fn(&[u8]) -> bool) -> Option<Vec<u8>> {
+        let until = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < until {
+            let mut heard = vec![0u8; self.spot.hears as usize];
+            self.pass(&mut heard, false, until)?;
+            heard.resize(heard.len().max(128), 0);
+            if fits(&heard) {
+                return Some(heard);
+            }
+        }
+        None
+    }
+
+    fn set(&self, message: &[u8]) -> Option<()> {
+        let message = filled(message, self.spot.feature)?;
+        unsafe { HidD_SetFeature(self.handle, message.as_ptr().cast(), message.len() as u32) }.then_some(())
+    }
+
+    fn get(&self, number: u8) -> Option<Vec<u8>> {
+        let mut heard = vec![0u8; self.spot.feature as usize];
+        *heard.first_mut()? = number;
+        unsafe { HidD_GetFeature(self.handle, heard.as_mut_ptr().cast(), heard.len() as u32) }.then(|| heard.resize(heard.len().max(128), 0))?;
+        Some(heard)
+    }
+
+    fn wait(&self, ms: u64) {
+        std::thread::sleep(Duration::from_millis(ms));
+    }
+}
+
+/// Marks our questions, so that answers meant for G HUB aren't mistaken for ours.
+const OURS: u8 = 0x0b;
+
+/// A Logitech receiver, or a device plugged straight in, spoken to in the maker's own published way (HID++ 2.0).
+impl Line {
+    fn logitech(&self) -> Vec<Battery> {
+        // A receiver has up to six devices. 0xff is a device that is plugged in itself, or a headset with its own receiver.
+        (1..=6).chain([0xff]).filter_map(|device| self.battery(device)).collect()
+    }
+
     fn battery(&self, device: u8) -> Option<Battery> {
         // Nothing there, or it is asleep, and then every other question would have to run out of time too.
         // The first question can also be what wakes it, so it gets a second one.
@@ -175,8 +318,18 @@ impl Logi {
             let level = if said[0] > 0 { said[0] } else { match said[1] { b if b & 8 != 0 => 100, b if b & 4 != 0 => 50, b if b & 2 != 0 => 20, _ => 5 } };
             return Some((level.min(100), matches!(said[2], 1 | 2)));
         }
-        let said = self.ask(device, self.find(device, 0x1000)?, 0, [0; 3])?;
-        (said[0] > 0).then_some((said[0].min(100), matches!(said[2], 1 | 2 | 4)))
+        if let Some(at) = self.find(device, 0x1000) {
+            let said = self.ask(device, at, 0, [0; 3])?;
+            return (said[0] > 0).then_some((said[0].min(100), matches!(said[2], 1 | 2 | 4)));
+        }
+        // Some mice, and after them the headsets, only say how many millivolts their battery has.
+        let by_volts = |said: [u8; 16], charging| Some(u16::from_be_bytes([said[0], said[1]])).filter(|mv| *mv > 3000).map(|mv| (brands::volts(mv).max(1) as u8, charging));
+        if let Some(at) = self.find(device, 0x1001) {
+            let said = self.ask(device, at, 0, [0; 3])?;
+            return by_volts(said, said[2] & 0x80 != 0);
+        }
+        let said = self.ask(device, self.find(device, 0x1f20)?, 0, [0; 3])?;
+        by_volts(said, said[2] == 3)
     }
 
     fn name(&self, device: u8) -> Option<String> {
@@ -214,26 +367,6 @@ impl Logi {
             if heard[1] == device && heard[2] == 0xff && heard[3..5] == head[2..4] {
                 return None;
             }
-        }
-    }
-
-    /// Sends or receives one message, and gives up when the time is over, such as for a device that is asleep.
-    fn pass(&self, data: &mut [u8; 20], send: bool, until: Instant) -> Option<()> {
-        unsafe {
-            let _ = ResetEvent(self.ready);
-            let mut wait = OVERLAPPED { hEvent: self.ready, ..Default::default() };
-            let started = if send { WriteFile(self.handle, Some(data), None, Some(&mut wait)) } else { ReadFile(self.handle, Some(data), None, Some(&mut wait)) };
-            if started.is_err() && GetLastError() != ERROR_IO_PENDING {
-                return None;
-            }
-            let left = until.saturating_duration_since(Instant::now()).as_millis() as u32;
-            let done = WaitForSingleObject(self.ready, left) == WAIT_OBJECT_0;
-            if !done {
-                let _ = CancelIoEx(self.handle, Some(&wait));
-            }
-            // Also after giving up, because Windows may still be writing into this memory until it says it is done.
-            let mut size = 0;
-            (GetOverlappedResult(self.handle, &wait, &mut size, true).is_ok() && done).then_some(())
         }
     }
 }

@@ -5,6 +5,8 @@ mod app;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod bar;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod brands;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod convert;
 mod demo;
 mod focus;
@@ -62,6 +64,10 @@ fn main() -> Result<(), slint::PlatformError> {
             // Takes over from a running copy, which stays in view until this one is ready.
             Some("--restart") => return app::run(true, Some(app::Place::from_words(&args.next().unwrap_or_default()))),
             // The installer, which an update also uses. Then it starts by itself.
+            // Writes down what every device says, to find out why one is missing.
+            Some("--batteries") => {
+                return std::fs::write(args.next().unwrap_or_else(|| "batteries.txt".into()), win::battery::report()).map_err(|e| e.to_string().into());
+            }
             Some("--install") => return setup::run(true),
             _ if !update::at_home() || first.as_deref() == Some("--setup") => return setup::run(false),
             other => return app::run(other == Some("--quiet"), None),
