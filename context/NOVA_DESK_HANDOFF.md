@@ -16,6 +16,13 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-02 · Claude (cloud) · v1.1.1, a crash at every start on some PCs
+
+- The owner approved a release and a beta with only the crash and light mode fixes. v1.1.1 is v1.1.0 plus those. The beta is 5e14d2c plus those, so it has none of the message features that wait for the privacy page. Details in the archive.
+- `dev/v1.0.0` has both, and everything from the entry below. Checked on the owner's PC, sample data: glass edges, hide and show, 125% and 200%, 60 pictures a second. At 200% the slowest picture took 12.8 ms on a fast PC, so look at a slow laptop.
+- v1.1.1 is out, and the beta (1.1.1.033) was pushed right after it. The owner then asked for five more things, at the top of the roadmap. None is started: they build when the owner says so.
+- **Next:** the laptop installs the new version from its setup file, because a version that can't open can't update itself. Then the dev build for the owner's PC and the real app's memory there.
+
 ### 2027-01-02 · Claude (cloud) · Nova Desk without the graphics card, fixes of 1.1.0.051
 
 - The owner's PC runs 1.1.0.051 (45a516c): Spotify's lists as dropdowns, the notch staying out of screenshots, the call timer through restarts, picking Claude in the ask box. Spotify's sign-in, like, queue and devices work there.

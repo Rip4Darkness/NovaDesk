@@ -2,6 +2,16 @@
 
 Detail for finished work, by version. Search with grep.
 
+## After v1.1.1 (beta)
+
+- **Small circles are round again** with the new drawing: Slint's renderer cut a radius to whole pixels, so a 4 px dot had nearly square corners. Fixed in `vendor/`, and the call timer's dots now land on whole pixels. Colour emoji come first among the extra fonts. Dots checked in the demo, emoji still to be seen on Windows.
+
+## v1.1.1
+
+- **Crash at every start on a laptop** (owner, a Yoga 7): `HidD_FreePreparsedData` was called with nothing when a device wouldn't describe itself, and Windows crashes on that (hid.dll, 0xc0000005). The betas look at every HID device at startup, v1.1.0 only at Logitech's. Proven on the owner's PC by making that one call in a throwaway process: same file version, code and offset as in the laptop's event log. Which device it is isn't known. Still to be confirmed on the laptop itself.
+- **Crash file:** `src/win/crash.rs` writes `%APPDATA%\NovaDesk\crash.txt` with the version, the Windows build, the reason and the libraries other apps loaded into ours, and shows a message if it happens within 20 s of starting. Nothing is sent anywhere. Checked under Wine with `--panic` and `--fault`, which only debug builds have.
+- **Windows looks in light mode** (owner: Task Manager, Event Viewer and Explorer unreadable): Translucent Windows paints apps dark while they keep light mode's dark text, and its author means it for dark mode. Nova Desk now leaves that piece off in light mode, and says so when it is on already. It also adds Nova Desk to that mod's own list of apps to leave alone (`ExcludeCustom`). The rule is tested, neither is tried on a real PC in light mode. The File Explorer styler's side bar in light mode is still to be looked at.
+
 ## After v1.1.0 (beta)
 
 - **Drawn without the graphics card** (owner: 200 MB is too much). Slint's software renderer replaces OpenGL for every window, so the graphics driver, which kept most of the memory, is never loaded. Still one process. `vendor/i-slint-renderer-software` is Slint's 1.19.1 renderer with scaling (the size setting, pressed buttons) and smooth pictures added; its README says what changed. The clock's hands are drawn as lines, and the play button's icons no longer turn while they change, because that renderer can't turn things. The blur behind the glass now follows `RedrawRequested`, because there is no drawing notice without OpenGL. Measured on the owner's PC with sample data, at 100% (own memory / reserved, MB): at rest 5.9 / 7.5 against 181 / 448, with home and the app window open 11.1 / 12.7 against 237 / 565. Opening the notch: 28 pictures, 3.2 ms each, and no more processor time than before. See-through edges are right on the real screen. Checked here: every page in the demo, 82 + 1 tests on Linux, 97 under Wine, the renderer's own 48. Pending: the real app's memory, the glass themes, scaled displays and a slow PC.

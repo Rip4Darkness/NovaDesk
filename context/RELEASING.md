@@ -21,6 +21,7 @@ Names follow Jarvis:
 
 - **v1.0.0, January 1, 2027:** the first release of the Rust app. `main` moved from the old C# app to it, and the old one stays on `legacy-nova-desk`.
 - **v1.1.0, January 1, 2027:** home page, pop-ups, movable notch, file drop, draggable scrollbars, graphics card fix. Taskbar widgets behind the beta switch. The `beta` branch starts here.
+- **v1.1.1, January 2, 2027:** the crash at every start on PCs with a device that won't describe itself, looks in light mode, a crash file. Made from v1.1.0, and merged into `beta` and `dev/v1.0.0`.
 
 ## Discord's application
 
