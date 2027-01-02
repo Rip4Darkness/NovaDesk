@@ -1,6 +1,6 @@
 //! Windows notifications on their way through the notch.
 use super::*;
-use crate::{discord::Message, win::notices::{Heard, Notice as Came}};
+use crate::{chats::{ANY, CHATS}, discord::Message, win::notices::{Heard, Notice as Came}};
 
 /// One that waited longer than this behind an open page is old news. It is still in Windows' own list.
 const STALE: Duration = Duration::from_secs(60);
@@ -9,14 +9,19 @@ impl Nova {
     /// Tells Windows' side which notifications are ours to show. None while the notch can't be seen, so Windows shows them.
     pub(super) fn watch_notices(&self) {
         let s = self.s.borrow();
-        let (mut which, mut apps) = (if s.data.show && !self.app().get_tucked() { s.data.notices } else { 0 }, s.data.notice_apps.clone());
-        // Messages that come from Discord itself would be there twice.
-        if s.data.show && !self.app().get_tucked() && s.chats && which != 1 {
+        let seen = s.data.show && !self.app().get_tucked();
+        let (mut which, mut apps) = (if seen { s.data.notices } else { 0 }, s.data.notice_apps.clone());
+        // Messages that come from Discord itself would be there twice, so Windows' pop-ups of it are taken too.
+        let mut more: Vec<String> = s.data.chats.iter().map(|word| format!("{ANY}{word}")).collect();
+        if s.chats {
+            more.extend(["Discord", "DiscordPTB", "DiscordCanary"].map(|n| format!("com.squirrel.{n}.{n}")));
+        }
+        if seen && !more.is_empty() {
             if which == 0 {
                 apps.clear();
             }
-            which = 2;
-            apps.extend(["Discord", "DiscordPTB", "DiscordCanary"].map(|n| format!("com.squirrel.{n}.{n}")));
+            which = if which == 1 { 1 } else { 2 };
+            apps.extend(more);
         }
         self.notices.want(which, &apps);
     }
@@ -87,6 +92,31 @@ impl Nova {
         self.show_notifiers();
     }
 
+    /// The chat apps to switch on, each with its own icon if this PC has it.
+    pub(super) fn show_chats(&self, found: &[Found]) {
+        let (s, size) = (self.s.borrow(), self.dots(34.0, 34.0));
+        let rows = CHATS.iter().map(|(word, name)| {
+            let here = found.iter().find(|f| f.id == *word);
+            let (has_icon, icon) = here.map_or_else(Default::default, |f| sharp(&f.icon, size, false));
+            ChatApp { id: (*word).into(), name: (*name).into(), initial: initial(name), tint: tint(name), here: here.is_some(), has_icon, icon, on: s.data.chats.contains(*word) }
+        });
+        let rows = list(rows.collect::<Vec<_>>());
+        self.each(|a| a.set_chats(rows.clone()));
+    }
+
+    pub(super) fn switch_chat(&self, word: &str) {
+        let on = {
+            let chats = &mut self.s.borrow_mut().data.chats;
+            if !chats.remove(word) { chats.insert(word.into()) } else { false }
+        };
+        let rows = self.app().get_chats();
+        for (i, row) in rows.iter().enumerate().filter(|(_, r)| r.id == word) {
+            rows.set_row_data(i, ChatApp { on, ..row });
+        }
+        self.changed();
+        self.watch_notices();
+    }
+
     /// Shows the next one that waits. False when there is none.
     pub(super) fn next_notice(&self) -> bool {
         let next = {
@@ -104,8 +134,11 @@ impl Nova {
         if app.get_view() == "note" {
             app.set_notice_turn(!app.get_notice_turn());
         }
-        let (has_icon, icon) = sharp(&came.icon, self.dots(40.0, 40.0), !came.chat.is_empty());
-        app.set_notice(Notice { chat: !came.chat.is_empty(), ours: came.app_id.is_empty() && came.chat.is_empty(), initial: initial(if came.chat.is_empty() { &came.app } else { &came.title }), tint: tint(if came.chat.is_empty() { &came.app } else { &came.title }), app: came.app.into(), title: came.title.into(), text: came.text.into(), has_icon, icon });
+        // A person's picture fills the circle, and the app's icon goes in its corner. Discord's has its own mark there.
+        let person = came.face.is_some() || !came.chat.is_empty();
+        let (has_icon, icon) = if came.face.is_some() { sharp(&came.face, self.dots(56.0, 56.0), true) } else { sharp(&came.icon, self.dots(if person { 56.0 } else { 48.0 }, if person { 56.0 } else { 48.0 }), person) };
+        let (has_mark, mark) = if came.face.is_some() { sharp(&came.icon, self.dots(22.0, 22.0), false) } else { Default::default() };
+        app.set_notice(Notice { chat: person, has_mark, mark, ours: came.app_id.is_empty() && came.chat.is_empty(), initial: initial(if came.chat.is_empty() { &came.app } else { &came.title }), tint: tint(if came.chat.is_empty() { &came.app } else { &came.title }), app: came.app.into(), title: came.title.into(), text: came.text.into(), has_icon, icon });
         self.go("note");
         let s = &mut *self.s.borrow_mut();
         s.notice = Some((came.id, came.app_id));

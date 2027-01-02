@@ -22,7 +22,9 @@ export struct BoardBox { id: string, name: string, x: int, y: int, w: int, h: in
 export struct City { name: string, detail: string, time: string, seconds: float, day: bool, zone: string }
 // A Windows notification on its way through the notch, and an app that sends them. Without an icon, its first letter stands on `tint`.
 // `ours`: it is from Nova Desk.
-export struct Notice { app: string, initial: string, tint: color, ours: bool, title: string, text: string, has-icon: bool, icon: image, chat: bool }
+export struct Notice { app: string, initial: string, tint: color, ours: bool, title: string, text: string, has-icon: bool, icon: image, chat: bool, has-mark: bool, mark: image }
+// A chat app on this PC or not, and if its messages show in the notch with the sender's picture.
+export struct ChatApp { id: string, name: string, initial: string, tint: color, here: bool, has-icon: bool, icon: image, on: bool }
 export struct NoticeApp { id: string, name: string, initial: string, tint: color, has-icon: bool, icon: image, on: bool }
 export struct Bind { id: string, name: string, keys: string, caps: [string], changed: bool, on: bool }
 
@@ -94,12 +96,15 @@ export global App {
     callback open-notice;
     callback close-notice;
     callback switch-notice-app(string);
+    in property <[ChatApp]> chats;
+    callback switch-chat(string);
     callback allow-notices;
     // Calls
     in property <bool> in-call: false;
     in property <bool> call-ready: false;
     in property <string> call-name: "";
     in property <string> call-time: "";
+    in property <int> call-seconds;
     in property <string> call-hint: "";
     in property <string> call-title: "";
     // Discord is open and waits for the person to connect it.

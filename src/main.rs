@@ -6,6 +6,8 @@ mod app;
 mod bar;
 mod board;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod chats;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod brands;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod convert;

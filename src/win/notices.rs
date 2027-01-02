@@ -2,7 +2,8 @@
 //! Tried on a real PC: Windows never announces a new notification to an app like this one, but its pop-up is a window,
 //! and windows announce themselves. Only that window is moved, and it goes back to its place by itself the next time, so
 //! nothing stays changed if Nova Desk stops. Windows still plays the sound and decides by itself when to be quiet.
-use super::{Pixels, shell::{self, Found}, text};
+use super::{Pixels, shell::{self, Found}, text, toasts};
+use crate::chats;
 use std::{cell::RefCell, collections::{BTreeSet, HashMap, HashSet}, sync::mpsc::{Receiver, Sender, channel}, time::{Duration, Instant}};
 use windows::{
     Foundation::Size,
@@ -26,6 +27,8 @@ pub struct Notice {
     pub icon: Option<Pixels>,
     /// The conversation, for a message that Discord sent itself. Its icon is the picture of who wrote it.
     pub chat: String,
+    /// The picture of who sent it, from the chat apps that were asked for.
+    pub face: Option<Pixels>,
 }
 
 pub enum Heard {
@@ -62,7 +65,7 @@ impl Notices {
         Notices { tell, thread: thread.recv().unwrap_or_default() }
     }
 
-    /// 0: none, 1: every app's, 2: only from these apps.
+    /// 0: none, 1: every app's, 2: only from these apps. Of the ones asked for by a word of their id, also the sender's picture.
     pub fn want(&self, which: i32, apps: &BTreeSet<String>) {
         self.send(Told::Want(which, apps.clone()));
     }
@@ -219,18 +222,22 @@ fn run(told: Receiver<Told>, heard: impl Fn(Heard) + Copy + Send + 'static) {
                 let (mut ours, mut came) = (None, Vec::new());
                 for one in found {
                     let app = one.AppInfo().and_then(|a| a.AppUserModelId()).unwrap_or_default().to_string();
-                    let mine = which == 1 || picked.contains(&app);
+                    let chat = chats::wanted(&app, picked.iter()).is_some();
+                    let mine = which == 1 || chat || picked.contains(&app);
                     ours = Some(mine);
                     // While Windows was told to be quiet, they only went to its list.
                     if mine && age(&one) < Duration::from_secs(15) {
-                        came.push((one, app));
+                        came.push((one, app, chat));
                     }
                 }
                 if !came.is_empty() {
                     // Icons take a while, and this thread has to be quick when Windows puts its pop-up back.
                     std::thread::spawn(move || {
                         let _ = RoInitialize(RO_INIT_MULTITHREADED);
-                        came.into_iter().for_each(|(one, app)| heard(Heard::Came(notice(&one, app))));
+                        came.into_iter().for_each(|(one, app, chat)| {
+                            let face = if chat { one.Id().ok().and_then(|id| toasts::face(id, &app)) } else { None };
+                            heard(Heard::Came(Notice { face, ..notice(&one, app) }));
+                        });
                     });
                 }
                 POPUP.with_borrow_mut(|p| {
@@ -274,7 +281,7 @@ fn notice(one: &UserNotification, app_id: String) -> Notice {
     };
     let mut words = words().unwrap_or_default().into_iter();
     let app = name(one);
-    Notice { id: one.Id().unwrap_or_default(), title: words.next().unwrap_or_else(|| app.clone()), text: words.collect::<Vec<_>>().join(" "), icon: icon(&app_id).or_else(|| logo(one).ok()).or_else(|| family(&app_id)), app, app_id, chat: String::new() }
+    Notice { id: one.Id().unwrap_or_default(), title: words.next().unwrap_or_else(|| app.clone()), text: words.collect::<Vec<_>>().join(" "), icon: icon(&app_id).or_else(|| logo(one).ok()).or_else(|| family(&app_id)), app, app_id, chat: String::new(), face: None }
 }
 
 /// The app's own icon in colour: from the Start menu, or the one it gave Windows for its notifications.

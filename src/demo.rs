@@ -31,6 +31,7 @@ fn fill(app: &App) {
     app.set_look_parts(list(looks::PIECES.iter().enumerate().map(|(i, p)| LookPart { name: p.name.into(), detail: p.what.into(), on: i < 5 }).collect()));
     app.set_call_name("General".into());
     app.set_call_time("12:04".into());
+    app.set_call_seconds(724);
     app.set_call_ready(true);
     app.set_call_title("You are not in a call".into());
     app.set_call_hint("Join one in Discord and it shows up here".into());
@@ -38,6 +39,7 @@ fn fill(app: &App) {
     app.set_caller_initial("M".into());
     app.set_notice(Notice { initial: "C".into(), tint: Color::from_argb_encoded(0xff58b57a), app: "Chat".into(), title: "Maya".into(), text: "you on tonight? we need one more for the squad and Leo is asleep again".into(), ..Default::default() });
     app.set_notice_apps(list(["Browser", "Chat", "Mail", "Phone"].iter().enumerate().map(|(i, name)| NoticeApp { initial: name[..1].into(), tint: Color::from_argb_encoded([0xff5b8def, 0xff58b57a, 0xffe08a4f, 0xffb18de6][i]), id: (*name).into(), name: (*name).into(), on: i % 2 == 1, ..Default::default() }).collect()));
+    app.set_chats(list(crate::chats::CHATS.iter().enumerate().map(|(i, (id, name))| ChatApp { id: (*id).into(), name: (*name).into(), initial: name[..1].into(), tint: Color::from_argb_encoded([0xff58b57a, 0xff5b8def, 0xffb18de6, 0xffe08a4f][i]), here: i != 1, on: i == 0, ..Default::default() }).collect()));
     app.set_reminder("Call Mum".into());
     app.set_reminder_at("8:00 PM".into());
     app.set_jarvis_installed(true);
@@ -202,6 +204,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_jarvis_ready(!has("noplugin"));
             app.set_jarvis_installed(!has("nojarvis"));
             app.set_in_call(has("call"));
+            app.set_call_seconds(number("talked").unwrap_or(724));
             if has("fancy") {
                 // Names out of letters that the usual font doesn't have.
                 let names = ["✦)'.𝖚𝖓𝖐𝖓𝖔𝖜𝖓", "★𝓐𝓵𝓮𝔁★", "ᴍᴀʏᴀ ツ", "꧁Leo꧂", "山田 さん"];

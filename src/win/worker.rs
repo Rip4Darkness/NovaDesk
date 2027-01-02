@@ -1,6 +1,6 @@
 //! One background thread for everything that could be slow. It only reads what the open page shows.
 use super::{Pixels, audio, battery::{self, Battery}, desktop, media::{Order, Player, Song}, shell::{self, Found}, system::{self, Card, Load}};
-use crate::{gauge, recent, steam::{self, Installed}};
+use crate::{chats::CHATS, gauge, recent, steam::{self, Installed}};
 use std::{collections::{HashMap, HashSet, VecDeque}, path::PathBuf, sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel}, time::{Duration, Instant}};
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 
@@ -10,6 +10,8 @@ pub enum Ask {
     Volume(String, f32),
     FindApp(String),
     OpenApp(String),
+    /// Looks which chat apps this PC has.
+    Chats,
     /// The programs that are open, to pick one to share.
     Running,
     /// The pinned apps, whenever they change.
@@ -38,6 +40,8 @@ pub enum News {
     Apps(Vec<Found>),
     Pinned(Vec<Found>),
     Running(Vec<Found>),
+    /// The chat apps that are here. Their word goes where the id would.
+    Chats(Vec<Found>),
     /// Name, detail and the readings so far for each box on the PC page.
     Load(Vec<Gauge>),
     /// The same for the widgets on the taskbar, which read less often.
@@ -178,6 +182,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
             Ask::OpenApp(id) => {
                 shell::open_app(&id);
             }
+            Ask::Chats => self.find_chats(),
             Ask::Running => (self.tell)(News::Running(shell::running())),
             Ask::Pinned(ids) => {
                 self.pinned = ids;
@@ -374,6 +379,14 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
         hits.truncate(6);
         let found = self.with_icons(&hits);
         (self.tell)(News::Apps(found));
+    }
+
+    fn find_chats(&mut self) {
+        self.read_apps();
+        let Some((_, apps)) = &self.apps else { return };
+        let ids: Vec<(&str, String)> = CHATS.iter().filter_map(|(word, _)| Some((*word, apps.iter().find(|a| a.id.to_lowercase().contains(word))?.id.clone()))).collect();
+        let found = ids.into_iter().filter_map(|(word, id)| Some(Found { id: word.into(), ..self.with_icons(&[id]).pop()? })).collect();
+        (self.tell)(News::Chats(found));
     }
 
     fn show_pinned(&mut self) {

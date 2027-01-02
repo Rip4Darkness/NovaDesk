@@ -16,6 +16,13 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-02 · Claude (cloud) · Chat apps, call timer, memory trial
+
+- On `dev/v1.0.0`, not on `beta`: WhatsApp, Telegram, Slack and Teams messages, the dotted call timer, bigger pictures. 78 + 1 tests pass on Linux, and the Discord, strip and chats ones under Wine. Details in the archive. The owner confirmed that Discord's calls and messages work, after adding themselves as an App Tester.
+- **Before the push to `beta`:** the live privacy page has to cover Discord messages, and the chat apps' pictures. The owner has the text for ChatGPT.
+- **Memory trial, measured on the owner's PC** (AMD, own memory in use / reserved, after 70 s): a window drawn with OpenGL 127 / 333 MB, the same one drawn on the processor 4.9 / 5.7 MB, a small one 2.5 / 3.3 MB. Dropping the OpenGL window gives nothing back while the process lives, and its driver takes about 2.5 s of processor time to start.
+- **Next:** how long a second process takes to its first picture, and whether the small notch can be drawn with see-through edges through `UpdateLayeredWindow`. Then the owner picks: the small notch in its own little process, or the open notch in one that ends.
+
 ### 2027-01-02 · Claude (cloud) · Messages, sharing an app, blur, fullscreen
 
 - On `dev/v1.0.0` (3cb4e38), not on `beta`. The owner's whole list is written and tests pass; it is being built and tried on the owner's PC. Details in the archive.

@@ -477,7 +477,7 @@ component LinksPanel inherits VerticalLayout {
             if App.call-ask && Settings.discord: SmallButton { x: parent.width - self.width - 84px; y: 18px; primary: true; text: "Connect"; clicked => { App.connect-calls(); } }
         }
         Reveal { open: Settings.discord && App.call-ready; FlipRow {
-            height: 56px; lead: 66px; title: "Discord messages"; on: Settings.messages;
+            first: true; height: 54px; lead: 66px; title: "Messages"; label: "Discord messages"; on: Settings.messages;
             detail: Settings.messages ? "In the notch, with the sender's picture. Never kept" : "Left to Windows. Discord asks you once to allow it";
             clicked => { Settings.messages = !Settings.messages; App.settings-changed(); }
         } }
@@ -486,6 +486,15 @@ component LinksPanel inherits VerticalLayout {
             detail: !Settings.steam ? "Off. Its page is hidden" : !App.any-games ? "No Steam games found on this PC" : "Connected. Games you played recently";
             clicked => { Settings.steam = !Settings.steam; App.settings-changed(); }
             Tile { x: 16px; y: 17px; background: #171d25; border-width: 1px; border-color: #ffffff24; icon: @image-url("icons/steam.svg"); }
+        }
+    }
+    Card {
+        for chat[i] in App.chats: FlipRow {
+            first: i == 0; height: 62px; lead: 66px; title: chat.name; on: chat.on; opacity: chat.here ? 1 : 0.55;
+            detail: !chat.here ? "Not on this PC" : !chat.on ? "Messages are left to Windows" : App.notices-blocked ? "Windows doesn't let Nova Desk read notifications. See Alerts" : "Messages in the notch, with the sender's picture";
+            clicked => { if (chat.here || chat.on) { App.switch-chat(chat.id); } }
+            if chat.has-icon: Image { x: 16px; y: 14px; width: 34px; height: 34px; source: chat.icon; image-fit: contain; }
+            if !chat.has-icon: Rectangle { x: 16px; y: 14px; width: 34px; height: 34px; border-radius: 9px; background: chat.tint; Text { text: chat.initial; color: #14161a; font-size: 17px; font-weight: 600; } }
         }
     }
     Card {

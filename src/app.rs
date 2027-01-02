@@ -568,7 +568,7 @@ impl Nova {
             s.data = Data {
                 show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), note_stay: set.get_note_stay(), small: set.get_small(), big: set.get_big(),
                 calls: set.get_calls(), notices: set.get_notices(), notice_apps: s.data.notice_apps.clone(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
-                sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), messages: set.get_messages(), steam: set.get_steam(),
+                sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), messages: set.get_messages(), chats: s.data.chats.clone(), steam: set.get_steam(),
                 spot: s.data.spot, display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !desk.as_ref().map_or_else(|| self.app(), |d| d.global()).get_welcome(),
                 theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, rec_sound: s.data.rec_sound, rec_mic: s.data.rec_mic, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(), pills_off: s.data.pills_off.clone(),
@@ -821,8 +821,9 @@ impl Nova {
         if view == "drop" && app.get_drop_step() == 0 {
             app.set_drop_over(self.target());
         }
-        if view == "discord" && let Some(time) = self.s.borrow().call.as_ref().map(|c| minutes(c.1.elapsed())) && app.get_call_time() != time {
-            app.set_call_time(time);
+        if view == "discord" && let Some(time) = self.s.borrow().call.as_ref().map(|c| c.1.elapsed()) && app.get_call_seconds() != time.as_secs() as i32 {
+            app.set_call_seconds(time.as_secs() as i32);
+            app.set_call_time(minutes(time));
         }
         self.film_time();
         self.run_timer(now);
@@ -1539,12 +1540,13 @@ impl Nova {
                 }
                 let here = self.s.borrow().call.as_ref().map(|(c, since)| {
                     let more = if c.members.len() > SHOWN { format!("{}, {} people", c.name, c.members.len()) } else { c.name.clone() };
-                    (more, minutes(since.elapsed()))
+                    (more, since.elapsed())
                 });
                 self.each(|a| {
                     if let Some((name, time)) = &here {
                         a.set_call_name(name.into());
-                        a.set_call_time(time.clone());
+                        a.set_call_time(minutes(*time));
+                        a.set_call_seconds(time.as_secs() as i32);
                         a.set_call_left(true);
                     }
                     a.set_in_call(here.is_some());
@@ -1671,6 +1673,7 @@ impl Nova {
                 app.set_apps_loading(false);
                 app.set_apps(self.app_items(&found));
             }
+            News::Chats(found) => self.show_chats(&found),
             News::Running(found) => app.set_running(self.app_items(&found)),
             News::Pinned(found) => app.set_favorites(self.app_items(&found)),
             News::Load(gauges) => app.set_gauges(readings(gauges)),
@@ -1812,6 +1815,7 @@ impl Nova {
         desk.global::<App>().set_welcome(self.app().get_welcome());
         self.fill(desk.global(), desk.global());
         *self.desk.borrow_mut() = Some(desk.clone());
+        let _ = self.ask.send(Ask::Chats);
         self.apply();
         Some(desk)
     }
@@ -2193,6 +2197,7 @@ impl Nova {
             on_convert_to => |n, to| n.convert(to.into());
             on_open_notice => |n| n.end_notice(true);
             on_close_notice => |n| n.end_notice(false);
+            on_switch_chat => |n, word| n.switch_chat(&word);
             on_switch_notice_app => |n, id| n.switch_notifier(&id);
             on_allow_notices => |n| { let _ = n; shell::open("ms-settings:privacy-notifications", ""); };
             on_switch_pill => |n, id| {
