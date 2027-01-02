@@ -8,6 +8,8 @@ Detail for finished work, by version. Search with grep.
 - **The taskbar stays while a card is open:** opening a card puts a self-hiding taskbar in front, closing it gives the front back. Under Wine only the first half could be seen. The owner's PC remains.
 - **Batteries keep their last level:** a device that misses answers keeps its level for half an hour, then counts as off. Devices that are off are listed last in the card, grey. Tested for the remembering. Real devices remain.
 
+- **One button Windhawk setup:** "Install and apply" gets Windhawk 1.7.3 from its own GitHub release, checked against a fixed SHA-256, and adds the mods from Windhawk's catalogue the way Windhawk 1.7 does it itself (`src/win/windhawk.rs`, `src/recipe.rs`). Windhawk 2 uses its own command line tool. Nothing of Windhawk or its mods is shipped with Nova Desk: Windhawk is GPL-3.0 and some mods name no licence, so they are only downloaded from their own place. Starting settings compared with Windhawk's own tool: the same. Then run for real on a clean Windows machine at GitHub: 30 seconds from no Windhawk to all seven mods running. How the looks appear on a normal Windows 11 PC that had no Windhawk remains.
+
 ## v1.1.0 (January 1, 2027)
 
 - **Credit:** "Built by NordStack Labs" at the bottom of the app window's sidebar, with a link to the website. Checked in six themes in the demo.

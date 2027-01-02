@@ -16,6 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Windhawk in one button
+
+- The owner wants the Windows look to set itself up: no website, no mod names to copy. The Windows permission prompt is enough notice, so there is no extra question.
+- `src/win/windhawk.rs` installs Windhawk 1.7.3 (fixed address and SHA-256, raise both together) and adds mods. `src/recipe.rs` reads a mod's header and starting settings. Both run in the administrator copy started with `--looks`.
+- Windhawk 1.7 has no way in for other apps, so the mods are placed as its own window does it. When Windhawk 2 leaves beta, install that and use only its `windhawk-cli.exe`.
+- ARM PCs get "Some parts couldn't be downloaded", because they need other files.
+- Checks: tests on Linux and under Wine, settings compared with Windhawk 2's tool, and a real run on a clean GitHub Windows machine, where Windhawk's status files showed every mod loaded. That trial workflow is in commit history (`windhawk-trial.yml`), removed afterwards.
+- Next: the owner tries the taskbar fixes and the beta. Then batteries of HyperX and AULA, Discord, Spotify.
+
 ### 2027-01-01 · Claude (cloud) · v1.1.0 released, taskbar fixes in beta
 
 - v1.1.0 is released. The `beta` branch exists and publishes the newest code. The four taskbar fixes are on `dev/v1.0.0` and `beta`.

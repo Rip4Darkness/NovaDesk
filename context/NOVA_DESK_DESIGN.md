@@ -84,7 +84,7 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 ## Windows look
 
 - A section of the app window, never a page in the notch. The first card is **Custom**, the person's own Windhawk settings, and it is the one chosen until Nova Desk has changed something. It is called **Original** if they had none. Translucent is set up the way the owner has it, sizes and colours included. They can pick one look (Translucent, Liquid Glass, Mac Glass or Tinted Glass), sees in plain words what each part does, and presses Apply. They never see a mod's settings.
-- It works through Windhawk, which has to be installed. Nothing changes until Apply, Windows asks for permission once, and picking **Custom** again restores every mod to how it was. A theme that isn't one of ours is always kept as their own, also if they changed it later.
+- It works through Windhawk. Nova Desk installs it and every mod itself, because normal people won't visit websites or copy mod names (owner). The button then says "Install and apply", and the Windows permission prompt is the only question. Nothing changes until Apply, Windows asks for permission once, and picking **Custom** again restores every mod to how it was. A theme that isn't one of ours is always kept as their own, also if they changed it later.
 
 ## Icon
 

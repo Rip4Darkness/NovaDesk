@@ -158,6 +158,8 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_edge_left(520.0 - half);
             app.set_edge_right(520.0 + half);
             app.set_look(if has("none") { 0 } else { 2 });
+            app.set_look_ready(!has("fresh"));
+            if has("fresh") { app.set_look_note("This also installs Windhawk, the free app that does the restyling. Some games with anti-cheat may not like it.".into()); }
             app.set_jarvis_open(has("jarvis"));
             app.set_in_call(has("call"));
             app.set_mic_off(has("micoff"));

@@ -1432,7 +1432,7 @@ impl Nova {
             app.set_look_note(note.unwrap_or(match look.found {
                 Some(_) => "Some games with anti-cheat may not like Windhawk.",
                 None if own => "These are your own Windhawk settings. Try any look, and Custom brings them back.",
-                None if !found.windhawk => "Pick a look. Nova Desk also installs Windhawk, the free app that restyles Windows.",
+                None if !found.windhawk => "This also installs Windhawk, the free app that does the restyling. Some games with anti-cheat may not like it.",
                 None => "Pick a look to start. Nothing changes until you press Apply.",
             }).into());
         }
