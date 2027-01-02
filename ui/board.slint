@@ -1,6 +1,6 @@
 // The boxes on the home page, and the board they lie on. The app window shows the same board as a small plan.
 import { Theme } from "theme.slint";
-import { Icon, Txt, Press, MorphIcon, TextButton, Enter, Field, RoundButton } from "controls.slint";
+import { Icon, Txt, Press, MorphIcon, TextButton, Enter, Field, RoundButton, Segment, AppMark } from "controls.slint";
 import { App, Settings, BoardBox, Battery, AppItem, Game, City } from "state.slint";
 
 export // Like Spotify: one filled play button, bare icons around it, and the seek bar underneath.
@@ -111,7 +111,7 @@ component Part inherits Press {
 // One box. A click on it opens the page it belongs to.
 export component Widget inherits Part {
     in property <string> id;
-    out property <string> page: id == "date" ? "todo" : id == "games" ? (Settings.steam ? "steam" : "") : id == "battery" || id == "disk" || id == "jarvis" ? "" : id;
+    out property <string> page: id == "date" ? "todo" : id == "games" ? (Settings.steam ? "steam" : "") : id == "battery" || id == "disk" || id == "jarvis" || id == "ask" ? "" : id;
     box: id; sinks: false; radius: 20px; glows: page != "";
     background: Theme.fill;
     clicked => { if (root.page != "") { App.view = root.page; App.open-view(root.page); } }
@@ -427,6 +427,21 @@ component JarvisBox inherits Body {
     }
 }
 
+// The question opens in the person's own app or browser.
+export component AskLine inherits Rectangle {
+    in property <int> who;
+    height: 44px; border-radius: 22px; background: Theme.fill;
+    function send() { if (ask.text != "") { App.ask-helper(root.who, ask.text); ask.text = ""; } }
+    ask := Field { background: transparent; x: 0; width: parent.width - 48px; hint: root.who == 1 ? "Ask Claude" : "Ask ChatGPT"; wants-keyboard => { App.wants-keyboard(); } accepted(t) => { root.send(); } }
+    RoundButton { x: parent.width - 40px; y: 4px; width: 36px; height: 36px; glyph: 18px; label: "Send"; icon: @image-url("icons/send.svg"); fill: Theme.accent; ink: Theme.accent-ink; clicked => { root.send(); } }
+}
+
+component AskBox inherits Body {
+    AppMark { x: 16px; y: 20px; width: 32px; app: App.helpers[Settings.helper]; }
+    Segment { x: 60px; y: 18px; cell: 84px; options: ["ChatGPT", "Claude"]; index: Settings.helper; picked(i) => { Settings.helper = i; App.settings-changed(); } }
+    AskLine { x: 12px; y: parent.height - 56px; width: parent.width - 24px; who: Settings.helper; }
+}
+
 component Filled inherits Rectangle {
     in property <BoardBox> box;
     if box.id == "music": MusicBox { across: box.w; down: box.h; }
@@ -441,6 +456,7 @@ component Filled inherits Rectangle {
     if box.id == "focus": FocusBox { across: box.w; down: box.h; }
     if box.id == "clip": ClipBox { across: box.w; down: box.h; }
     if box.id == "quick": QuickBox { across: box.w; down: box.h; }
+    if box.id == "ask": AskBox { across: box.w; down: box.h; }
     if box.id == "jarvis": JarvisBox { across: box.w; down: box.h; }
 }
 
@@ -448,7 +464,7 @@ export component BoxIcon inherits Icon {
     in property <string> id;
     // Jarvis's own icon keeps its colours.
     ink: id == "jarvis" ? transparent : Theme.hue(id);
-    source: id == "music" ? @image-url("icons/music.svg") : id == "clock" ? @image-url("icons/clock.svg") : id == "date" ? @image-url("icons/date.svg") : id == "apps" ? @image-url("icons/apps.svg") : id == "todo" ? @image-url("icons/todo.svg") : id == "games" ? @image-url("icons/steam.svg") : id == "pc" ? @image-url("icons/pc.svg") : id == "battery" ? @image-url("icons/battery.svg") : id == "disk" ? @image-url("icons/disk.svg") : id == "focus" ? @image-url("icons/focus.svg") : id == "clip" ? @image-url("icons/clip.svg") : id == "jarvis" ? @image-url("icons/jarvis.svg") : @image-url("icons/quick.svg");
+    source: id == "music" ? @image-url("icons/music.svg") : id == "clock" ? @image-url("icons/clock.svg") : id == "date" ? @image-url("icons/date.svg") : id == "apps" ? @image-url("icons/apps.svg") : id == "todo" ? @image-url("icons/todo.svg") : id == "games" ? @image-url("icons/steam.svg") : id == "pc" ? @image-url("icons/pc.svg") : id == "battery" ? @image-url("icons/battery.svg") : id == "disk" ? @image-url("icons/disk.svg") : id == "focus" ? @image-url("icons/focus.svg") : id == "clip" ? @image-url("icons/clip.svg") : id == "ask" ? @image-url("icons/send.svg") : id == "jarvis" ? @image-url("icons/jarvis.svg") : @image-url("icons/quick.svg");
 }
 
 // The same box in the app window's plan: only its icon and name.

@@ -39,6 +39,10 @@ pub struct Data {
     /// Chat apps whose messages show with the sender's picture, by the words in `chats::CHATS`.
     pub chats: BTreeSet<String>,
     pub steam: bool,
+    /// The apps with a spot in the notch's top row, at most two.
+    pub spots: Vec<String>,
+    /// Who the ask box on the home page asks, as in `chats::HELPERS`.
+    pub helper: i32,
     /// Lyrics in the notch while music plays. They come from the internet, so this starts off.
     pub lyrics: bool,
     /// The screen recorder takes what the PC plays, and the microphone.
@@ -78,7 +82,7 @@ impl Default for Data {
         Data {
             show: true, games: true, hover: false, shape: 0, display: String::new(), spot: 0.5, stay: 5.0, note_stay: 7.0, small: 100.0, big: 100.0,
             calls: true, notices: 0, notice_apps: BTreeSet::new(), reminders: true, boot: false, tray: true, sounds: false, beta: false,
-            jarvis: true, discord: true, messages: false, chats: BTreeSet::new(), steam: true, lyrics: false, rec_sound: true, rec_mic: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
+            jarvis: true, discord: true, messages: false, chats: BTreeSet::new(), steam: true, spots: vec!["discord".into(), "steam".into()], helper: 0, lyrics: false, rec_sound: true, rec_mic: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
             game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(), pills_off: BTreeSet::new(),
             widgets: BTreeSet::new(), widgets_at: BTreeMap::new(), widgets_locked: false, battery_names: false, board: board::usual(), zones: Vec::new(),
         }

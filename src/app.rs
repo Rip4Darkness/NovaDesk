@@ -453,6 +453,9 @@ impl Nova {
             set.set_discord(data.discord);
             set.set_messages(data.messages);
             set.set_steam(data.steam);
+            set.set_spot_a(data.spots.first().map(Into::into).unwrap_or_default());
+            set.set_spot_b(data.spots.get(1).map(Into::into).unwrap_or_default());
+            set.set_helper(data.helper);
             set.set_lyrics(data.lyrics);
             set.set_widgets_locked(data.widgets_locked);
             set.set_battery_names(data.battery_names);
@@ -569,6 +572,7 @@ impl Nova {
                 show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), note_stay: set.get_note_stay(), small: set.get_small(), big: set.get_big(),
                 calls: set.get_calls(), notices: set.get_notices(), notice_apps: s.data.notice_apps.clone(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), messages: set.get_messages(), chats: s.data.chats.clone(), steam: set.get_steam(),
+                spots: [set.get_spot_a(), set.get_spot_b()].iter().filter(|s| !s.is_empty()).map(Into::into).collect(), helper: set.get_helper(),
                 spot: s.data.spot, display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !desk.as_ref().map_or_else(|| self.app(), |d| d.global()).get_welcome(),
                 theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, rec_sound: s.data.rec_sound, rec_mic: s.data.rec_mic, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(), pills_off: s.data.pills_off.clone(),
@@ -631,6 +635,10 @@ impl Nova {
             self.stop_typing(true);
         }
         let _ = self.ask.send(Ask::Page(page.into()));
+        // The icons of the apps with a spot, once they can be seen.
+        if page != "rest" && app.get_helpers().row_count() == 0 {
+            let _ = self.ask.send(Ask::Chats);
+        }
         self.tend_glass();
         if was != page && (was == "ring" || page == "ring") {
             self.set_keys();
@@ -2197,6 +2205,7 @@ impl Nova {
             on_convert_to => |n, to| n.convert(to.into());
             on_open_notice => |n| n.end_notice(true);
             on_close_notice => |n| n.end_notice(false);
+            on_ask_helper => |n, which, text| n.ask_helper(which, &text);
             on_switch_chat => |n, word| n.switch_chat(&word);
             on_switch_notice_app => |n, id| n.switch_notifier(&id);
             on_allow_notices => |n| { let _ = n; shell::open("ms-settings:privacy-notifications", ""); };

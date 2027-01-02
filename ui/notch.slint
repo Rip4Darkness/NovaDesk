@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
-import { Icon, Txt, Press, Scrollbar, PanMark, Toggle, Segment, Skeleton, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
+import { Icon, Txt, Press, Scrollbar, PanMark, Toggle, Segment, Skeleton, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter, AppMark } from "controls.slint";
 import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix, Reading } from "state.slint";
-import { Ring, DeviceIcon, BareButton, Seek, TileChoices, ClockFace, DayClock, Board } from "board.slint";
+import { Ring, DeviceIcon, BareButton, Seek, TileChoices, ClockFace, DayClock, Board, AskLine } from "board.slint";
 
 // A small red circle on someone's picture while they are muted or deafened.
 component Sign inherits Rectangle {
@@ -74,6 +74,22 @@ component Tab inherits Press {
 
 component PageTab inherits Tab {
     clicked => { App.view = root.id; App.open-view(root.id); }
+}
+
+component AppTab inherits PageTab {
+    property <bool> helper: self.id == "chatgpt" || self.id == "claude";
+    label: self.id == "discord" ? "Discord" : self.id == "steam" ? "Steam" : self.id == "chatgpt" ? "ChatGPT" : "Claude";
+    icon: self.id == "discord" ? @image-url("icons/discord.svg") : @image-url("icons/steam.svg");
+    size: helper ? 0px : 19px;
+    if root.helper: AppMark { width: 24px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; app: App.helpers[root.id == "claude" ? 1 : 0]; }
+}
+
+component AskPage inherits Rectangle {
+    in property <int> who;
+    AppMark { x: 0; y: 0; width: 40px; app: App.helpers[root.who]; }
+    Txt { x: 54px; y: 0; height: 22px; text: root.who == 1 ? "Claude" : "ChatGPT"; font-size: 16px; font-weight: 600; }
+    Txt { x: 54px; y: 21px; height: 20px; text: root.who == 0 || !App.helpers[1].here ? "Opens in your browser, on your own account" : "Opens in its app, on your own account"; font-size: 13px; quiet: true; }
+    AskLine { y: 56px; width: 100%; who: root.who; }
 }
 
 component Off inherits Rectangle {
@@ -908,6 +924,7 @@ export component NotchWindow inherits Window {
     property <length> pill-width: App.pill.id == "volume" ? 258px : App.pill.id == "device" ? 340px : App.pill.id == "copied" ? 300px : App.pill.id == "power" ? 190px : App.pill.id == "mic" ? 222px : 206px;
     property <length> idle-width: App.rec-on ? 190px : 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call && App.people.length > 1 ? (App.people.length - 1) * 20px - 14px : 0px) + (App.muted || App.deafened ? 30px : 0px) + (App.deafened ? 30px : 0px);
     property <length> rest-width: popped ? pill-width : idle-width;
+    pure function usable(id: string) -> bool { return id == "discord" ? Settings.discord : id == "steam" ? Settings.steam : id == "chatgpt" || id == "claude"; }
     pure function page-height(view: string) -> length {
         if (view == "rest") { return 36px; }
         if (view == "ring") { return 96px; }
@@ -929,6 +946,7 @@ export component NotchWindow inherits Window {
         if (view == "files") { return App.files.length > 5 ? 352px : 242px; }
         if (view == "apps") { return App.favorites.length > 0 ? 400px : 276px; }
         if (view == "steam") { return 310px; }
+        if (view == "chatgpt" || view == "claude") { return 202px; }
         if (view == "pc") { return App.gauges.length > 2 ? 342px : 214px; }
         return 262px;
     }
@@ -1041,12 +1059,17 @@ export component NotchWindow inherits Window {
             if App.view == "aim": Enter { AimBar { width: 100%; height: 100%; } }
             if App.view == "drop": Enter { DropPage { width: 100%; height: 100%; } }
             if root.open: pages := Enter {
+                // The apps with a spot, and one without for as long as it is open. A call brings Discord along.
+                property <string> now: App.view == "share" ? "discord" : App.view;
+                property <string> a: root.usable(Settings.spot-a) ? Settings.spot-a : "";
+                property <string> b: root.usable(Settings.spot-b) ? Settings.spot-b : "";
+                property <string> guest: now != a && now != b && root.usable(now) ? now : App.in-call && Settings.discord && a != "discord" && b != "discord" ? "discord" : "";
+                property <int> shown: 1 + (a != "" ? 1 : 0) + (b != "" ? 1 : 0) + (guest != "" ? 1 : 0);
                 // Every page has to fit beside the settings button.
-                property <length> pitch: min(46px, 552px / (shown + (Settings.steam ? 10 : 9)));
-                property <int> shown: 1 + (Settings.discord ? 1 : 0);
+                property <length> pitch: min(46px, 552px / (shown + 9));
                 property <int> spot:
-                    App.view == "home" || App.view == "clock" ? 0 : App.view == "discord" || App.view == "share" ? 1 : App.view == "music" ? shown : App.view == "vol" ? shown + 1 : App.view == "focus" ? shown + 2 :
-                    App.view == "todo" ? shown + 3 : App.view == "clip" ? shown + 4 : App.view == "files" ? shown + 5 : App.view == "apps" ? shown + 6 : App.view == "pc" ? shown + 7 : App.view == "quick" || App.view == "record" ? shown + 8 : shown + 9;
+                    now == "home" || now == "clock" ? 0 : now == a ? 1 : now == b ? (a != "" ? 2 : 1) : now == guest ? shown - 1 : now == "music" ? shown : now == "vol" ? shown + 1 : now == "focus" ? shown + 2 :
+                    now == "todo" ? shown + 3 : now == "clip" ? shown + 4 : now == "files" ? shown + 5 : now == "apps" ? shown + 6 : now == "pc" ? shown + 7 : shown + 8;
                 Rectangle {
                     x: 20px + parent.spot * parent.pitch; y: 14px; width: parent.pitch - 1px; height: 44px; border-radius: 22px; background: Theme.fill;
                     animate x { duration: 380ms; easing: Theme.glide; }
@@ -1054,7 +1077,9 @@ export component NotchWindow inherits Window {
                 HorizontalLayout {
                     x: 20px; y: 14px; height: 44px; spacing: 1px; alignment: start;
                     PageTab { id: "home"; label: "Home"; icon: @image-url("icons/nova.svg"); size: 28px; tinted: false; width: pages.pitch - 1px; }
-                    if Settings.discord: PageTab { id: "discord"; label: "Discord"; icon: @image-url("icons/discord.svg"); width: pages.pitch - 1px; }
+                    if pages.a != "": AppTab { id: pages.a; width: pages.pitch - 1px; }
+                    if pages.b != "": AppTab { id: pages.b; width: pages.pitch - 1px; }
+                    if pages.guest != "": AppTab { id: pages.guest; width: pages.pitch - 1px; }
                     PageTab { id: "music"; label: "Music"; icon: @image-url("icons/music.svg"); width: pages.pitch - 1px; }
                     PageTab { id: "vol"; label: "Volume"; icon: @image-url("icons/vol.svg"); width: pages.pitch - 1px; }
                     PageTab { id: "focus"; label: "Focus timer"; icon: @image-url("icons/focus.svg"); width: pages.pitch - 1px; }
@@ -1064,7 +1089,6 @@ export component NotchWindow inherits Window {
                     PageTab { id: "apps"; label: "Apps"; icon: @image-url("icons/apps.svg"); width: pages.pitch - 1px; }
                     PageTab { id: "pc"; label: "This PC"; icon: @image-url("icons/pc.svg"); width: pages.pitch - 1px; }
                     PageTab { id: "quick"; label: "Quick buttons"; icon: @image-url("icons/quick.svg"); width: pages.pitch - 1px; }
-                    if Settings.steam: PageTab { id: "steam"; label: "Steam"; icon: @image-url("icons/steam.svg"); width: pages.pitch - 1px; }
                 }
                 // Drags the notch along the top of the display.
                 grip := TouchArea {
@@ -1103,6 +1127,8 @@ export component NotchWindow inherits Window {
                     if App.view == "quick": QuickPage { }
                     if App.view == "record": RecordPage { }
                     if App.view == "steam": SteamPage { }
+                    if App.view == "chatgpt": AskPage { who: 0; }
+                    if App.view == "claude": AskPage { who: 1; }
                 }
             }
         }

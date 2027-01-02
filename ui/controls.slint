@@ -1,5 +1,5 @@
 import { Theme, Palette } from "theme.slint";
-import { App } from "state.slint";
+import { App, ChatApp } from "state.slint";
 
 export component Icon inherits Image {
     in property <length> size: 20px;
@@ -261,6 +261,14 @@ export component Slide inherits Rectangle {
         pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.put(self.mouse-x); } }
         moved => { if (self.pressed) { root.put(self.mouse-x); } }
     }
+}
+
+// An app's own icon, or its first letter when it isn't on this PC.
+export component AppMark inherits Rectangle {
+    in property <ChatApp> app;
+    width: 34px; height: self.width;
+    if app.has-icon: Image { width: 100%; height: 100%; source: app.icon; image-fit: contain; }
+    if !app.has-icon: Rectangle { border-radius: root.width * 0.26; background: app.tint; Text { text: app.initial; color: #14161a; font-size: root.width / 2; font-weight: 600; } }
 }
 
 export component Segment inherits Rectangle {

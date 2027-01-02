@@ -3,6 +3,8 @@
 
 /// (Kept in the settings and found in the app's id, name to show.)
 pub const CHATS: [(&str, &str); 4] = [("whatsapp", "WhatsApp"), ("telegram", "Telegram"), ("slack", "Slack"), ("teams", "Teams")];
+/// The same for the apps that can be asked something, in the order the ask box has them. Theirs say when a task is done.
+pub const HELPERS: [(&str, &str); 2] = [("openai", "ChatGPT"), ("claude", "Claude")];
 /// In front of a word in the list of wanted apps: every app with that word in its id.
 pub const ANY: char = '*';
 

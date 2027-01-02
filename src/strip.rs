@@ -430,7 +430,7 @@ macro_rules! copy {
     };
 }
 copy! {
-    set_time get_time, set_small_cover get_small_cover, set_pills get_pills, set_notice_apps get_notice_apps, set_chats get_chats,
+    set_time get_time, set_small_cover get_small_cover, set_pills get_pills, set_notice_apps get_notice_apps, set_chats get_chats, set_helpers get_helpers,
     set_notices_blocked get_notices_blocked, set_in_call get_in_call, set_call_ready get_call_ready, set_call_name get_call_name,
     set_call_time get_call_time, set_call_seconds get_call_seconds, set_call_hint get_call_hint, set_call_title get_call_title, set_call_ask get_call_ask, set_call_left get_call_left, set_people get_people, set_muted get_muted, set_deafened get_deafened, set_sharing get_sharing, set_running get_running,
     set_jarvis_open get_jarvis_open, set_jarvis_ready get_jarvis_ready, set_jarvis_installed get_jarvis_installed, set_has_song get_has_song,

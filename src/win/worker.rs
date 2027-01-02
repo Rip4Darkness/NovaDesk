@@ -1,6 +1,6 @@
 //! One background thread for everything that could be slow. It only reads what the open page shows.
 use super::{Pixels, audio, battery::{self, Battery}, desktop, media::{Order, Player, Song}, shell::{self, Found}, system::{self, Card, Load}};
-use crate::{chats::CHATS, gauge, recent, steam::{self, Installed}};
+use crate::{chats::{CHATS, HELPERS}, gauge, recent, steam::{self, Installed}};
 use std::{collections::{HashMap, HashSet, VecDeque}, path::PathBuf, sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel}, time::{Duration, Instant}};
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 
@@ -384,7 +384,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
     fn find_chats(&mut self) {
         self.read_apps();
         let Some((_, apps)) = &self.apps else { return };
-        let ids: Vec<(&str, String)> = CHATS.iter().filter_map(|(word, _)| Some((*word, apps.iter().find(|a| a.id.to_lowercase().contains(word))?.id.clone()))).collect();
+        let ids: Vec<(&str, String)> = CHATS.iter().chain(&HELPERS).filter_map(|(word, _)| Some((*word, apps.iter().filter(|a| a.id.to_lowercase().contains(word)).min_by_key(|a| a.id.len())?.id.clone()))).collect();
         let found = ids.into_iter().filter_map(|(word, id)| Some(Found { id: word.into(), ..self.with_icons(&[id]).pop()? })).collect();
         (self.tell)(News::Chats(found));
     }

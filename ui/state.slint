@@ -49,6 +49,10 @@ export global Settings {
     in-out property <bool> discord: true;
     in-out property <bool> messages: false; // Discord messages with the picture of who sent them
     in-out property <bool> steam: true;
+    // The apps with a spot in the top row, or nothing.
+    in-out property <string> spot-a: "discord";
+    in-out property <string> spot-b: "steam";
+    in-out property <int> helper: 0; // who the ask box asks: 0 ChatGPT, 1 Claude
     in-out property <bool> lyrics: false;
     in-out property <bool> widgets-locked: false;
     in-out property <bool> battery-names: false;
@@ -98,6 +102,8 @@ export global App {
     callback switch-notice-app(string);
     in property <[ChatApp]> chats;
     callback switch-chat(string);
+    in property <[ChatApp]> helpers; // ChatGPT, then Claude
+    callback ask-helper(int, string);
     callback allow-notices;
     // Calls
     in property <bool> in-call: false;

@@ -1,6 +1,6 @@
 //! Windows notifications on their way through the notch.
 use super::*;
-use crate::{chats::{ANY, CHATS}, discord::Message, win::notices::{Heard, Notice as Came}};
+use crate::{chats::{ANY, CHATS, HELPERS}, discord::Message, win::notices::{Heard, Notice as Came}};
 
 /// One that waited longer than this behind an open page is old news. It is still in Windows' own list.
 const STALE: Duration = Duration::from_secs(60);
@@ -95,13 +95,16 @@ impl Nova {
     /// The chat apps to switch on, each with its own icon if this PC has it.
     pub(super) fn show_chats(&self, found: &[Found]) {
         let (s, size) = (self.s.borrow(), self.dots(34.0, 34.0));
-        let rows = CHATS.iter().map(|(word, name)| {
+        let rows = |apps: &[(&str, &str)]| list(apps.iter().map(|(word, name)| {
             let here = found.iter().find(|f| f.id == *word);
             let (has_icon, icon) = here.map_or_else(Default::default, |f| sharp(&f.icon, size, false));
             ChatApp { id: (*word).into(), name: (*name).into(), initial: initial(name), tint: tint(name), here: here.is_some(), has_icon, icon, on: s.data.chats.contains(*word) }
+        }).collect::<Vec<_>>());
+        let (chats, helpers) = (rows(&CHATS), rows(&HELPERS));
+        self.each(|a| {
+            a.set_chats(chats.clone());
+            a.set_helpers(helpers.clone());
         });
-        let rows = list(rows.collect::<Vec<_>>());
-        self.each(|a| a.set_chats(rows.clone()));
     }
 
     pub(super) fn switch_chat(&self, word: &str) {
@@ -109,12 +112,23 @@ impl Nova {
             let chats = &mut self.s.borrow_mut().data.chats;
             if !chats.remove(word) { chats.insert(word.into()) } else { false }
         };
-        let rows = self.app().get_chats();
-        for (i, row) in rows.iter().enumerate().filter(|(_, r)| r.id == word) {
-            rows.set_row_data(i, ChatApp { on, ..row });
+        for rows in [self.app().get_chats(), self.app().get_helpers()] {
+            for (i, row) in rows.iter().enumerate().filter(|(_, r)| r.id == word) {
+                rows.set_row_data(i, ChatApp { on, ..row });
+            }
         }
         self.changed();
         self.watch_notices();
+    }
+
+    /// Opens the question in the person's own app or browser, filled in and not sent. That needs no key and costs nothing.
+    pub(super) fn ask_helper(&self, which: i32, text: &str) {
+        let Some(text) = Some(text.trim()).filter(|t| !t.is_empty()).and_then(|t| windows::Foundation::Uri::EscapeComponent(&t.into()).ok()) else { return };
+        let app = which == 1 && self.app().get_helpers().iter().any(|h| h.id == "claude" && h.here);
+        if !(app && shell::open(format!("claude://claude.ai/new?q={text}"), "")) {
+            shell::open(format!("https://{}{text}", if which == 1 { "claude.ai/new?q=" } else { "chatgpt.com/?q=" }), "");
+        }
+        self.go("rest");
     }
 
     /// Shows the next one that waits. False when there is none.

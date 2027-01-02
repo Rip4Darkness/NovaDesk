@@ -1,5 +1,5 @@
 import { Theme, Palette } from "theme.slint";
-import { Scrollbar, PanMark, Icon, Txt, Press, Swap, TextButton, Toggle, Slide, Segment, Skeleton } from "controls.slint";
+import { Scrollbar, PanMark, Icon, Txt, Press, Swap, TextButton, Toggle, Slide, Segment, Skeleton, AppMark } from "controls.slint";
 import { App, Settings, Display, Bind } from "state.slint";
 import { Board, BoxIcon } from "board.slint";
 
@@ -459,8 +459,48 @@ component Tile inherits Rectangle {
     Icon { source: root.icon; size: 22px; ink: #ffffff; }
 }
 
+// One app that can have a spot in the notch's top row.
+component SpotChoice inherits Press {
+    in property <string> id;
+    property <bool> picked: Settings.spot-a == id || Settings.spot-b == id;
+    label: id == "discord" ? "Discord" : id == "steam" ? "Steam" : id == "chatgpt" ? "ChatGPT" : "Claude";
+    checkable: true; checked: picked; height: 72px; radius: 16px;
+    background: picked ? Theme.fill : transparent;
+    animate background { duration: Theme.fade; }
+    clicked => {
+        // A third one takes the place of the one picked first.
+        if (Settings.spot-a == id) { Settings.spot-a = Settings.spot-b; Settings.spot-b = ""; }
+        else if (Settings.spot-b == id) { Settings.spot-b = ""; }
+        else if (Settings.spot-a == "") { Settings.spot-a = id; }
+        else { if (Settings.spot-b != "") { Settings.spot-a = Settings.spot-b; } Settings.spot-b = id; }
+        App.settings-changed();
+    }
+    Rectangle {
+        y: 10px; width: 34px; height: 34px; opacity: root.picked ? 1 : 0.5;
+        animate opacity { duration: Theme.fade; }
+        if root.id == "discord": Tile { background: #5865f2; icon: @image-url("icons/discord.svg"); }
+        if root.id == "steam": Tile { background: #171d25; icon: @image-url("icons/steam.svg"); }
+        if root.id == "chatgpt": AppMark { app: App.helpers[0]; }
+        if root.id == "claude": AppMark { app: App.helpers[1]; }
+    }
+    Txt { y: 48px; width: 100%; height: 18px; horizontal-alignment: center; text: root.label; font-size: 12px; font-weight: root.picked ? 600 : 400; quiet: !root.picked; }
+}
+
 component LinksPanel inherits VerticalLayout {
     alignment: start; spacing: 12px;
+    Card {
+        Row { first: true; title: "Apps in the notch"; detail: "Pick up to two for the top row. Discord also shows during a call"; room: 0px; }
+        Rectangle {
+            height: 84px;
+            HorizontalLayout {
+                padding-left: 12px; padding-right: 12px; padding-bottom: 12px; spacing: 8px;
+                SpotChoice { id: "discord"; }
+                SpotChoice { id: "steam"; }
+                SpotChoice { id: "chatgpt"; }
+                SpotChoice { id: "claude"; }
+            }
+        }
+    }
     Card {
         FlipRow {
             first: true; height: 68px; lead: 66px; title: "Jarvis"; on: Settings.jarvis;
@@ -493,8 +533,15 @@ component LinksPanel inherits VerticalLayout {
             first: i == 0; height: 62px; lead: 66px; title: chat.name; on: chat.on; opacity: chat.here ? 1 : 0.55;
             detail: !chat.here ? "Not on this PC" : !chat.on ? "Messages are left to Windows" : App.notices-blocked ? "Windows doesn't let Nova Desk read notifications. See Alerts" : "Messages in the notch, with the sender's picture";
             clicked => { if (chat.here || chat.on) { App.switch-chat(chat.id); } }
-            if chat.has-icon: Image { x: 16px; y: 14px; width: 34px; height: 34px; source: chat.icon; image-fit: contain; }
-            if !chat.has-icon: Rectangle { x: 16px; y: 14px; width: 34px; height: 34px; border-radius: 9px; background: chat.tint; Text { text: chat.initial; color: #14161a; font-size: 17px; font-weight: 600; } }
+            AppMark { x: 16px; y: 14px; app: chat; }
+        }
+    }
+    Card {
+        for helper[i] in App.helpers: FlipRow {
+            first: i == 0; height: 62px; lead: 66px; title: helper.name; on: helper.on; opacity: helper.here ? 1 : 0.55;
+            detail: !helper.here ? "Its app isn't on this PC" : !helper.on ? "Its alerts are left to Windows" : App.notices-blocked ? "Windows doesn't let Nova Desk read notifications. See Alerts" : "Its alerts show in the notch, such as a finished task";
+            clicked => { if (helper.here || helper.on) { App.switch-chat(helper.id); } }
+            AppMark { x: 16px; y: 14px; app: helper; }
         }
     }
     Card {

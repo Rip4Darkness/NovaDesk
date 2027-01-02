@@ -39,7 +39,9 @@ fn fill(app: &App) {
     app.set_caller_initial("M".into());
     app.set_notice(Notice { initial: "C".into(), tint: Color::from_argb_encoded(0xff58b57a), app: "Chat".into(), title: "Maya".into(), text: "you on tonight? we need one more for the squad and Leo is asleep again".into(), ..Default::default() });
     app.set_notice_apps(list(["Browser", "Chat", "Mail", "Phone"].iter().enumerate().map(|(i, name)| NoticeApp { initial: name[..1].into(), tint: Color::from_argb_encoded([0xff5b8def, 0xff58b57a, 0xffe08a4f, 0xffb18de6][i]), id: (*name).into(), name: (*name).into(), on: i % 2 == 1, ..Default::default() }).collect()));
-    app.set_chats(list(crate::chats::CHATS.iter().enumerate().map(|(i, (id, name))| ChatApp { id: (*id).into(), name: (*name).into(), initial: name[..1].into(), tint: Color::from_argb_encoded([0xff58b57a, 0xff5b8def, 0xffb18de6, 0xffe08a4f][i]), here: i != 1, on: i == 0, ..Default::default() }).collect()));
+    let demo_apps = |apps: &[(&str, &str)]| list(apps.iter().enumerate().map(|(i, (id, name))| ChatApp { id: (*id).into(), name: (*name).into(), initial: name[..1].into(), tint: Color::from_argb_encoded([0xff58b57a, 0xffe08a4f, 0xffb18de6, 0xff5b8def][i]), here: i != 2, on: i == 0, ..Default::default() }).collect());
+    app.set_chats(demo_apps(&crate::chats::CHATS));
+    app.set_helpers(demo_apps(&crate::chats::HELPERS));
     app.set_reminder("Call Mum".into());
     app.set_reminder_at("8:00 PM".into());
     app.set_jarvis_installed(true);
