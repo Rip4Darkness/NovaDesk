@@ -241,7 +241,8 @@ fn is_page(view: &str) -> bool {
 }
 
 fn initial(name: &str) -> SharedString {
-    name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default().into()
+    // Not the star or bracket that a name may start with.
+    name.chars().find(|c| c.is_alphanumeric()).or(name.chars().next()).map(|c| c.to_uppercase().to_string()).unwrap_or_default().into()
 }
 
 fn minutes(d: Duration) -> SharedString {
