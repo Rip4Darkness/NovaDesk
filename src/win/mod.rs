@@ -8,6 +8,7 @@ pub mod looks;
 pub mod media;
 pub mod notices;
 pub mod overlay;
+pub mod record;
 pub mod screens;
 pub mod shell;
 pub mod sounds;

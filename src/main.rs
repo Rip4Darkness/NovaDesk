@@ -27,6 +27,8 @@ mod setup;
 mod spot;
 mod steam;
 mod tasks;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod track;
 mod zones;
 #[cfg(windows)]
 mod update;
@@ -69,6 +71,12 @@ fn main() -> Result<(), slint::PlatformError> {
             // Writes down what every device says, to find out why one is missing.
             Some("--batteries") => {
                 return std::fs::write(args.next().unwrap_or_else(|| "batteries.txt".into()), win::battery::report()).map_err(|e| e.to_string().into());
+            }
+            // Records the main display for eight seconds and writes down how it went beside the video.
+            Some("--record") => {
+                let file = std::path::PathBuf::from(args.next().unwrap_or_else(|| "trial.mp4".into()));
+                let said = win::record::trial(file.clone());
+                return std::fs::write(file.with_extension("txt"), said).map_err(|e| e.to_string().into());
             }
             Some("--install") => return setup::run(true),
             _ if !update::at_home() || first.as_deref() == Some("--setup") => return setup::run(false),
