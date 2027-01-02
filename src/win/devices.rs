@@ -329,6 +329,9 @@ fn run(told: Receiver<Told>, tell: Sender<Told>, heard: impl Fn(Heard)) {
                                 (device.name, device.kind, device.level) = (b.name.clone(), icon(b.kind), Some(b.level));
                                 heard(Heard::Device(device.clone()));
                             }
+                        } else if was != b.here && b.here && matches!(b.kind, "mouse" | "keys") && known.get(&b.home).is_some_and(|k| k.here) {
+                            // Its receiver was there all along, so it only woke up.
+                            note(|| format!("awake {}", b.name));
                         } else if was != b.here && (b.here || known.get(&b.home).is_none_or(|k| k.here)) {
                             turn += 1;
                             let device = Device { turn, name: b.name.clone(), kind: icon(b.kind), on: b.here, level: Some(b.level) };
