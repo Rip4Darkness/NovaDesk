@@ -214,7 +214,9 @@ pub fn uninstall() {
     system::close_running();
     desktop::start_with_windows(false);
     desktop::remove(ENTRY, None);
-    let _ = fs::remove_file(settings::folder().join("discord.key"));
+    for name in ["discord.key", "discord.log"] {
+        let _ = fs::remove_file(settings::folder().join(name));
+    }
     if let Some(link) = link() {
         let _ = fs::remove_file(link);
     }

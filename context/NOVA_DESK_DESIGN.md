@@ -7,7 +7,8 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - It sits at the top edge of the chosen display and opens into pages. Shape is a setting: **Dock** (attached to the edge), **Island** (floats below it) or **Both** (docked at rest, an island when hovered or opened). The gap above an island still counts as the notch, so hovering can't flicker.
 - At rest it shows the time and one icon. The icon is the **Jarvis tile only while Jarvis is running on this PC**, and the Nova Desk icon otherwise. The Jarvis tile is always the full original and never takes a theme colour. It is larger than the call faces.
 - In a call it also shows the callers' faces, and a crossed-out microphone or headphones while muted or deafened.
-- Each face carries a small red circle while that person is muted or deafened. Screen sharing and cameras are left out on purpose: seeing those needs a Discord bot, and Nova Desk must work without one.
+- Each face carries a small red circle while that person is muted or deafened. Other people's screen sharing and cameras are left out on purpose: seeing those needs a Discord bot, and Nova Desk must work without one.
+- In the small notch the faces are 26 px and stacked, the first on top, with a dark edge that turns green while that person speaks. They keep their order, so nothing jumps when people talk over each other. The mark hides during a call and comes back after it (owner).
 - It works over every app, including fullscreen games. While someone is playing, the mouse never hovers or clicks it and the game never pauses. In a game's menu, where the cursor is visible, it can be clicked.
 - "Stay open for" runs from 0.25 to 30 seconds. Small size 80 to 150%, open size 60 to 150%, both previewed live.
 - Escape or a click outside makes the open notch small. Escape is only taken from other apps while the notch or a widget's card is open, and never in a game.

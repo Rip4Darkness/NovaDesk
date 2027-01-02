@@ -5,7 +5,11 @@ use serde_json::{Value, json};
 /// Nova Desk's own number at Discord. It isn't a secret.
 pub const APP: &str = "1588793629743517718";
 pub const REDIRECT: &str = "http://127.0.0.1/callback";
-const SCOPES: [&str; 4] = ["identify", "rpc", "rpc.voice.read", "rpc.voice.write"];
+const SCOPES: [&str; 6] = ["identify", "rpc", "rpc.voice.read", "rpc.voice.write", SEE_SHARE, SHARE];
+/// How many of them are about calls. Discord may not give the rest.
+const CALLS: usize = 4;
+const SEE_SHARE: &str = "rpc.screenshare.read";
+const SHARE: &str = "rpc.screenshare.write";
 
 /// What the app shows about the connection.
 #[derive(Clone, Debug, PartialEq)]
@@ -107,6 +111,10 @@ pub struct Talk {
     pub call: Option<Call>,
     pub muted: bool,
     pub deafened: bool,
+    /// The person shares their screen, as far as Discord tells.
+    pub sharing: bool,
+    /// Discord allows the button for it.
+    pub can_share: bool,
     sent: u32,
 }
 
@@ -123,8 +131,9 @@ impl Talk {
     }
 
     /// Discord shows its own window for this, where the person says yes or no.
-    pub fn ask_permission(&mut self, app: &str, challenge: &str) -> Step {
-        self.say("AUTHORIZE", json!({ "client_id": app, "response_type": "code", "scopes": SCOPES, "code_challenge": challenge, "code_challenge_method": "S256" }), None)
+    pub fn ask_permission(&mut self, app: &str, challenge: &str, share: bool) -> Step {
+        let scopes = &SCOPES[..if share { SCOPES.len() } else { CALLS }];
+        self.say("AUTHORIZE", json!({ "client_id": app, "response_type": "code", "scopes": scopes, "code_challenge": challenge, "code_challenge_method": "S256" }), None)
     }
 
     pub fn sign_in(&mut self, token: &str) -> Step {
@@ -143,6 +152,11 @@ impl Talk {
         self.say("SET_VOICE_SETTINGS", args, None)
     }
 
+    /// Discord lets the person pick what to share, or stops.
+    pub fn toggle_share(&mut self) -> Step {
+        self.say("TOGGLE_SCREENSHARE", json!({}), None)
+    }
+
     pub fn leave(&mut self) -> Step {
         self.say("SELECT_VOICE_CHANNEL", json!({ "channel_id": null }), None)
     }
@@ -159,13 +173,19 @@ impl Talk {
             ("AUTHENTICATE", "ERROR") => vec![Step::Expired],
             ("AUTHENTICATE", _) => {
                 self.me = data["user"]["id"].as_str().unwrap_or("").into();
-                vec![
+                let may = |scope: &str| data["scopes"].as_array().is_some_and(|all| all.iter().any(|s| s == scope));
+                self.can_share = may(SHARE);
+                let mut steps = vec![
                     Step::Ready,
                     self.say("SUBSCRIBE", json!({}), Some("VOICE_CHANNEL_SELECT")),
                     self.say("SUBSCRIBE", json!({}), Some("VOICE_SETTINGS_UPDATE")),
                     self.say("GET_VOICE_SETTINGS", json!({}), None),
                     self.say("GET_SELECTED_VOICE_CHANNEL", json!({}), None),
-                ]
+                ];
+                if may(SEE_SHARE) {
+                    steps.push(self.say("SUBSCRIBE", json!({}), Some("SCREENSHARE_STATE_UPDATE")));
+                }
+                steps
             }
             (_, "ERROR") => vec![Step::Refused(format!("{cmd}: {} {}", data["code"], data["message"]))],
             ("DISPATCH", "VOICE_CHANNEL_SELECT") => match data["channel_id"].as_str() {
@@ -187,6 +207,10 @@ impl Talk {
             ("GET_VOICE_SETTINGS" | "SET_VOICE_SETTINGS", _) | ("DISPATCH", "VOICE_SETTINGS_UPDATE") => {
                 self.muted = data["mute"].as_bool().unwrap_or(self.muted);
                 self.deafened = data["deaf"].as_bool().unwrap_or(self.deafened);
+                Vec::new()
+            }
+            ("DISPATCH", "SCREENSHARE_STATE_UPDATE") => {
+                self.sharing = data["active"].as_bool().unwrap_or(false);
                 Vec::new()
             }
             ("DISPATCH", "VOICE_STATE_CREATE" | "VOICE_STATE_UPDATE") => {
@@ -224,6 +248,7 @@ impl Talk {
         if old == new {
             return Vec::new();
         }
+        self.sharing = false;
         let mut steps = Vec::new();
         for (cmd, id) in [("UNSUBSCRIBE", old), ("SUBSCRIBE", new)] {
             if let Some(id) = id {
@@ -320,6 +345,20 @@ mod tests {
         talk.hear(&json!({ "cmd": "DISPATCH", "evt": "VOICE_SETTINGS_UPDATE", "data": { "mute": true, "deaf": true } }));
         assert_eq!(args(talk.toggle_mute()), json!({ "mute": false, "deaf": false }));
         assert_eq!(args(talk.toggle_deafen()), json!({ "deaf": false }));
+    }
+
+    #[test]
+    fn shares_only_with_permission() {
+        let scopes = |s: Step| match s { Step::Send(v) => v["args"]["scopes"].as_array().unwrap().len(), _ => 0 };
+        let mut talk = in_call();
+        assert!(!talk.can_share);
+        assert_eq!((scopes(talk.ask_permission("7", "c", true)), scopes(talk.ask_permission("7", "c", false))), (6, 4));
+        let steps = talk.hear(&json!({ "cmd": "AUTHENTICATE", "data": { "user": { "id": "1" }, "scopes": SCOPES }, "evt": null }));
+        assert!(talk.can_share && steps.len() == 6);
+        talk.hear(&json!({ "cmd": "DISPATCH", "evt": "SCREENSHARE_STATE_UPDATE", "data": { "active": true } }));
+        assert!(talk.sharing);
+        talk.hear(&json!({ "cmd": "DISPATCH", "evt": "VOICE_CHANNEL_SELECT", "data": { "channel_id": null } }));
+        assert!(!talk.sharing);
     }
 
     #[test]

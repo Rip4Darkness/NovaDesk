@@ -149,11 +149,13 @@ export component RoundButton inherits Press {
     in property <length> glyph: 20px;
     in property <brush> fill: Theme.fill;
     in property <brush> ink: Theme.ink;
+    property <brush> drawn: ink;
+    animate drawn { duration: Theme.fade; easing: Theme.settle; }
     width: 44px;
     height: 44px;
     background: fill;
     tint: ink;
-    Icon { source: root.icon; size: root.glyph; ink: root.ink; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+    Icon { source: root.icon; size: root.glyph; ink: root.drawn; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
 }
 
 // A round icon button that fills in and crosses its icon out while it is on.
