@@ -623,8 +623,9 @@ impl Nova {
         }
     }
 
+    /// Opens on the call while there is one.
     fn open(&self) {
-        self.open_page("home");
+        self.open_page(if self.app().get_in_call() { "discord" } else { "home" });
     }
 
     /// Opens this page, unless it is gone by now.
@@ -2190,7 +2191,7 @@ impl Nova {
             on_reset_bind => |n, id| if let Some(i) = keys::ALL.iter().position(|k| k.0 == id.as_str()) { n.reset_bind(i) };
             on_pick_theme => |n, i| { n.s.borrow_mut().data.theme = i; n.changed(); n.apply() };
             on_check_updates => |n| n.check_updates(false);
-            on_open_maker => |n| { let _ = n; shell::open("https://nordstacklabs.com", ""); };
+            on_open_site => |n, page| { let _ = n; shell::open(&page, ""); };
             on_export_settings => |n| n.move_settings(true);
             on_import_settings => |n| n.move_settings(false);
             on_open_settings => |n| { n.go("rest"); n.open_desk(); };

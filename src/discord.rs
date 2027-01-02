@@ -115,6 +115,8 @@ pub struct Talk {
     pub sharing: bool,
     /// Discord allows the button for it.
     pub can_share: bool,
+    /// Discord has said whether there is a call.
+    pub known: bool,
     sent: u32,
 }
 
@@ -167,6 +169,7 @@ impl Talk {
 
     pub fn hear(&mut self, said: &Value) -> Vec<Step> {
         let (cmd, evt, data) = (said["cmd"].as_str().unwrap_or(""), said["evt"].as_str().unwrap_or(""), &said["data"]);
+        self.known |= cmd == "GET_SELECTED_VOICE_CHANNEL";
         match (cmd, evt) {
             ("AUTHORIZE", "ERROR") => vec![Step::Denied(data["message"].as_str().unwrap_or("").into())],
             ("AUTHORIZE", _) => data["code"].as_str().map(|c| Step::Exchange(c.into())).into_iter().collect(),

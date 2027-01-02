@@ -60,7 +60,7 @@ impl Discord {
             unsafe {
                 let _ = RoInitialize(RO_INIT_MULTITHREADED);
             }
-            Link { tell, ways, asks, ring: HANDLE(ring as _), on: false, wanted: false, said: None, why: String::new(), last: None, share: false, faces: HashSet::new() }.run();
+            Link { tell, ways, asks, ring: HANDLE(ring as _), on: false, wanted: false, said: None, why: String::new(), last: None, share: false, more: false, faces: HashSet::new() }.run();
         });
         Self { send, ring }
     }
@@ -102,7 +102,7 @@ enum End {
     Off,
     /// The person has to connect again.
     Denied(String),
-    /// There is a better key now.
+    /// Discord only takes the question for more permission from a fresh connection.
     Again,
     Gone,
 }
@@ -171,6 +171,8 @@ struct Link<T> {
     last: Option<Instant>,
     /// The button was pressed before Discord allowed it, so it counts once it does.
     share: bool,
+    /// There is a key, but it allows less than is needed now.
+    more: bool,
     /// Pictures that were already asked for.
     faces: HashSet<String>,
 }
@@ -192,7 +194,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                     if self.wanted {
                         continue;
                     }
-                    self.share = false;
+                    (self.share, self.more) = (false, false);
                     (self.tell)(News::Call(None, [false; 3]));
                     match end {
                         End::Closed => return,
@@ -293,7 +295,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                         Ok(Ask::Mute) if signed => talk.toggle_mute(),
                         Ok(Ask::Deafen) if signed => talk.toggle_deafen(),
                         Ok(Ask::Share) if signed && talk.can_share => talk.toggle_share(),
-                        Ok(Ask::Share) if signed => talk.ask_permission(self.ways.app, &challenge, true),
+                        Ok(Ask::Share) if signed => { (self.share, self.more) = (true, true); return End::Again }
                         Ok(Ask::Leave) if signed => talk.leave(),
                         Ok(Ask::Rejoin) if signed => match &left { Some(id) => talk.join(id), None => continue },
                         Ok(_) => continue,
@@ -312,7 +314,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                         // 4000 is a number that Discord doesn't know.
                         CLOSE if said["code"] == 4000 => return End::Denied("Discord doesn't know this version of Nova Desk".into()),
                         CLOSE => return End::Gone,
-                        FRAME if said["evt"] == "READY" => match self.token() {
+                        FRAME if said["evt"] == "READY" => match self.token().filter(|_| !self.more) {
                             Some(token) if token.until > now() + 3600 => steps.push(talk.sign_in(&token.access_token)),
                             Some(_) => steps.push(Step::Expired),
                             None => {
@@ -351,10 +353,12 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                     Step::Denied(why) => {
                         self.note(&format!("AUTHORIZE: {why}"));
                         let unknown = why.contains("invalid_scope");
-                        if signed {
-                            // The calls go on as before.
-                            if unknown {
-                                (self.tell)(News::NoShare("Discord hasn't given Nova Desk this button yet"));
+                        if std::mem::take(&mut self.more) && let Some(old) = self.token() {
+                            // The calls go on as before, with the key that was there.
+                            self.share = false;
+                            (self.tell)(News::NoShare(if unknown { "Discord hasn't given Nova Desk this button yet" } else { "Discord needs your yes for it" }));
+                            if let Step::Send(text) = talk.sign_in(&old.access_token) && !pipe.send(FRAME, &text) {
+                                return End::Gone;
                             }
                             continue;
                         }
@@ -372,10 +376,15 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                         _ => return End::Denied("Connect again to see your calls".into()),
                     },
                 };
+                let more = std::mem::take(&mut self.more);
                 match fresh {
-                    // One connection can only sign in once.
-                    Ok(_) if signed => { self.share = true; return End::Again }
-                    Err(_) if signed => (self.tell)(News::NoShare("Discord can't be reached right now")),
+                    Err(_) if more && let Some(old) = self.token() => {
+                        self.share = false;
+                        (self.tell)(News::NoShare("Discord can't be reached right now"));
+                        if let Step::Send(text) = talk.sign_in(&old.access_token) && !pipe.send(FRAME, &text) {
+                            return End::Gone;
+                        }
+                    }
                     Ok(token) => if let Step::Send(text) = talk.sign_in(&token.access_token) && !pipe.send(FRAME, &text) { return End::Gone },
                     Err(Trouble::Refused(why)) => {
                         self.note(&format!("token: {why}"));
@@ -384,7 +393,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                     Err(Trouble::Unreachable) => return End::Gone,
                 }
             }
-            if signed {
+            if signed && talk.known {
                 if let Some(call) = &talk.call {
                     left = Some(call.id.clone());
                     self.fetch_faces(call);
@@ -507,7 +516,7 @@ mod tests {
 
     /// Plays Discord's part: signs in by way of permission, and is in a call with one other person.
     fn stand_in(line: HANDLE) {
-        let mut came = Vec::new();
+        let (mut came, mut signed) = (Vec::new(), false);
         let say = |kind, what: Value| unsafe {
             WriteFile(line, Some(&frame(kind, &what.to_string())), Some(&mut 0), None).unwrap();
         };
@@ -522,12 +531,16 @@ mod tests {
                         continue;
                     }
                     (PONG, _) => continue,
+                    (_, "AUTHORIZE") if signed => {
+                        say(FRAME, json!({ "cmd": cmd, "evt": "ERROR", "data": { "message": "Already authenticated" }, "nonce": said["nonce"] }));
+                        continue;
+                    }
                     (_, "AUTHORIZE") if args["scopes"].as_array().unwrap().len() > 4 => {
                         say(FRAME, json!({ "cmd": cmd, "evt": "ERROR", "data": { "message": "OAuth2 Error: invalid_scope" }, "nonce": said["nonce"] }));
                         continue;
                     }
                     (_, "AUTHORIZE") => json!({ "code": "the code" }),
-                    (_, "AUTHENTICATE") => json!({ "user": { "id": "1" }, "scopes": [] }),
+                    (_, "AUTHENTICATE") => { signed = true; json!({ "user": { "id": "1" }, "scopes": [] }) }
                     (_, "GET_VOICE_SETTINGS") => json!({ "mute": false, "deaf": false }),
                     (_, "SET_VOICE_SETTINGS") => args.clone(),
                     (_, "GET_SELECTED_VOICE_CHANNEL") => json!({ "id": "9", "name": "General", "voice_states": [{ "nick": "Maya", "user": { "id": "2" }, "voice_state": {} }] }),
@@ -554,15 +567,20 @@ mod tests {
     #[test]
     fn signs_in_and_follows_the_call() {
         let name = format!(r"\\.\pipe\nova-desk-test-{}-", std::process::id());
-        let line = unsafe { CreateNamedPipeW(&wide(format!("{name}0")), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, 1, 65536, 65536, 0, None) };
-        assert!(!line.is_invalid());
-        let line = line.0 as isize;
-        std::thread::spawn(move || {
-            let line = HANDLE(line as _);
-            let _ = unsafe { ConnectNamedPipe(line, None) };
-            stand_in(line);
-        });
+        // Two, because asking for more takes a second connection.
+        for _ in 0..2 {
+            let line = unsafe { CreateNamedPipeW(&wide(format!("{name}0")), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, 2, 65536, 65536, 0, None) };
+            assert!(!line.is_invalid());
+            let line = line.0 as isize;
+            std::thread::spawn(move || {
+                let line = HANDLE(line as _);
+                let _ = unsafe { ConnectNamedPipe(line, None) };
+                stand_in(line);
+            });
+        }
         let key = std::env::temp_dir().join(format!("nova-desk-test-{}.key", std::process::id()));
+        // A run that failed can have left one.
+        let _ = fs::remove_file(&key);
         let buy = |fields: &str| {
             HEARD.lock().unwrap().push(format!("bought {fields}"));
             Ok(Token { access_token: "opens".into(), refresh_token: "again".into(), until: 604800 })
@@ -587,10 +605,12 @@ mod tests {
         discord.ask(Ask::Mute);
         wait_for(r#"Some(("General", 1)) true false"#);
         // The stand-in refuses to hand out more than calls, and the call goes on.
+        HEARD.lock().unwrap().clear();
         discord.ask(Ask::Share);
         wait_for("hasn't given Nova Desk this button");
+        wait_for(r#"Some(("General", 1))"#);
         discord.ask(Ask::Leave);
-        wait_for("None true false");
+        wait_for("None false false");
         discord.ask(Ask::Rejoin);
         wait_for(r#"SELECT_VOICE_CHANNEL {"channel_id":"9"}"#);
         // The key is kept, and not in plain text.

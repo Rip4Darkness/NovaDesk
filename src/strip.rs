@@ -355,6 +355,12 @@ impl Nova {
         let Some(place) = place.filter(|_| strip.global::<App>().get_card() == id) else { return };
         card.global::<App>().set_card(id.into());
         self.place_card(place);
+        // Windhawk can put its square blur on a new window after it was taken off, so once more before the card is seen and after.
+        for after in [30, 200] {
+            Timer::single_shot(Duration::from_millis(after), || if let Some(hwnd) = nova().and_then(|n| n.card()).and_then(|c| overlay::handle(c.window())) {
+                overlay::clear_effects(hwnd);
+            });
+        }
         // It has to be drawn once before it can fade.
         Timer::single_shot(Duration::from_millis(30), || if let Some(n) = nova() && let (Some(strip), Some(card)) = (n.strip.get(), n.card()) {
             card.set_open(!strip.global::<App>().get_card().is_empty() && strip.global::<App>().get_card() == card.global::<App>().get_card());

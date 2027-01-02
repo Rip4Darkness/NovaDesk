@@ -460,7 +460,7 @@ component Tile inherits Rectangle {
 }
 
 component LinksPanel inherits VerticalLayout {
-    alignment: start;
+    alignment: start; spacing: 12px;
     Card {
         FlipRow {
             first: true; height: 68px; lead: 66px; title: "Jarvis"; on: Settings.jarvis;
@@ -481,6 +481,13 @@ component LinksPanel inherits VerticalLayout {
             detail: !Settings.steam ? "Off. Its page is hidden" : !App.any-games ? "No Steam games found on this PC" : "Connected. Games you played recently";
             clicked => { Settings.steam = !Settings.steam; App.settings-changed(); }
             Tile { x: 16px; y: 17px; background: #171d25; border-width: 1px; border-color: #ffffff24; icon: @image-url("icons/steam.svg"); }
+        }
+    }
+    Card {
+        Row {
+            first: true; title: "Your privacy"; detail: "What Nova Desk reads, keeps and sends"; room: 220px;
+            te := SmallButton { x: parent.width - self.width - 16px; text: "Terms"; clicked => { App.open-site("https://apps.nordstacklabs.com/novadesk/terms"); } }
+            SmallButton { x: te.x - self.width - 8px; text: "Privacy policy"; clicked => { App.open-site("https://apps.nordstacklabs.com/novadesk/privacy"); } }
         }
     }
 }
@@ -612,7 +619,7 @@ export component DeskWindow inherits Window {
     Press {
         x: 26px; y: parent.height - 42px; width: made.preferred-width; height: 30px; glows: false;
         label: "Built by NordStack Labs, opens the website";
-        clicked => { App.open-maker(); }
+        clicked => { App.open-site("https://nordstacklabs.com"); }
         made := HorizontalLayout {
             spacing: 4px;
             Txt { text: "Built by"; font-size: 12px; quiet: true; vertical-alignment: center; }

@@ -151,6 +151,8 @@ export component CardWindow inherits Window {
         opacity: root.open ? 1 : 0; animate opacity { duration: root.open ? 180ms : 130ms; easing: ease-out; }
         border-radius: 22px; clip: true; border-width: 1px; border-color: Theme.line;
         background: @linear-gradient(180deg, Theme.top 0%, Theme.mid 40%, Theme.bot 100%);
+        // Glass is darker here than around the small notch, or what is behind gets in the way of the words.
+        Rectangle { background: Theme.solid.with-alpha(0.6 * Theme.glass); }
         if App.card == "cpu" || App.card == "ram" || App.card == "gpu": Enter {
             Gauge { x: 16px; y: 16px; state: App.gauges[App.card == "cpu" ? 0 : App.card == "ram" ? 1 : 2]; }
             if App.card == "gpu": Gauge { x: 16px; y: 142px; state: App.gauges[3]; }

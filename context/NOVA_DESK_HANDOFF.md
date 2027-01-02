@@ -18,9 +18,10 @@ Add new entries directly below this template.
 
 ### 2027-01-02 · Claude (cloud) · Screen share button and policy pages
 
+- **Next: real blur behind the taskbar cards, then behind the open notch** (owner). `overlay::blur` fills the whole window with square corners, and the windows are larger than what shows. To try: a window of its own behind the card that draws a `CreateHostBackdropBrush` (with `DWMWA_USE_HOSTBACKDROPBRUSH`) clipped to a rounded rectangle, which Windows smooths and can animate. `SetWindowRgn` would leave jagged corners. Needs trying on the owner's PC.
 - On `dev/v1.0.0` and `beta`. Stacked faces in the small notch, and a screen share button that still has to be tried with the real Discord. If it is refused, `%APPDATA%\NovaDesk\discord.log` has Discord's words. If Discord won't allow it, take the button out and the screen sharing lines out of the policy.
 - The owner confirmed that mute, deafen and leave work with the real Discord.
-- The privacy policy and terms are written (contact support@nordstacklabs.com) and the owner has them put on the site at `apps.nordstacklabs.com/novadesk/privacy` and `/novadesk/terms`. Next: once both load, link them beside Connect under Connections, and the owner pastes them into Discord's portal.
+- The privacy policy and terms are written (contact support@nordstacklabs.com) and live at `apps.nordstacklabs.com/novadesk/privacy` and `/novadesk/terms`. Connections links to both, and the owner put them in Discord's portal. Next: the owner tries the screen share button and asks Discord's developer support for approval.
 - The policy promises what the code does: clipboard only in memory, notifications never kept, the Discord key encrypted and deleted with the switch. A change to any of these, or a new place the app goes online, needs the policy changed first.
 
 ### 2027-01-02 · Claude (cloud) · Discord and motion
