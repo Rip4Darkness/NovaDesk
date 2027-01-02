@@ -47,8 +47,8 @@ struct Nova {
     /// The card above them. It goes again when it hasn't been open for a while.
     card: RefCell<Option<Rc<CardWindow>>>,
     card_used: Cell<Option<Instant>>,
-    /// Since when nothing but the small notch is there, until the memory was given back.
-    calm: Cell<Option<Instant>>,
+    /// Since when nothing but the small notch is there or memory was last given back, and how often it was given back since.
+    calm: Cell<(Instant, u32)>,
     carrier: Timer,
     _tray: Tray,
     ask: Sender<Ask>,
@@ -311,7 +311,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
         strip: OnceCell::new(),
         card: RefCell::default(),
         card_used: Cell::default(),
-        calm: Cell::new(Some(now)),
+        calm: Cell::new((now, 0)),
         carrier: Timer::default(),
         _tray: tray,
         ask: worker::start(|news| on_ui(|n| n.hear(news))),
@@ -627,17 +627,19 @@ impl Nova {
     /// The card goes after a while without being opened. Once only the small notch has been there for a moment, Windows gets
     /// back everything that was only needed for what was open.
     fn free_memory(&self, now: Instant, calm: bool) {
-        let over = |since: &Cell<Option<Instant>>, wait| since.get().is_some_and(|t| now.duration_since(t) > Duration::from_secs(wait));
-        if over(&self.card_used, 20) {
+        if self.card_used.get().is_some_and(|t| now.duration_since(t) > Duration::from_secs(20)) {
             self.card_used.set(None);
             self.card.borrow_mut().take();
-            self.calm.set(Some(now));
+            self.calm.set((now, 0));
         }
         let calm = calm && self.filming() == 0 && (self.card().is_none() || self.card_used.get().is_some());
+        let (since, times) = self.calm.get();
+        // Work in the background brings some of it back, so again after half a minute, and then less and less often.
+        let wait = if times == 0 { 6 } else { 15 << times.min(6) };
         if !calm {
-            self.calm.set(Some(now));
-        } else if over(&self.calm, 6) {
-            self.calm.set(None);
+            self.calm.set((now, 0));
+        } else if now.duration_since(since) > Duration::from_secs(wait) {
+            self.calm.set((now, times + 1));
             system::give_back();
         }
     }
