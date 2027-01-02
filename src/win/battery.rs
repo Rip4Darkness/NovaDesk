@@ -110,8 +110,12 @@ fn receivers() -> Vec<Logi> {
             // Without asking for reading or writing, this can't get in anyone's way.
             let look = CreateFileW(&wide(&path), 0, share, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).ok()?;
             let (mut data, mut caps) = (PHIDP_PREPARSED_DATA::default(), HIDP_CAPS::default());
-            let known = HidD_GetPreparsedData(look, &mut data) && HidP_GetCaps(data, &mut caps) == HIDP_STATUS_SUCCESS;
-            let _ = HidD_FreePreparsedData(data);
+            let described = HidD_GetPreparsedData(look, &mut data);
+            let known = described && HidP_GetCaps(data, &mut caps) == HIDP_STATUS_SUCCESS;
+            // Some devices don't describe themselves, and Windows crashes when it is given nothing to free.
+            if described {
+                let _ = HidD_FreePreparsedData(data);
+            }
             let _ = CloseHandle(look);
             // The long messages of this protocol, which are always 20 bytes.
             if !known || caps.UsagePage < 0xff00 || caps.Usage & 2 == 0 || caps.OutputReportByteLength != 20 || caps.InputReportByteLength != 20 {

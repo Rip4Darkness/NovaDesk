@@ -1428,9 +1428,12 @@ impl Nova {
             look.on = std::array::from_fn(|i| found.mods[i].on);
             look.own = std::array::from_fn(|i| found.before[i].filter(|_| look.found.is_some()).unwrap_or(look.on[i]));
             look.now = found.mods;
+            // Somebody who turned on light mode after picking a look only has to press Apply.
+            let broken = look.found.is_some() && looks::fit(&mut look.on, desktop::light());
             let own = look.own.contains(&true);
             app.set_looks(list([if own { "Custom" } else { "Original" }].into_iter().chain(LOOKS).map(SharedString::from)));
             app.set_look_note(note.unwrap_or(match look.found {
+                _ if broken => "See-through windows makes apps unreadable in Windows' light mode. Press Apply to switch it off.",
                 Some(_) => "Some games with anti-cheat may not like Windhawk.",
                 None if own => "These are your own Windhawk settings. Try any look, and Custom brings them back.",
                 None => "Pick a look to start. Nothing changes until you press Apply.",
@@ -1441,11 +1444,11 @@ impl Nova {
 
     fn show_looks(&self) {
         let s = self.s.borrow();
-        let (look, app) = (&s.look, self.desk.global::<App>());
+        let (look, app, light) = (&s.look, self.desk.global::<App>(), desktop::light());
         app.set_look(look.pick.map_or(0, |p| p as i32 + 1));
         app.set_look_changed(look.pick != look.found || look.now.iter().zip(look.on).any(|(n, on)| n.on != on));
         app.set_look_parts(list(PIECES.iter().enumerate().map(|(i, p)| LookPart {
-            name: p.name.into(), detail: p.what.into(), on: look.on[i], need: !look.now[i].installed,
+            name: p.name.into(), detail: if light && i == looks::DARK_ONLY { "Only works in Windows' dark mode" } else { p.what }.into(), on: look.on[i], need: !look.now[i].installed,
         })));
     }
 
@@ -1842,11 +1845,18 @@ impl Nova {
                         let adds = n.desk.global::<App>().get_look_adds();
                         for i in 0..5 { look.on[i] = adds || look.now[i].installed; }
                     }
+                    if look.pick.is_some() {
+                        looks::fit(&mut look.on, desktop::light());
+                    }
                 }
                 n.show_looks();
             };
             on_flip_look => |n, i| {
-                { let on = &mut n.s.borrow_mut().look.on[i as usize]; *on = !*on; }
+                {
+                    let on = &mut n.s.borrow_mut().look.on;
+                    on[i as usize] = !on[i as usize];
+                    looks::fit(on, desktop::light());
+                }
                 n.show_looks();
             };
             on_get_look => |n, i| { let _ = n; shell::open(format!("https://windhawk.net/mods/{}", PIECES[i as usize].id), ""); };

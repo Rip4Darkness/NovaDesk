@@ -3,7 +3,7 @@ use super::{text, wide};
 use sha2::{Digest, Sha256};
 use windows::{
     Win32::{Foundation::*, System::{Pipes::WaitNamedPipeW, Registry::*}, UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON}},
-    core::{HSTRING, PCWSTR},
+    core::{HSTRING, PCWSTR, w},
 };
 
 pub fn read(key: &str, name: &str) -> Option<String> {
@@ -89,4 +89,19 @@ pub fn show_desktop() {
     unsafe {
         SendInput(&[key(VK_LWIN, Default::default()), key(VK_D, Default::default()), key(VK_D, up), key(VK_LWIN, up)], size_of::<INPUT>() as i32);
     }
+}
+
+/// True while Windows shows apps in light mode.
+pub fn light() -> bool {
+    let (mut on, mut size) = (0u32, 4);
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), w!("AppsUseLightTheme"), RRF_RT_REG_DWORD, None, Some(&mut on as *mut _ as _), Some(&mut size)).is_ok() && on != 0 }
+}
+
+/// Windows' build number, such as 26100.
+pub fn build() -> String {
+    let (mut out, mut size) = ([0u16; 32], 64);
+    unsafe {
+        let _ = RegGetValueW(HKEY_LOCAL_MACHINE, w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), w!("CurrentBuild"), RRF_RT_REG_SZ, None, Some(out.as_mut_ptr() as _), Some(&mut size));
+    }
+    text(&out)
 }

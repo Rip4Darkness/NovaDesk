@@ -2,6 +2,7 @@
 pub mod audio;
 pub mod battery;
 pub mod convert;
+pub mod crash;
 pub mod desktop;
 pub mod keys;
 pub mod looks;
