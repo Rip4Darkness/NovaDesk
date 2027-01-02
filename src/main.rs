@@ -56,8 +56,16 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     #[cfg(windows)]
     {
+        win::crash::watch();
         unsafe {
             let _ = windows::Win32::System::Ole::OleInitialize(None);
+        }
+        // To see that a crash is written down.
+        #[cfg(debug_assertions)]
+        match first.as_deref() {
+            Some("--panic") => panic!("on purpose"),
+            Some("--fault") => unsafe { std::ptr::null_mut::<u8>().write_volatile(1) },
+            _ => {}
         }
         match first.as_deref() {
             Some("--uninstall") => update::uninstall(),
@@ -69,7 +77,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 std::process::exit(done.err().map_or(0, |why| why as i32));
             }
             // Takes over from a running copy, which stays in view until this one is ready.
-            Some("--restart") => return app::run(true, Some(app::Place::from_words(&args.next().unwrap_or_default()))),
+            Some("--restart") => return said(app::run(true, Some(app::Place::from_words(&args.next().unwrap_or_default())))),
             // The installer, which an update also uses. Then it starts by itself.
             // Writes down what every device says, to find out why one is missing.
             Some("--batteries") => {
@@ -87,9 +95,9 @@ fn main() -> Result<(), slint::PlatformError> {
             Some("--pick") => {
                 return std::fs::write(args.next().unwrap_or_else(|| "pick.txt".into()), win::pick::trial()).map_err(|e| e.to_string().into());
             }
-            Some("--install") => return setup::run(true),
-            _ if !update::at_home() || first.as_deref() == Some("--setup") => return setup::run(false),
-            other => return app::run(other == Some("--quiet"), None),
+            Some("--install") => return said(setup::run(true)),
+            _ if !update::at_home() || first.as_deref() == Some("--setup") => return said(setup::run(false)),
+            other => return said(app::run(other == Some("--quiet"), None)),
         }
         Ok(())
     }
@@ -97,3 +105,9 @@ fn main() -> Result<(), slint::PlatformError> {
     Err("Nova Desk runs on Windows. Here, only --demo works.".into())
 }
 
+
+/// Tells the person too when something couldn't start.
+#[cfg(windows)]
+fn said(done: Result<(), slint::PlatformError>) -> Result<(), slint::PlatformError> {
+    done.inspect_err(|e| win::crash::tell(&e.to_string()))
+}

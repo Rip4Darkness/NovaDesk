@@ -1,7 +1,7 @@
 //! Reads and changes Windhawk's mods where Windhawk 1.7 and 2.0 both keep them: one registry key for each mod.
 //! Changing them needs administrator rights, so that part runs in a second copy of Nova Desk that Windows asks about first.
 use super::{text, wide, windhawk};
-use crate::looks::{Job, LOOKS, Now, PIECES, Piece, Setting};
+use crate::looks::{DARK_ONLY, Job, LOOKS, Now, PIECES, Piece, Setting};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use windows::{
@@ -144,6 +144,18 @@ fn set(piece: &Piece, value: Option<String>, extra: Vec<Option<Setting>>, on: bo
     Ok(())
 }
 
+/// Keeps a mod out of Nova Desk itself, which draws its own windows. Windhawk has a list for that beside each mod's own,
+/// and what the person put there stays.
+fn keep_out(id: &str) -> Result<(), Trouble> {
+    const US: &str = "Nova Desk.exe";
+    let place = format!(r"{MODS}\{id}");
+    let out = read(&place, "ExcludeCustom").unwrap_or_default();
+    if out.split('|').any(|one| one.eq_ignore_ascii_case(US)) {
+        return Ok(());
+    }
+    write(&place, "ExcludeCustom", &if out.is_empty() { US.into() } else { format!("{out}|{US}") })
+}
+
 /// Runs as administrator.
 pub fn run(job: &Job) -> Result<(), Trouble> {
     if job.on.contains(&true) {
@@ -175,6 +187,9 @@ pub fn run(job: &Job) -> Result<(), Trouble> {
             }
         }
         set(piece, value, if was.installed { extra } else { more(piece).into_iter().zip(extra).map(|(fresh, new)| new.or(fresh)).collect() }, on)?;
+        if on && piece.id == PIECES[DARK_ONLY].id {
+            keep_out(piece.id)?;
+        }
         if job.look.is_none() {
             forget(piece.id);
         }
@@ -208,5 +223,21 @@ pub fn ask(job: &Job) -> Result<(), Trouble> {
             c if c == Trouble::NoWindhawk as u32 => Err(Trouble::NoWindhawk),
             _ => Err(Trouble::Refused),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nova_desk_is_added_to_the_ones_that_were_left_out() {
+        let (id, place) = ("nova-desk-test", format!(r"{MODS}\nova-desk-test"));
+        write(&place, "ExcludeCustom", "game.exe").unwrap();
+        keep_out(id).unwrap();
+        keep_out(id).unwrap();
+        let out = read(&place, "ExcludeCustom");
+        let _ = unsafe { RegDeleteTreeW(HKEY_LOCAL_MACHINE, &HSTRING::from(&place)) };
+        assert_eq!(out.as_deref(), Some("game.exe|Nova Desk.exe"));
     }
 }

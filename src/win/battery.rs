@@ -294,9 +294,13 @@ fn look(path: &str) -> Option<Spot> {
         // Without asking for reading or writing, this can't get in anyone's way.
         let look = CreateFileW(&wide(path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).ok()?;
         let (mut data, mut caps, mut ids, mut name) = (PHIDP_PREPARSED_DATA::default(), HIDP_CAPS::default(), HIDD_ATTRIBUTES::default(), [0u16; 128]);
-        let known = HidD_GetPreparsedData(look, &mut data) && HidP_GetCaps(data, &mut caps) == HIDP_STATUS_SUCCESS && HidD_GetAttributes(look, &mut ids);
+        let described = HidD_GetPreparsedData(look, &mut data);
+        let known = described && HidP_GetCaps(data, &mut caps) == HIDP_STATUS_SUCCESS && HidD_GetAttributes(look, &mut ids);
         let named = HidD_GetProductString(look, name.as_mut_ptr().cast(), 254);
-        let _ = HidD_FreePreparsedData(data);
+        // Some devices don't describe themselves, and Windows crashes when it is given nothing to free.
+        if described {
+            let _ = HidD_FreePreparsedData(data);
+        }
         let _ = CloseHandle(look);
         let side = path.to_lowercase().split_once("&mi_").and_then(|(_, rest)| u8::from_str_radix(rest.get(..2)?, 16).ok());
         known.then(|| Spot {
