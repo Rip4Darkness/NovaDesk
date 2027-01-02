@@ -447,7 +447,7 @@ mod tests {
 
     #[test]
     fn a_headset_that_goes_silent_is_off_but_a_mouse_only_sleeps() {
-        let one = |kind| Battery { name: kind.into(), kind, level: 50, charging: false, here: true, home: 0 };
+        let one = |kind: &'static str| Battery { name: kind.into(), kind, level: 50, charging: false, here: true, home: 0 };
         let mut known = Vec::new();
         remember(&mut known, vec![one("head"), one("mouse")], true);
         assert!(remember(&mut known, Vec::new(), true).iter().all(|b| b.here));

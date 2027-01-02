@@ -77,10 +77,13 @@ pub fn size(bytes: u64) -> String {
 pub fn kind(name: &str) -> &'static str {
     let name = name.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
+    // "Microphone" and "headphones" have a phone in them.
+    if has(&["microphone"]) { return "mic" }
+    if has(&["headphone"]) { return "head" }
     if has(&["controller", "gamepad", "dualsense", "dualshock", "joy-con"]) { "pad" }
     else if has(&["keyboard", "keys", "keychron"]) { "keys" }
     else if has(&["mouse", "versa pro", "superlight", "deathadder", "viper", "mx master", "trackball"]) { "mouse" }
-    else if has(&["headset", "headphone", "earbuds", "buds", "airpods", "cloud", "arctis", "wh-", "wf-", "hands-free", "stereo"]) && !has(&["flip", "phone", "galaxy s", "pixel"]) { "head" }
+    else if has(&["headset", "earbuds", "buds", "airpods", "cloud", "arctis", "wh-", "wf-", "hands-free", "stereo"]) && !has(&["flip", "phone", "galaxy s", "pixel"]) { "head" }
     else if has(&["phone", "flip", "fold", "galaxy", "pixel"]) { "phone" }
     else { "battery" }
 }
@@ -116,7 +119,7 @@ mod tests {
 
     #[test]
     fn devices_get_their_icon() {
-        for (name, icon) in [("Xbox Wireless Controller", "pad"), ("MSI VERSA PRO WIRELESS", "mouse"), ("Z Flip 7 Hands-Free HF", "phone"), ("HyperX Cloud III S Wireless", "head"), ("WH-1000XM4", "head"), ("Thing", "battery")] {
+        for (name, icon) in [("Xbox Wireless Controller", "pad"), ("MSI VERSA PRO WIRELESS", "mouse"), ("Z Flip 7 Hands-Free HF", "phone"), ("HyperX Cloud III S Wireless", "head"), ("WH-1000XM4", "head"), ("Thing", "battery"), ("Razer Blackshark V2 Headphones", "head"), ("fifine Microphone", "mic")] {
             assert_eq!(kind(name), icon, "{name}");
         }
     }

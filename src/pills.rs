@@ -30,7 +30,7 @@ pub struct Device {
     /// The same number means that more is known about the one that is on show already. 0 is always a new one.
     pub turn: u32,
     pub name: String,
-    /// Its icon: mouse, keys, head, pad, phone, disk, speaker, camera, or plug for anything else.
+    /// Its icon: mouse, keys, head, pad, phone, mic, disk, speaker, camera, or plug for anything else.
     pub kind: &'static str,
     pub on: bool,
     /// Out of 100, if it says.

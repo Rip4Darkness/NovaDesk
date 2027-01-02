@@ -16,6 +16,13 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Fixes from the owner's PC
+
+- On `dev/v1.0.0` and `beta`. Build 1.1.0.011 was tried on the owner's PC with the hidden switches. Fixed after it: device groups (`src/win/devices.rs`), microphone and headphone icons (`src/bar.rs`), recordings twice too big (`src/win/record.rs`). Details are in the archive.
+- 1.1.0.008 idled at 0.2% of one core and 212 MB. Compare the new build with it once the owner has restarted.
+- Checks: tests on Linux, device tests under Wine, the encoder settings on the owner's PC in a separate trial.
+- Next: the owner tries connecting a device and recording. Then Discord, which needs an application made by the owner.
+
 ### 2027-01-01 · Claude (cloud) · Recorder, devices and icons in colour
 
 - On `dev/v1.0.0` and `beta`. New: `src/win/record.rs`, `pick.rs`, `devices.rs`, `src/film.rs`, `src/track.rs`. Details are in the archive.

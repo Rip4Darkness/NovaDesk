@@ -83,7 +83,7 @@ export component Ring inherits Rectangle {
 export component DeviceIcon inherits Icon {
     in property <Battery> device;
     in property <string> kind: device.kind;
-    source: kind == "mouse" ? @image-url("icons/mouse.svg") : kind == "keys" ? @image-url("icons/keys.svg") : kind == "head" ? @image-url("icons/head.svg") : kind == "pad" ? @image-url("icons/pad.svg") : kind == "phone" ? @image-url("icons/handset.svg") : kind == "disk" ? @image-url("icons/disk.svg") : kind == "speaker" ? @image-url("icons/vol.svg") : kind == "camera" ? @image-url("icons/camera.svg") : kind == "plug" ? @image-url("icons/plug.svg") : @image-url("icons/battery.svg");
+    source: kind == "mouse" ? @image-url("icons/mouse.svg") : kind == "keys" ? @image-url("icons/keys.svg") : kind == "head" ? @image-url("icons/head.svg") : kind == "pad" ? @image-url("icons/pad.svg") : kind == "phone" ? @image-url("icons/handset.svg") : kind == "disk" ? @image-url("icons/disk.svg") : kind == "mic" ? @image-url("icons/mic.svg") : kind == "speaker" ? @image-url("icons/vol.svg") : kind == "camera" ? @image-url("icons/camera.svg") : kind == "plug" ? @image-url("icons/plug.svg") : @image-url("icons/battery.svg");
 }
 
 // The box that is being dragged, in this window. Anything in a box can be its handle.

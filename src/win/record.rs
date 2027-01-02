@@ -9,7 +9,7 @@ use windows::{
         Foundation::{HMODULE, HWND},
         Graphics::{Direct3D::*, Direct3D11::*, Dxgi::{Common::DXGI_SAMPLE_DESC, IDXGIDevice}, Gdi::HMONITOR},
         Media::{Audio::*, MediaFoundation::*},
-        System::{Com::*, Variant::VARIANT, WinRT::{Direct3D11::*, Graphics::Capture::IGraphicsCaptureItemInterop, RO_INIT_MULTITHREADED, RoInitialize}},
+        System::{Com::*, WinRT::{Direct3D11::*, Graphics::Capture::IGraphicsCaptureItemInterop, RO_INIT_MULTITHREADED, RoInitialize}},
     },
     core::*,
 };
@@ -286,20 +286,19 @@ impl Film {
             out.SetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235.0 as u32)?;
             let video = writer.AddStream(&out)?;
             let given = picture(&MFVideoFormat_ARGB32)?;
-            writer.SetInputMediaType(video, &given, None)?;
-
-            // Encoders differ in which of these they know, and work without them too. The whole pictures every two
-            // seconds are what makes jumping around in the video quick.
-            let mut inner = std::ptr::null_mut();
-            if writer.GetServiceForStream(video, &GUID::zeroed(), &ICodecAPI::IID, &mut inner).is_ok() {
-                let codec = ICodecAPI::from_raw(inner);
-                for (what, value) in [
-                    (CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_PeakConstrainedVBR.0 as u32), (CODECAPI_AVEncCommonMeanBitRate, rate),
-                    (CODECAPI_AVEncCommonMaxBitRate, rate * 3 / 2), (CODECAPI_AVEncMPVGOPSize, FPS * 2),
-                ] {
-                    let _ = codec.SetValue(&what, &VARIANT::from(value));
-                }
+            // Given with the picture's format, because AMD's encoder accepts the bit rate later on but doesn't keep to it.
+            // The whole pictures every two seconds are what makes jumping around in the video quick.
+            let mut wishes = None;
+            MFCreateAttributes(&mut wishes, 4)?;
+            let wishes: IMFAttributes = wishes.ok_or(Error::empty())?;
+            for (what, value) in [
+                (CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_PeakConstrainedVBR.0 as u32), (CODECAPI_AVEncCommonMeanBitRate, rate),
+                (CODECAPI_AVEncCommonMaxBitRate, rate * 3 / 2), (CODECAPI_AVEncMPVGOPSize, FPS * 2),
+            ] {
+                wishes.SetUINT32(&what, value)?;
             }
+            // An encoder that doesn't know them works without them too.
+            writer.SetInputMediaType(video, &given, &wishes).or_else(|_| writer.SetInputMediaType(video, &given, None))?;
 
             let sound = |kind: &GUID| -> Result<IMFMediaType> {
                 let t = MFCreateMediaType()?;

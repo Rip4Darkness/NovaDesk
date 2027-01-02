@@ -58,7 +58,7 @@ impl Devices {
 }
 
 const CONNECTED: &str = "System.Devices.Connected";
-const KINDS: &str = "System.Devices.Category";
+const KINDS: &str = "System.Devices.CategoryIds";
 const OURSELVES: &str = "System.Devices.LocalMachine";
 
 fn wanted() -> IIterable<HSTRING> {
@@ -87,8 +87,12 @@ fn read(info: &DeviceInformation) -> Option<(u128, String, &'static str, bool)> 
 /// The icon for a device, from its name and then from the groups Windows puts it in. None for what comes and goes without
 /// anyone touching it: monitors that go to sleep, and printers and televisions on the network.
 fn sort(name: &str, kinds: &[String]) -> Option<&'static str> {
+    // Hubs are in docks and monitors, and come and go with what hangs on them.
+    if name.to_lowercase().ends_with("hub") {
+        return None;
+    }
     let has = |what: &str| kinds.iter().any(|k| k.starts_with(what));
-    if has("Display") || has("PrintFax") || has("Multimedia.DM") || has("Network") || has("Computer") {
+    if has("Display") || has("PrintFax") || has("Multimedia") || has("Network") || has("Computer") {
         return None;
     }
     Some(match bar::kind(name) {
@@ -99,7 +103,7 @@ fn sort(name: &str, kinds: &[String]) -> Option<&'static str> {
         "battery" if has("Communication.Phone") || has("Communication.Cell") => "phone",
         "battery" if has("Audio") => "speaker",
         "battery" if has("Imaging") => "camera",
-        "battery" if has("Storage") || has("Computer.Mass") || name.to_lowercase().contains("flash drive") => "disk",
+        "battery" if has("Storage") || name.to_lowercase().contains("flash drive") => "disk",
         "battery" => "plug",
         kind => kind,
     })
@@ -315,7 +319,7 @@ mod tests {
         let kinds = |k: &[&str]| k.iter().map(|k| k.to_string()).collect::<Vec<_>>();
         for (name, groups, icon) in [
             ("USB Receiver", &["Input.Keyboard", "Input.Mouse"][..], Some("mouse")), ("HyperX Cloud III S", &["Audio.Speaker"], Some("head")), ("LU32J590", &["Display.Monitor"], None),
-            ("Ultra Fit", &["Storage"], Some("disk")), ("Thing", &[], Some("plug")),
+            ("[TV] Living room", &["Multimedia.ApplicationLauncher.DIAL"], None), ("USB2.0 Hub", &[], None), ("Ultra Fit", &["Storage"], Some("disk")), ("Thing", &[], Some("plug")),
         ] {
             assert_eq!(sort(name, &kinds(groups)), icon, "{name}");
         }
