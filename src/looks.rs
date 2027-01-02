@@ -78,6 +78,15 @@ impl Piece {
     }
 }
 
+/// See-through windows paints every app dark by itself, its maker only means it for Windows' dark mode. In light mode the
+/// apps keep their dark letters on top of that, and can't be read.
+pub const DARK_ONLY: usize = 4;
+
+/// Leaves out what would break this PC. True if that changed anything.
+pub fn fit(on: &mut [bool; PIECES.len()], light: bool) -> bool {
+    light && std::mem::take(&mut on[DARK_ONLY])
+}
+
 /// A mod as Windhawk has it now.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Now {
@@ -131,6 +140,15 @@ mod tests {
         assert!(!still(1, &now), "a theme of their own isn't one of ours");
         now[2].on = false;
         assert!(still(1, &now), "a piece that is off doesn't count");
+    }
+
+    #[test]
+    fn light_mode_goes_without_see_through_windows() {
+        assert_eq!(PIECES[DARK_ONLY].id, "translucent-windows");
+        let mut on = [true; PIECES.len()];
+        assert!(!fit(&mut on, false) && on[DARK_ONLY]);
+        assert!(fit(&mut on, true) && on.iter().filter(|o| !**o).count() == 1 && !on[DARK_ONLY]);
+        assert!(!fit(&mut on, true), "nothing left to change");
     }
 
     #[test]
