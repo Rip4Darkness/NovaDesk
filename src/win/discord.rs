@@ -180,6 +180,21 @@ pub(super) fn seal(bytes: &[u8], lock: bool) -> Option<Vec<u8>> {
     }
 }
 
+/// Where Discord listens, if it is open.
+pub(super) fn find(pipe: &str) -> Option<String> {
+    (0..10).map(|i| format!("{pipe}{i}")).find(|p| unsafe { WaitNamedPipeW(&wide(p), 1).as_bool() || GetLastError() != ERROR_FILE_NOT_FOUND })
+}
+
+/// The names of the fields in what Discord says and how long their words are, never the words.
+fn shape(said: &Value) -> String {
+    match said {
+        Value::Object(all) => format!("{{{}}}", all.iter().map(|(k, v)| format!("{k}: {}", shape(v))).collect::<Vec<_>>().join(", ")),
+        Value::Array(all) => format!("{} of [{}]", all.len(), all.first().map(shape).unwrap_or_default()),
+        Value::String(s) => format!("text {}", s.chars().count()),
+        other => other.as_bool().map_or_else(|| if other.is_null() { "nothing".into() } else { "number".into() }, |b| b.to_string()),
+    }
+}
+
 struct Link<T> {
     tell: T,
     ways: Ways,
@@ -209,7 +224,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
             // Only ever a name that is looked up, not a connection.
             let wait = if !self.on {
                 INFINITE
-            } else if let Some(pipe) = self.find() {
+            } else if let Some(pipe) = find(&self.ways.pipe) {
                 // Discord takes two connections a minute.
                 let early = self.last.map_or(0, |l| 31_u64.saturating_sub(l.elapsed().as_secs()));
                 if self.wanted || (early == 0 && self.token().is_some()) {
@@ -272,10 +287,6 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
             self.said = Some(state.clone());
             (self.tell)(News::State(state));
         }
-    }
-
-    fn find(&self) -> Option<String> {
-        (0..10).map(|i| format!("{}{i}", self.ways.pipe)).find(|p| unsafe { WaitNamedPipeW(&wide(p), 1).as_bool() || GetLastError() != ERROR_FILE_NOT_FOUND })
     }
 
     fn token(&self) -> Option<Token> {
@@ -371,7 +382,10 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                                 self.say(State::Waiting);
                             }
                         },
-                        FRAME => steps.extend(talk.hear(&said)),
+                        FRAME => {
+                            self.learn(&said);
+                            steps.extend(talk.hear(&said));
+                        }
                         _ => {}
                     }
                 },
@@ -512,13 +526,22 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
         }
     }
 
+    /// To find out if Discord tells who is being rung. Only on a PC where somebody made this file, and not for a release.
+    fn learn(&self, said: &Value) {
+        let (cmd, evt) = (said["cmd"].as_str().unwrap_or(""), said["evt"].as_str().unwrap_or(""));
+        if (cmd.contains("VOICE_CHANNEL") || evt.starts_with("VOICE_")) && let Ok(mut file) = fs::OpenOptions::new().append(true).open(self.ways.key.with_file_name("call-fields.txt")) {
+            use std::io::Write;
+            let _ = writeln!(file, "{} {cmd} {evt} {}", now(), shape(&said["data"]));
+        }
+    }
+
     /// The last thing Discord refused, to find out why something doesn't work.
     fn note(&self, why: &str) {
         let _ = fs::write(self.ways.key.with_extension("log"), why);
     }
 }
 
-enum Heard {
+pub(super) enum Heard {
     More,
     Ring,
     /// Nothing happened for as long as it was told to wait.
@@ -526,7 +549,7 @@ enum Heard {
     Gone,
 }
 
-struct Pipe {
+pub(super) struct Pipe {
     line: HANDLE,
     came: HANDLE,
     sent: HANDLE,
@@ -537,7 +560,7 @@ struct Pipe {
 }
 
 impl Pipe {
-    fn open(path: &str) -> Option<Self> {
+    pub(super) fn open(path: &str) -> Option<Self> {
         unsafe {
             let line = CreateFileW(&wide(path), (GENERIC_READ | GENERIC_WRITE).0, FILE_SHARE_NONE, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, None).ok()?;
             let event = || CreateEventW(None, true, false, None).unwrap_or_default();
@@ -545,7 +568,7 @@ impl Pipe {
         }
     }
 
-    fn send(&mut self, kind: u32, what: &Value) -> bool {
+    pub(super) fn send(&mut self, kind: u32, what: &Value) -> bool {
         unsafe {
             let (bytes, mut size) = (frame(kind, &what.to_string()), 0);
             let mut job = OVERLAPPED { hEvent: self.sent, ..Default::default() };
@@ -554,7 +577,7 @@ impl Pipe {
     }
 
     /// Sleeps until Discord says something, which is added to `to`, until `ring`, or for no longer than `most`.
-    fn wait(&mut self, ring: HANDLE, to: &mut Vec<u8>, most: Option<Duration>) -> Heard {
+    pub(super) fn wait(&mut self, ring: HANDLE, to: &mut Vec<u8>, most: Option<Duration>) -> Heard {
         unsafe {
             if !self.busy {
                 let _ = ResetEvent(self.came);

@@ -56,3 +56,13 @@ jobs:
           set -euo pipefail
           gh release delete "$TAG" --cleanup-tag --yes || true
           gh release create "$TAG" "NovaDesk-Setup-v$NOVA_VERSION.exe" --target "$GITHUB_SHA" --prerelease --latest=false --title "Nova Desk v$NOVA_VERSION beta" --notes-file beta-notes.md
+
+      # Where the app looks for updates. Versions up to 1.1.1 still look in this repository.
+      - name: Put it in the downloads repository
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_KEY }}
+          GH_REPO: Rip4Darkness/NovaDesk-Downloads
+        run: |
+          set -euo pipefail
+          gh release delete "$TAG" --cleanup-tag --yes || true
+          gh release create "$TAG" "NovaDesk-Setup-v$NOVA_VERSION.exe" --prerelease --latest=false --title "Nova Desk v$NOVA_VERSION beta" --notes-file beta-notes.md

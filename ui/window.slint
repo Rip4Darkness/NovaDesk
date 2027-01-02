@@ -521,6 +521,11 @@ component LinksPanel inherits VerticalLayout {
             detail: Settings.messages ? "In the notch, with the sender's picture. Never kept" : "Left to Windows. Discord asks you once to allow it";
             clicked => { Settings.messages = !Settings.messages; App.settings-changed(); }
         } }
+        Reveal { open: Settings.discord; FlipRow {
+            first: true; height: 54px; lead: 66px; title: "Show on my profile"; label: "Nova Desk on my Discord profile"; on: Settings.activity;
+            detail: Settings.activity ? "Others see it with a link to the website. Hidden while you play" : "Others don't see that you use Nova Desk";
+            clicked => { Settings.activity = !Settings.activity; App.settings-changed(); }
+        } }
         FlipRow {
             height: 68px; lead: 66px; title: "Steam"; on: Settings.steam;
             detail: !Settings.steam ? "Off. Its page is hidden" : !App.any-games ? "No Steam games found on this PC" : "Connected. Games you played recently";

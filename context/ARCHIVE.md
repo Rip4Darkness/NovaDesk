@@ -4,6 +4,9 @@ Detail for finished work, by version. Search with grep.
 
 ## After v1.1.1 (beta)
 
+- **Nova Desk on the Discord profile** (owner): a switch under Connections, off until somebody turns it on, with a button to the website. It goes away while a game runs. `src/win/activity.rs` has a line of its own to Discord, which needs no sign-in, and waits 61 s before connecting, because Discord takes two connections a minute and the calls come first. Tested under Wine against a stand-in for Discord. Not yet tried with the real one, and the person never sees their own button.
+- **Updates come from `Rip4Darkness/NovaDesk-Downloads`:** `src/update.rs` looks there, and both workflows publish there as well as here. They need the secret `DOWNLOADS_KEY`.
+- **Who is being rung, first step:** if `%APPDATA%\NovaDesk\call-fields.txt` exists, the names of the fields Discord sends about a call are added to it, and the length of every text, never the text. Take it out (`learn` and `shape` in `src/win/discord.rs`) once it is known.
 - **Live sound on the volume bars** (owner): a green part moves inside each bar with how loud that app is right now, and how loud everything is on Master. Windows' own meters are read 25 times a second, only while that page is open, and nothing is redrawn while it is quiet. Whether an app's meter already counts its volume is still to be checked on a real PC; the green part stays inside the filled part either way.
 - **The bars reach the end at 100** (owner): they kept room for a handle that only shows under the mouse.
 - **Spotify's cover colours** (owner): its two main colours flow out of the cover as a gradient, in the home page's music box and over the whole notch on the Music page, and melt into the next song's. `src/tones.rs` picks them and keeps them dark enough for the words. Only for Spotify, and only with a cover. Seen in the demo in Ocean, Light and Partial Glass, with a vivid and a grey cover.

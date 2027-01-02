@@ -1,4 +1,5 @@
 //! Everything that talks to Windows.
+pub mod activity;
 pub mod audio;
 pub mod battery;
 pub mod convert;

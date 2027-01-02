@@ -47,3 +47,15 @@ jobs:
           gh release delete beta-build --cleanup-tag --yes || true
           # Fast-forward only: GitHub refuses if main has commits that the release lacks.
           gh api -X PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false
+
+      # Where the app looks for updates. Versions up to 1.1.1 still look in this repository.
+      - name: Put it in the downloads repository
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_KEY }}
+          GH_REPO: Rip4Darkness/NovaDesk-Downloads
+        run: |
+          set -euo pipefail
+          notes="release-notes/$TAG.md"
+          title=$(head -n 1 "$notes" | tr -d '\r')
+          gh release create "$TAG" "NovaDesk-Setup-$TAG.exe" NovaDesk-Setup.exe --title "${title#\# }" --notes-file "$notes" --latest
+          gh release delete beta-build --cleanup-tag --yes || true

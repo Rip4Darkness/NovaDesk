@@ -36,6 +36,8 @@ pub struct Data {
     pub discord: bool,
     /// Discord's messages come from Discord itself, with the sender's picture. It has to allow that, so this starts off.
     pub messages: bool,
+    /// Nova Desk on the person's Discord profile, where others see it, so this starts off.
+    pub activity: bool,
     /// Chat apps whose messages show with the sender's picture, by the words in `chats::CHATS`.
     pub chats: BTreeSet<String>,
     pub steam: bool,
@@ -82,7 +84,7 @@ impl Default for Data {
         Data {
             show: true, games: true, hover: false, shape: 0, display: String::new(), spot: 0.5, stay: 5.0, note_stay: 7.0, small: 100.0, big: 100.0,
             calls: true, notices: 0, notice_apps: BTreeSet::new(), reminders: true, boot: false, tray: true, sounds: false, beta: false,
-            jarvis: true, discord: true, messages: false, chats: BTreeSet::new(), steam: true, spots: vec!["discord".into(), "steam".into()], helper: 0, lyrics: false, rec_sound: true, rec_mic: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
+            jarvis: true, discord: true, messages: false, activity: false, chats: BTreeSet::new(), steam: true, spots: vec!["discord".into(), "steam".into()], helper: 0, lyrics: false, rec_sound: true, rec_mic: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
             game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(), pills_off: BTreeSet::new(),
             widgets: BTreeSet::new(), widgets_at: BTreeMap::new(), widgets_locked: false, battery_names: false, board: board::usual(), zones: Vec::new(),
         }

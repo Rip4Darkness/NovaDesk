@@ -17,7 +17,7 @@ use crate::{convert, discord::{Call, Going, SHOWN, State as Link}, gauge, shrink
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data, THEMES},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, devices::{self, Devices}, discord::{self, Discord}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, spotify, system, taskbar, worker::{self, Ask, News}},
+    win::{Pixels, activity::{Activity, Want}, desktop, devices::{self, Devices}, discord::{self, Discord}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, spotify, system, taskbar, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta, Timelike};
@@ -57,6 +57,7 @@ struct Nova {
     keys: Option<Keys>,
     sounds: Sounds,
     discord: Discord,
+    activity: Activity,
     spotify: Sender<spotify::Ask>,
     /// The song Spotify was last asked about, and its address there.
     looked: RefCell<String>,
@@ -360,6 +361,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
             devices::Heard::Device(device) => n.saw(Seen::Device(device)),
             devices::Heard::Batteries(found) => if n.strip.get().is_some() { n.show_batteries(found) },
         })),
+        activity: Activity::start(),
         discord: Discord::listen(|news| on_ui(|n| n.heard_discord(news))),
         spotify: spotify::listen(|news| on_ui(|n| n.heard_spotify(news))),
         looked: Default::default(),
@@ -451,11 +453,18 @@ impl Nova {
 
     // ---- Settings ----
 
+    /// While a game runs, the game is what belongs on the Discord profile.
+    fn show_activity(&self, playing: bool) {
+        let on = { let s = self.s.borrow(); s.data.discord && s.data.activity };
+        self.activity.want(if !on { Want::Off } else if playing { Want::Hidden } else { Want::Shown });
+    }
+
     /// Puts the saved settings into both windows and into Windows itself.
     fn apply(&self) {
         let data = self.s.borrow().data.clone();
         self.discord.ask(discord::Ask::Messages(data.messages));
         self.discord.ask(discord::Ask::On(data.discord));
+        self.show_activity(self.app().get_playing_game());
         let (desk, card) = (self.desk(), self.card());
         for set in [self.notch.global::<Settings>()].into_iter().chain(desk.as_ref().map(|w| w.global())).chain(self.strip.get().map(|w| w.global())).chain(card.as_ref().map(|w| w.global())) {
             set.set_show(data.show);
@@ -476,6 +485,7 @@ impl Nova {
             set.set_jarvis(data.jarvis);
             set.set_discord(data.discord);
             set.set_messages(data.messages);
+            set.set_activity(data.activity);
             set.set_steam(data.steam);
             set.set_spot_a(data.spots.first().map(Into::into).unwrap_or_default());
             set.set_spot_b(data.spots.get(1).map(Into::into).unwrap_or_default());
@@ -595,7 +605,7 @@ impl Nova {
             s.data = Data {
                 show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), note_stay: set.get_note_stay(), small: set.get_small(), big: set.get_big(),
                 calls: set.get_calls(), notices: set.get_notices(), notice_apps: s.data.notice_apps.clone(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
-                sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), messages: set.get_messages(), chats: s.data.chats.clone(), steam: set.get_steam(),
+                sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), messages: set.get_messages(), activity: set.get_activity(), chats: s.data.chats.clone(), steam: set.get_steam(),
                 spots: [set.get_spot_a(), set.get_spot_b()].iter().filter(|s| !s.is_empty()).map(Into::into).collect(), helper: set.get_helper(),
                 spot: s.data.spot, display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !desk.as_ref().map_or_else(|| self.app(), |d| d.global()).get_welcome(),
@@ -757,6 +767,7 @@ impl Nova {
         let playing = full.playing;
         if app.get_playing_game() != playing {
             app.set_playing_game(playing);
+            self.show_activity(playing);
         }
         let tucked = full.covered && !games;
         if app.get_tucked() != tucked {

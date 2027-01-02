@@ -11,7 +11,8 @@ use windows::{
         Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_Profile, FOLDERID_Programs},
 };
 
-const RELEASES: &str = "https://api.github.com/repos/Rip4Darkness/NovaDesk/releases?per_page=20";
+// Only the installers live there, so that the source can be private.
+const RELEASES: &str = "https://api.github.com/repos/Rip4Darkness/NovaDesk-Downloads/releases?per_page=20";
 const DOWNLOAD: &str = "NovaDesk-Update.exe";
 const ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\NovaDeskApp";
 

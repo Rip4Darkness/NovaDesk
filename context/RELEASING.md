@@ -13,7 +13,7 @@ Names follow Jarvis:
 - **The owner's PC runs the dev build.** Try things there before a release.
 - The updater reads the version from the file's name, and only installs a file that matches the SHA-256 GitHub reports for it.
 - `--install` is the installer starting by itself after an update was agreed to, `--setup` opens its window, `--restart` replaces a running copy, `--uninstall` and `--quiet` do what they say. Installing or removing first asks a running copy to close.
-- The repository must stay public, or other people's copies can't see updates.
+- **Downloads repository:** the app looks for updates in `Rip4Darkness/NovaDesk-Downloads`, and versions up to 1.1.1 in this one, so the workflows publish in both. They need the secret `DOWNLOADS_KEY`: a fine-grained key that can only write the contents of that repository. Don't push `beta` or a release before it is there. This repository stays public until nobody uses 1.1.1 or older.
 - `.github/workflows/check.yml` runs the tests on Windows and Linux for `main`, or by hand.
 - Only the owner decides when to release.
 
