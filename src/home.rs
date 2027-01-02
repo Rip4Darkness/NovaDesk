@@ -10,7 +10,8 @@ impl Nova {
         // While one is dragged, `from` stays where it was picked up.
         self.draw_board(&board, carried.as_deref());
         let _ = self.ask.send(Ask::Board(board.iter().map(|b| b.id.clone()).collect()));
-        self.desk.global::<App>().set_box_kinds(list(board::ALL.iter().map(|k| PillSwitch { id: k.id.into(), name: k.name.into(), detail: k.detail.into(), on: board.iter().any(|b| b.id == k.id) })));
+        self.app().set_box_kinds(list(board::ALL.iter().map(|k| PillSwitch { id: k.id.into(), name: k.name.into(), detail: k.detail.into(), on: board.iter().any(|b| b.id == k.id) })));
+        self.tell_desk();
     }
 
     fn draw_board(&self, board: &[Spot], from: Option<&[Spot]>) {
@@ -19,7 +20,8 @@ impl Nova {
             let name = board::ALL.iter().find(|k| k.id == b.id).map_or("", |k| k.name);
             BoardBox { id: b.id.as_str().into(), name: name.into(), x: b.x, y: b.y, w: b.w, h: b.h, from_x: start.x, from_y: start.y }
         }).collect();
-        for app in [self.app(), self.desk.global()] {
+        let desk = self.desk();
+        for app in [self.app()].into_iter().chain(desk.as_ref().map(|d| d.global())) {
             app.set_board_rows(board::rows(board));
             let old = app.get_boxes();
             // Changed in place, so that they glide to where they go and the one being dragged keeps the mouse.

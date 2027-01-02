@@ -39,37 +39,25 @@ fn area(window: &slint::Window) -> RECT {
 }
 
 impl Nova {
-    pub(super) fn strip_apps(&self) -> impl Iterator<Item = App<'_>> {
-        self.strip.get().map(|w| w.global()).into_iter().chain(self.card.get().map(|w| w.global()))
+    pub(super) fn each_strip(&self, act: impl Fn(App<'_>)) {
+        if let Some(strip) = self.strip.get() { act(strip.global()); }
+        if let Some(card) = self.card() { act(card.global()); }
     }
 
     /// Gives a window that was made later everything the others already know.
-    fn fill(self: &Rc<Self>, app: App<'_>) {
-        let from = self.app();
-        app.set_has_song(from.get_has_song());
-        app.set_song(from.get_song());
-        app.set_artist(from.get_artist());
-        app.set_playing(from.get_playing());
-        app.set_has_cover(from.get_has_cover());
-        app.set_cover(from.get_cover());
-        app.set_small_cover(from.get_small_cover());
-        app.set_song_part(from.get_song_part());
-        app.set_gauges(from.get_gauges());
-        app.set_drives(from.get_drives());
-        app.set_batteries(from.get_batteries());
-        app.set_batteries_off(from.get_batteries_off());
-        self.connect(&[app]);
+    pub(super) fn fill(self: &Rc<Self>, app: App<'_>, theme: Theme<'_>) {
+        theme.invoke_begin(self.s.borrow().data.theme);
+        copy_app(&self.app(), &app);
+        self.connect(&app);
     }
 
     fn make_strip(self: &Rc<Self>) -> Option<&StripWindow> {
         if self.strip.get().is_none() {
             let strip = StripWindow::new().ok()?;
             strip.window().on_close_requested(|| CloseRequestResponse::KeepWindowShown);
-            self.fill(strip.global());
+            self.fill(strip.global(), strip.global());
             let _ = self.strip.set(strip);
             self.apply();
-            self.show_tasks();
-            self.show_timer();
             self.s.borrow_mut().strip.eyes = Some(taskbar::watch(|found| on_ui(|n| {
                 n.s.borrow_mut().strip.found = found;
                 n.lay_strip();
@@ -132,7 +120,7 @@ impl Nova {
         }
 
         let open = !card.is_empty();
-        if open && overlay::pressing() && !over && !self.card.get().is_some_and(|c| inside(area(c.window()), mouse)) {
+        if open && overlay::pressing() && !over && !self.card().is_some_and(|c| inside(area(c.window()), mouse)) {
             // The click already put something else in front.
             self.s.borrow_mut().strip.before = None;
             self.open_card("");
@@ -189,7 +177,8 @@ impl Nova {
             s.strip.places = on.iter().zip(&sizes).zip(&spots).filter_map(|((w, (wide, _)), x)| Some((w.0, (*x)?, *wide))).collect();
             (s.strip.places.iter().map(|(id, x, wide)| Capsule { id: (*id).into(), x: *x, wide: *wide, held: false }).collect::<Vec<_>>(), missing.join(", "))
         };
-        self.desk.global::<App>().set_widget_note(if missing.is_empty() { String::new() } else { format!("Your taskbar has no room right now for: {missing}.") }.into());
+        self.app().set_widget_note(if missing.is_empty() { String::new() } else { format!("Your taskbar has no room right now for: {missing}.") }.into());
+        self.tell_desk();
         let app = strip.global::<App>();
         let old = app.get_capsules();
         // Changed in place, so that they glide to where they go.
@@ -207,7 +196,8 @@ impl Nova {
     pub(super) fn show_widgets(&self) {
         {
             let s = self.s.borrow();
-            self.desk.global::<App>().set_widgets(list(bar::ALL.iter().map(|(id, name, detail)| PillSwitch { id: (*id).into(), name: (*name).into(), detail: (*detail).into(), on: s.data.widgets.contains(*id) })));
+            self.app().set_widgets(list(bar::ALL.iter().map(|(id, name, detail)| PillSwitch { id: (*id).into(), name: (*name).into(), detail: (*detail).into(), on: s.data.widgets.contains(*id) })));
+            self.tell_desk();
         }
         self.lay_strip();
     }
@@ -279,19 +269,18 @@ impl Nova {
         let Some(strip) = self.strip.get() else { return };
         let place = { let s = self.s.borrow(); s.strip.places.iter().find(|p| p.0 == id).copied() };
         let close = place.is_none() || strip.global::<App>().get_card() == id;
-        if close && self.card.get().is_none() {
+        if close && self.card().is_none() {
             return;
         }
-        if self.card.get().is_none() {
+        if self.card().is_none() {
             let Ok(card) = CardWindow::new() else { return };
             card.window().on_close_requested(|| CloseRequestResponse::KeepWindowShown);
-            self.fill(card.global());
-            let _ = self.card.set(card);
+            self.fill(card.global(), card.global());
+            *self.card.borrow_mut() = Some(Rc::new(card));
             self.apply();
-            self.show_tasks();
-            self.show_timer();
         }
-        let Some(card) = self.card.get() else { return };
+        let Some(card) = self.card() else { return };
+        self.card_used.set(close.then(Instant::now));
         strip.global::<App>().set_card(if close { "" } else { id }.into());
         // A closed card keeps what it shows. Drawing in a hidden window can hold everything up for a second.
         if let (false, Some(place)) = (close, place) {
@@ -318,7 +307,7 @@ impl Nova {
 
     /// Puts the card above its widget, as tall as what is in it. Also runs while it is open, because that can change.
     fn place_card(&self, (_, x, wide): (&str, f32, f32)) {
-        let (Some(strip), Some(card)) = (self.strip.get(), self.card.get()) else { return };
+        let (Some(strip), Some(card)) = (self.strip.get(), self.card()) else { return };
         let bar = self.s.borrow().strip.found.bar;
         let scale = strip.window().scale_factor();
         let (w, h, gap) = ((321.0 * scale) as i32, (card.get_need() * scale) as i32, (10.0 * scale) as i32);
@@ -352,7 +341,7 @@ impl Nova {
         let rows = list(drives.iter().map(|(name, free, all)| Drive {
             name: name.as_str().into(), free: bar::size(*free).into(), detail: format!("{} free of {}", bar::size(*free), bar::size(*all)).into(), part: 1.0 - *free as f32 / *all as f32,
         }));
-        self.strip_apps().chain([self.app()]).for_each(|a| a.set_drives(rows.clone()));
+        self.each(|a| a.set_drives(rows.clone()));
     }
 
     pub(super) fn show_batteries(&self, found: Vec<Charge>) {
@@ -360,10 +349,56 @@ impl Nova {
         self.s.borrow_mut().strip.batteries = on.len();
         let rows = |found: Vec<Charge>| list(found.into_iter().map(|b| Battery { name: b.name.into(), kind: b.kind.into(), level: b.level as i32, charging: b.charging }));
         let (on, off) = (rows(on), rows(off));
-        for app in self.strip_apps().chain([self.app()]) {
+        self.each(|app| {
             app.set_batteries(on.clone());
             app.set_batteries_off(off.clone());
-        }
+        });
         self.lay_strip();
+    }
+}
+
+macro_rules! copy {
+    ($($set:ident $get:ident,)*) => {
+        /// Everything that is the same in every window. What belongs to one window, such as the page it shows, isn't here.
+        pub(super) fn copy_app(from: &App<'_>, to: &App<'_>) { $(to.$set(from.$get());)* }
+    };
+}
+copy! {
+    set_time get_time, set_small_cover get_small_cover, set_pills get_pills, set_notice_apps get_notice_apps,
+    set_notices_blocked get_notices_blocked, set_in_call get_in_call, set_call_ready get_call_ready, set_call_name get_call_name,
+    set_call_time get_call_time, set_call_hint get_call_hint, set_people get_people, set_muted get_muted, set_deafened get_deafened,
+    set_jarvis_open get_jarvis_open, set_jarvis_ready get_jarvis_ready, set_jarvis_installed get_jarvis_installed, set_has_song get_has_song,
+    set_song get_song, set_artist get_artist, set_has_cover get_has_cover, set_cover get_cover, set_playing get_playing, set_shuffle get_shuffle,
+    set_repeat get_repeat, set_song_part get_song_part, set_song_at get_song_at, set_song_length get_song_length, set_lyrics_found get_lyrics_found,
+    set_lyric get_lyric, set_lyric_next get_lyric_next, set_lyric_part get_lyric_part, set_lyric_turn get_lyric_turn, set_rec_sound get_rec_sound,
+    set_rec_mic get_rec_mic, set_mic_off get_mic_off, set_mix get_mix, set_clock get_clock, set_timer_on get_timer_on,
+    set_timer_minutes get_timer_minutes, set_tasks get_tasks, set_next_tasks get_next_tasks, set_seconds get_seconds, set_weekday get_weekday,
+    set_month get_month, set_day get_day, set_month_days get_month_days, set_month_start get_month_start, set_week_days get_week_days,
+    set_boxes get_boxes, set_board_rows get_board_rows, set_box_kinds get_box_kinds, set_recent_games get_recent_games, set_places get_places,
+    set_found_places get_found_places, set_clips get_clips, set_clips_paused get_clips_paused, set_files get_files, set_clip_ready get_clip_ready,
+    set_apps get_apps, set_favorites get_favorites, set_apps_loading get_apps_loading, set_loading get_loading, set_gauges get_gauges,
+    set_games get_games, set_any_games get_any_games, set_game_filter get_game_filter, set_widgets get_widgets, set_widget_note get_widget_note,
+    set_drives get_drives, set_batteries get_batteries, set_batteries_off get_batteries_off, set_timer_left get_timer_left,
+    set_timer_part get_timer_part, set_displays get_displays, set_binds get_binds, set_bind_open get_bind_open, set_bind_name get_bind_name,
+    set_bind_error get_bind_error, set_bind_note get_bind_note, set_answer_keys get_answer_keys, set_looks get_looks, set_look get_look,
+    set_look_parts get_look_parts, set_look_ready get_look_ready, set_look_busy get_look_busy, set_look_changed get_look_changed,
+    set_look_note get_look_note, set_version get_version, set_new_version get_new_version, set_notes get_notes, set_update_text get_update_text,
+    set_installed_in get_installed_in, set_update_ready get_update_ready, set_file_note get_file_note,
+}
+
+#[cfg(test)]
+mod tests {
+    /// What belongs to one window. Anything new in the shared state has to be put here or in the list above.
+    const OWN: &str = "view playing_game near tucked edge_left edge_right corner drop_step drop_over drop_name drop_kinds drop_part pan_on pan_works pan_x pan_y pan_step pan_by pill popped pill_turn notice notice_turn capsules bar_slid card panel welcome rec_step rec_what rec_count rec_time rec_size caller caller_initial reminder reminder_at asked answer searching";
+
+    #[test]
+    fn a_window_made_later_gets_everything() {
+        let (state, here) = (include_str!("../ui/state.slint"), include_str!("strip.rs"));
+        let app = state.split("export global App {").nth(1).unwrap().split("\n}").next().unwrap();
+        let listed = here.split("\ncopy! {").nth(1).unwrap().split("\n}").next().unwrap();
+        for line in app.lines().map(str::trim).filter(|l| l.starts_with("in property") || l.starts_with("in-out property")) {
+            let name = line.split("> ").nth(1).unwrap().split([':', ';']).next().unwrap().replace('-', "_");
+            assert!(listed.contains(&format!("set_{name} get_{name},")) != OWN.split(' ').any(|o| o == name), "{name}");
+        }
     }
 }

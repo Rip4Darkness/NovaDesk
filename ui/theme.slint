@@ -77,6 +77,9 @@ export global Theme {
         if (i != index) { from = index; index = i; blend = 0; turn += 1; }
     }
 
+    // Starts out with this one, for a window that is only just made.
+    public function begin(i: int) { from = i; index = i; }
+
     in property <string> font: "Segoe UI";
 
     // Jarvis's motion rules: press fast, spring back, fade colours, never snap.

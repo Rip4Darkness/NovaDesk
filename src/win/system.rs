@@ -53,6 +53,17 @@ pub fn memory() -> (i32, String) {
 }
 
 /// Name, free and total bytes of every drive built into the PC. The one Windows is on comes first.
+/// Lets go of memory that was only needed for what was open. Windows hands a page back in an instant if it is needed again.
+pub fn give_back() {
+    use windows::Win32::System::{Memory::{HeapOptimizeResources, HeapSetInformation}, ProcessStatus::K32EmptyWorkingSet, Threading::GetCurrentProcess};
+    unsafe {
+        // The version of this request, and its flags.
+        let how = [1u32, 0];
+        let _ = HeapSetInformation(None, HeapOptimizeResources, Some(&how as *const _ as _), size_of_val(&how));
+        let _ = K32EmptyWorkingSet(GetCurrentProcess());
+    }
+}
+
 pub fn drives() -> Vec<(String, u64, u64)> {
     let own = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
     let mut out: Vec<_> = ('A'..='Z').enumerate().filter(|(i, _)| unsafe { GetLogicalDrives() } & 1 << i != 0).filter_map(|(_, letter)| unsafe {

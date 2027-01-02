@@ -21,7 +21,10 @@ impl Nova {
                     waiting.pop_front();
                 }
             }
-            Heard::Blocked(blocked) => self.desk.global::<App>().set_notices_blocked(blocked),
+            Heard::Blocked(blocked) => {
+                self.app().set_notices_blocked(blocked);
+                self.tell_desk();
+            }
             Heard::Apps(apps) => {
                 self.s.borrow_mut().notifiers = apps;
                 self.show_notifiers();
@@ -36,7 +39,8 @@ impl Nova {
             let (has_icon, icon) = sharp(&app.icon, size, false);
             NoticeApp { initial: initial(&app.name), tint: tint(&app.name), id: app.id.as_str().into(), name: app.name.as_str().into(), has_icon, icon, on: s.data.notice_apps.contains(&app.id) }
         });
-        self.desk.global::<App>().set_notice_apps(list(rows.collect::<Vec<_>>()));
+        self.app().set_notice_apps(list(rows.collect::<Vec<_>>()));
+        self.tell_desk();
     }
 
     pub(super) fn switch_notifier(&self, id: &str) {

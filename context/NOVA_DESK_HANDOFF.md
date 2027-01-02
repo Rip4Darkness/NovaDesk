@@ -16,6 +16,14 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Less memory
+
+- On `dev/v1.0.0` and `beta`. Owner: 50 to 100 MB with everything open, 2 to 15 MB with only the notch.
+- The app window and the taskbar card only exist while they are needed, and unused memory goes back to Windows once the small notch is alone. Details in the archive.
+- To change something shown in the app window: set it on `self.app()` and call `tell_desk()`, or use `each()`. A new property in `App` goes in the list in `src/strip.rs`; a test checks it.
+- `SLINT_DESTROY_WINDOW_ON_HIDE` is no shortcut: the recreated window loses its attributes (bare frame, rounded corners, smallest size).
+- Next: measure on the owner's PC. If it is still too much, look at the graphics memory of the notch's 1040x620 window and the taskbar strip.
+
 ### 2027-01-01 · Claude (cloud) · Device pop-ups at once, icons in the middle
 
 - On `dev/v1.0.0` and `beta`. Owner: icons sat off-centre, and connects and disconnects were told late.
