@@ -191,7 +191,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
             unsafe { WaitForSingleObject(self.ring, wait) };
             loop {
                 match self.asks.try_recv() {
-                    Ok(Ask::On(on)) => if self.on != on { self.on = on; self.said = None },
+                    Ok(Ask::On(on)) => self.turn(on),
                     Ok(Ask::Connect) => self.wanted = true,
                     Ok(_) => {}
                     Err(TryRecvError::Empty) => break,
@@ -199,6 +199,17 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                 }
             }
         }
+    }
+
+    /// Off forgets the permission too, so that nothing of Discord's stays behind.
+    fn turn(&mut self, on: bool) {
+        if self.on != on {
+            self.said = None;
+        }
+        if !on {
+            let _ = fs::remove_file(&self.ways.key);
+        }
+        self.on = on;
     }
 
     fn say(&mut self, state: State) {
@@ -250,7 +261,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                 Heard::Gone => return End::Gone,
                 Heard::Ring => loop {
                     steps.push(match self.asks.try_recv() {
-                        Ok(Ask::On(false)) => { self.on = false; self.said = None; return End::Off }
+                        Ok(Ask::On(false)) => { self.turn(false); return End::Off }
                         Ok(Ask::Mute) if signed => talk.toggle_mute(),
                         Ok(Ask::Deafen) if signed => talk.toggle_deafen(),
                         Ok(Ask::Leave) if signed => talk.leave(),
@@ -513,6 +524,10 @@ mod tests {
         let token: Token = serde_json::from_slice(&seal(&kept, false).unwrap()).unwrap();
         assert!(token.access_token == "opens" && token.until > now());
         discord.ask(Ask::On(false));
-        let _ = fs::remove_file(key);
+        let end = Instant::now() + Duration::from_secs(5);
+        while key.exists() {
+            assert!(Instant::now() < end, "off has to forget the key");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }

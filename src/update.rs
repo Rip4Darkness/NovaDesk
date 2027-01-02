@@ -209,11 +209,12 @@ fn swap(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Takes away the program, shortcut and startup entry. Settings stay unless they are deleted by hand.
+/// Takes away the program, shortcut, startup entry and the key to Discord. Settings stay unless they are deleted by hand.
 pub fn uninstall() {
     system::close_running();
     desktop::start_with_windows(false);
     desktop::remove(ENTRY, None);
+    let _ = fs::remove_file(settings::folder().join("discord.key"));
     if let Some(link) = link() {
         let _ = fs::remove_file(link);
     }
