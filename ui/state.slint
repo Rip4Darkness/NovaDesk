@@ -22,7 +22,7 @@ export struct BoardBox { id: string, name: string, x: int, y: int, w: int, h: in
 export struct City { name: string, detail: string, time: string, seconds: float, day: bool, zone: string }
 // A Windows notification on its way through the notch, and an app that sends them. Without an icon, its first letter stands on `tint`.
 // `ours`: it is from Nova Desk.
-export struct Notice { app: string, initial: string, tint: color, ours: bool, title: string, text: string, has-icon: bool, icon: image }
+export struct Notice { app: string, initial: string, tint: color, ours: bool, title: string, text: string, has-icon: bool, icon: image, chat: bool }
 export struct NoticeApp { id: string, name: string, initial: string, tint: color, has-icon: bool, icon: image, on: bool }
 export struct Bind { id: string, name: string, keys: string, caps: [string], changed: bool, on: bool }
 
@@ -45,6 +45,7 @@ export global Settings {
     in-out property <bool> beta: false;
     in-out property <bool> jarvis: true;
     in-out property <bool> discord: true;
+    in-out property <bool> messages: false; // Discord messages with the picture of who sent them
     in-out property <bool> steam: true;
     in-out property <bool> lyrics: false;
     in-out property <bool> widgets-locked: false;
@@ -109,6 +110,8 @@ export global App {
     in property <bool> muted: false;
     in property <bool> deafened: false;
     in property <bool> sharing: false;
+    in property <[AppItem]> running; // open programs to share, with their number as the id
+    callback share-app(string); // nothing: pick in Discord
     in property <string> caller: "";
     in property <string> caller-initial: "";
     in property <string> reminder: "";

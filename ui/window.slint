@@ -476,6 +476,11 @@ component LinksPanel inherits VerticalLayout {
             Tile { x: 16px; y: 17px; background: #5865f2; icon: @image-url("icons/discord.svg"); }
             if App.call-ask && Settings.discord: SmallButton { x: parent.width - self.width - 84px; y: 18px; primary: true; text: "Connect"; clicked => { App.connect-calls(); } }
         }
+        Reveal { open: Settings.discord && App.call-ready; FlipRow {
+            height: 56px; lead: 66px; title: "Discord messages"; on: Settings.messages;
+            detail: Settings.messages ? "In the notch, with the sender's picture. Never kept" : "Left to Windows. Discord asks you once to allow it";
+            clicked => { Settings.messages = !Settings.messages; App.settings-changed(); }
+        } }
         FlipRow {
             height: 68px; lead: 66px; title: "Steam"; on: Settings.steam;
             detail: !Settings.steam ? "Off. Its page is hidden" : !App.any-games ? "No Steam games found on this PC" : "Connected. Games you played recently";

@@ -5,9 +5,9 @@ use serde_json::{Value, json};
 /// Nova Desk's own number at Discord. It isn't a secret.
 pub const APP: &str = "1588793629743517718";
 pub const REDIRECT: &str = "http://127.0.0.1/callback";
-const SCOPES: [&str; 6] = ["identify", "rpc", "rpc.voice.read", "rpc.voice.write", SEE_SHARE, SHARE];
-/// How many of them are about calls. Discord may not give the rest.
-const CALLS: usize = 4;
+const CALLS: [&str; 4] = ["identify", "rpc", "rpc.voice.read", "rpc.voice.write"];
+/// Discord may not give these.
+const READ: &str = "rpc.notifications.read";
 const SEE_SHARE: &str = "rpc.screenshare.read";
 const SHARE: &str = "rpc.screenshare.write";
 
@@ -101,7 +101,19 @@ pub enum Step {
     Refused(String),
     /// The token no longer works.
     Expired,
+    /// Someone wrote something that Discord would notify about.
+    Message(Message),
     Ready,
+}
+
+/// What a notification from Discord says. It is shown and then forgotten.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Message {
+    pub channel: String,
+    pub title: String,
+    pub text: String,
+    /// Where the sender's picture is.
+    pub face: Option<String>,
 }
 
 /// Everything known about the call, kept up to date by what Discord says.
@@ -115,6 +127,8 @@ pub struct Talk {
     pub sharing: bool,
     /// Discord allows the button for it.
     pub can_share: bool,
+    /// Discord allows reading its notifications.
+    pub can_read: bool,
     /// Discord has said whether there is a call.
     pub known: bool,
     sent: u32,
@@ -133,8 +147,8 @@ impl Talk {
     }
 
     /// Discord shows its own window for this, where the person says yes or no.
-    pub fn ask_permission(&mut self, app: &str, challenge: &str, share: bool) -> Step {
-        let scopes = &SCOPES[..if share { SCOPES.len() } else { CALLS }];
+    pub fn ask_permission(&mut self, app: &str, challenge: &str, share: bool, read: bool) -> Step {
+        let scopes = [&CALLS[..], if share { &[SEE_SHARE, SHARE] } else { &[] }, if read { &[READ] } else { &[] }].concat();
         self.say("AUTHORIZE", json!({ "client_id": app, "response_type": "code", "scopes": scopes, "code_challenge": challenge, "code_challenge_method": "S256" }), None)
     }
 
@@ -154,9 +168,18 @@ impl Talk {
         self.say("SET_VOICE_SETTINGS", args, None)
     }
 
-    /// Discord lets the person pick what to share, or stops.
-    pub fn toggle_share(&mut self) -> Step {
-        self.say("TOGGLE_SCREENSHARE", json!({}), None)
+    /// Shares this program's window, or lets the person pick in Discord without one. Stops when something is shared already.
+    pub fn toggle_share(&mut self, process: Option<u32>) -> Step {
+        self.say("TOGGLE_SCREENSHARE", process.filter(|_| !self.sharing).map_or(json!({}), |pid| json!({ "pid": pid })), None)
+    }
+
+    pub fn follow_messages(&mut self, on: bool) -> Step {
+        self.say(if on { "SUBSCRIBE" } else { "UNSUBSCRIBE" }, json!({}), Some("NOTIFICATION_CREATE"))
+    }
+
+    /// Shows this conversation in Discord.
+    pub fn open_chat(&mut self, channel: &str) -> Step {
+        self.say("SELECT_TEXT_CHANNEL", json!({ "channel_id": channel }), None)
     }
 
     pub fn leave(&mut self) -> Step {
@@ -177,7 +200,7 @@ impl Talk {
             ("AUTHENTICATE", _) => {
                 self.me = data["user"]["id"].as_str().unwrap_or("").into();
                 let may = |scope: &str| data["scopes"].as_array().is_some_and(|all| all.iter().any(|s| s == scope));
-                self.can_share = may(SHARE);
+                (self.can_share, self.can_read) = (may(SHARE), may(READ));
                 let mut steps = vec![
                     Step::Ready,
                     self.say("SUBSCRIBE", json!({}), Some("VOICE_CHANNEL_SELECT")),
@@ -211,6 +234,12 @@ impl Talk {
                 self.muted = data["mute"].as_bool().unwrap_or(self.muted);
                 self.deafened = data["deaf"].as_bool().unwrap_or(self.deafened);
                 Vec::new()
+            }
+            ("DISPATCH", "NOTIFICATION_CREATE") => {
+                let word = |k: &str| data[k].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
+                // Only ever a picture from Discord itself, in a kind that every Windows can draw.
+                let face = data["icon_url"].as_str().filter(|u| u.starts_with("https://cdn.discordapp.com/")).map(|u| u.replace(".webp", ".png"));
+                vec![Step::Message(Message { channel: word("channel_id"), title: word("title"), text: word("body"), face })]
             }
             ("DISPATCH", "SCREENSHARE_STATE_UPDATE") => {
                 self.sharing = data["active"].as_bool().unwrap_or(false);
@@ -315,6 +344,24 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_message() {
+        let mut talk = Talk::default();
+        let steps = talk.hear(&json!({ "cmd": "DISPATCH", "evt": "NOTIFICATION_CREATE", "data": { "channel_id": "5", "title": "Maya", "body": "on\ntonight?", "icon_url": "https://cdn.discordapp.com/avatars/2/a.webp?size=128" } }));
+        assert_eq!(steps, [Step::Message(Message { channel: "5".into(), title: "Maya".into(), text: "on tonight?".into(), face: Some("https://cdn.discordapp.com/avatars/2/a.png?size=128".into()) })]);
+        let steps = talk.hear(&json!({ "cmd": "DISPATCH", "evt": "NOTIFICATION_CREATE", "data": { "title": "Maya", "body": "", "icon_url": "http://elsewhere/a.png" } }));
+        assert!(matches!(&steps[0], Step::Message(m) if m.face.is_none()));
+    }
+
+    #[test]
+    fn shares_a_window_and_stops() {
+        let mut talk = Talk::default();
+        let args = |step| match step { Step::Send(text) => text["args"].clone(), other => panic!("{other:?}") };
+        assert_eq!(args(talk.toggle_share(Some(7))), json!({ "pid": 7 }));
+        talk.sharing = true;
+        assert_eq!(args(talk.toggle_share(Some(7))), json!({}));
+    }
+
+    #[test]
     fn follows_a_call() {
         let mut talk = in_call();
         let names = |t: &Talk| t.call.as_ref().unwrap().members.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
@@ -355,8 +402,8 @@ mod tests {
         let scopes = |s: Step| match s { Step::Send(v) => v["args"]["scopes"].as_array().unwrap().len(), _ => 0 };
         let mut talk = in_call();
         assert!(!talk.can_share);
-        assert_eq!((scopes(talk.ask_permission("7", "c", true)), scopes(talk.ask_permission("7", "c", false))), (6, 4));
-        let steps = talk.hear(&json!({ "cmd": "AUTHENTICATE", "data": { "user": { "id": "1" }, "scopes": SCOPES }, "evt": null }));
+        assert_eq!((scopes(talk.ask_permission("7", "c", true, true)), scopes(talk.ask_permission("7", "c", false, false))), (7, 4));
+        let steps = talk.hear(&json!({ "cmd": "AUTHENTICATE", "data": { "user": { "id": "1" }, "scopes": [SEE_SHARE, SHARE] }, "evt": null }));
         assert!(talk.can_share && steps.len() == 6);
         talk.hear(&json!({ "cmd": "DISPATCH", "evt": "SCREENSHARE_STATE_UPDATE", "data": { "active": true } }));
         assert!(talk.sharing);

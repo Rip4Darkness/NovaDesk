@@ -6,6 +6,8 @@ use strip::copy_app;
 mod home;
 #[path = "alerts.rs"]
 mod alerts;
+#[path = "glass.rs"]
+mod glass;
 #[path = "film.rs"]
 mod film;
 use crate::{convert, discord::{Call, SHOWN, State as Link}, gauge, shrink, pills::{self, Seen}, spot,
@@ -15,7 +17,7 @@ use crate::{convert, discord::{Call, SHOWN, State as Link}, gauge, shrink, pills
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data, THEMES},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, devices::{self, Devices}, discord::{self, Discord}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
+    win::{Pixels, desktop, devices::{self, Devices}, discord::{self, Discord}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, system, taskbar, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta, Timelike};
@@ -63,12 +65,14 @@ struct Nova {
     singer: Timer,
     /// Counts down to a recording.
     filmer: Timer,
+    glass: RefCell<glass::Glass>,
     s: RefCell<State>,
 }
 
 struct State {
     data: Data,
     screens: Vec<Screen>,
+    size: [i32; 4],
     tasks: Vec<Item>,
     /// What was copied, and when.
     clips: VecDeque<(String, Instant)>,
@@ -131,6 +135,12 @@ struct State {
     notices: VecDeque<(Instant, notices::Notice)>,
     notice: Option<(u32, String)>,
     notifiers: Vec<Found>,
+    /// Messages come from Discord itself, when the last one did, and the conversation of the one that shows.
+    chats: bool,
+    chatted: Option<Instant>,
+    chat: String,
+    /// The same messages in Windows' own list, which go from there with the next one that is closed.
+    twins: Vec<u32>,
     film: film::Film,
     /// Devices that wait for the pop-up before them, and the number of the one on show.
     arrived: VecDeque<pills::Device>,
@@ -334,11 +344,12 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
         filmer: Timer::default(),
         mover: Timer::default(),
         panner: Timer::default(),
+        glass: Default::default(),
         s: RefCell::new(State {
-            data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
+            data, screens: Vec::new(), size: screens::size(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             inside: false, escapes: false, down: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, call: None, faces: HashMap::new(), pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None, notices: VecDeque::new(), notice: None, notifiers: Vec::new(), film: Default::default(), arrived: VecDeque::new(), arrival: 0,
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, call: None, faces: HashMap::new(), pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None, notices: VecDeque::new(), notice: None, notifiers: Vec::new(), chats: false, chatted: None, chat: String::new(), twins: Vec::new(), film: Default::default(), arrived: VecDeque::new(), arrival: 0,
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -419,6 +430,7 @@ impl Nova {
     /// Puts the saved settings into both windows and into Windows itself.
     fn apply(&self) {
         let data = self.s.borrow().data.clone();
+        self.discord.ask(discord::Ask::Messages(data.messages));
         self.discord.ask(discord::Ask::On(data.discord));
         let (desk, card) = (self.desk(), self.card());
         for set in [self.notch.global::<Settings>()].into_iter().chain(desk.as_ref().map(|w| w.global())).chain(self.strip.get().map(|w| w.global())).chain(card.as_ref().map(|w| w.global())) {
@@ -439,6 +451,7 @@ impl Nova {
             set.set_beta(data.beta);
             set.set_jarvis(data.jarvis);
             set.set_discord(data.discord);
+            set.set_messages(data.messages);
             set.set_steam(data.steam);
             set.set_lyrics(data.lyrics);
             set.set_widgets_locked(data.widgets_locked);
@@ -555,7 +568,7 @@ impl Nova {
             s.data = Data {
                 show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), note_stay: set.get_note_stay(), small: set.get_small(), big: set.get_big(),
                 calls: set.get_calls(), notices: set.get_notices(), notice_apps: s.data.notice_apps.clone(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
-                sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
+                sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), messages: set.get_messages(), steam: set.get_steam(),
                 spot: s.data.spot, display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !desk.as_ref().map_or_else(|| self.app(), |d| d.global()).get_welcome(),
                 theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, rec_sound: s.data.rec_sound, rec_mic: s.data.rec_mic, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(), pills_off: s.data.pills_off.clone(),
@@ -618,6 +631,7 @@ impl Nova {
             self.stop_typing(true);
         }
         let _ = self.ask.send(Ask::Page(page.into()));
+        self.tend_glass();
         if was != page && (was == "ring" || page == "ring") {
             self.set_keys();
         }
@@ -674,8 +688,11 @@ impl Nova {
         if woke {
             self.set_keys();
         }
-        if woke || slow {
-            self.find_screens(woke);
+        // Games change the resolution as they start, and the notch has to be right at once.
+        let size = screens::size();
+        let resized = std::mem::replace(&mut self.s.borrow_mut().size, size) != size;
+        if woke || slow || resized {
+            self.find_screens(woke || resized);
         }
 
         let desk = self.desk();
@@ -739,7 +756,8 @@ impl Nova {
                 overlay::clear_effects(hwnd);
             }
             let moved = self.s.borrow().front != front;
-            if moved || (slow && full.covered) {
+            // A game that starts can put itself in front a moment later, or again with every change of the resolution.
+            if moved || (full.covered && taskbar::in_front_of(front, hwnd)) {
                 overlay::raise(hwnd);
             }
             if moved {
@@ -814,7 +832,9 @@ impl Nova {
         if self.s.borrow().unsaved.is_some_and(|u| u.elapsed() > Duration::from_millis(600)) {
             self.save_now();
         }
-        self.tend_strip(front, &full) || near || view != "rest"
+        let busy = self.tend_strip(front, &full) || near || view != "rest";
+        self.tend_glass();
+        busy
     }
 
     fn find_screens(&self, place_anyway: bool) {
@@ -1532,12 +1552,29 @@ impl Nova {
                     a.set_deafened(here.is_some() && deafened);
                     a.set_sharing(here.is_some() && sharing);
                 });
+                if here.is_none() && self.app().get_view() == "share" {
+                    self.go("discord");
+                }
                 self.show_people();
             }
             discord::News::NoShare(why) => {
                 self.s.borrow_mut().notices.push_back((Instant::now(), notices::Notice { app: "Discord".into(), title: "Screen sharing didn't start".into(), text: why.into(), ..Default::default() }));
                 self.next_notice();
             }
+            discord::News::Pick => shell::show_discord(),
+            discord::News::Messages(on) => {
+                self.s.borrow_mut().chats = on;
+                self.watch_notices();
+            }
+            discord::News::NoMessages(why) => {
+                for set in [Some(self.notch.global::<Settings>()), self.desk().as_ref().map(|d| d.global::<Settings>())].into_iter().flatten() {
+                    set.set_messages(false);
+                }
+                self.changed();
+                self.s.borrow_mut().notices.push_back((Instant::now(), notices::Notice { app: "Discord".into(), title: "Messages stay with Windows".into(), text: why.into(), ..Default::default() }));
+                self.next_notice();
+            }
+            discord::News::Message(message, face) => self.heard_message(message, face),
             discord::News::Face(id, name, pixels) => {
                 if pixels.is_some() {
                     let scale = self.notch.window().scale_factor();
@@ -1634,6 +1671,7 @@ impl Nova {
                 app.set_apps_loading(false);
                 app.set_apps(self.app_items(&found));
             }
+            News::Running(found) => app.set_running(self.app_items(&found)),
             News::Pinned(found) => app.set_favorites(self.app_items(&found)),
             News::Load(gauges) => app.set_gauges(readings(gauges)),
             News::Small(gauges) => {
@@ -1984,7 +2022,15 @@ impl Nova {
             on_connect_calls => |n| n.discord.ask(discord::Ask::Connect);
             on_toggle_mute => |n| n.discord.ask(discord::Ask::Mute);
             on_toggle_deafen => |n| n.discord.ask(discord::Ask::Deafen);
-            on_toggle_share => |n| n.discord.ask(discord::Ask::Share);
+            on_toggle_share => |n| if n.app().get_sharing() { n.discord.ask(discord::Ask::Share(None)) } else {
+                n.app().set_running(list(Vec::new()));
+                let _ = n.ask.send(Ask::Running);
+                n.go("share");
+            };
+            on_share_app => |n, id| {
+                n.discord.ask(discord::Ask::Share(id.parse().ok()));
+                n.go("discord");
+            };
             on_leave_call => |n| n.discord.ask(discord::Ask::Leave);
             on_join_call => |n| n.discord.ask(discord::Ask::Rejoin);
             on_answer_call => |n| n.go("rest");
@@ -2215,6 +2261,7 @@ impl Nova {
     }
 
     fn connect_windows(self: &Rc<Self>) {
+        self.glaze(glass::NOTCH, self.notch.window());
         // Closing the notch from outside, such as with Alt+F4, must not end it.
         self.notch.window().on_close_requested(|| CloseRequestResponse::KeepWindowShown);
         let weak = Rc::downgrade(self);

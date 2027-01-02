@@ -181,6 +181,8 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_notices_blocked(has("blocked"));
             if has("ours") { app.set_notice(Notice { app: "Screen recorder".into(), title: "Recording saved".into(), text: "Recording 2027-01-01 21.30.12. Click to watch it.".into(), ours: true, ..app.get_notice() }); }
             if has("short") { app.set_notice(Notice { text: "you on tonight?".into(), ..app.get_notice() }); }
+            if has("chat") { app.set_notice(Notice { app: "Discord".into(), title: "Maya".into(), initial: "M".into(), chat: true, ..app.get_notice() }); }
+            app.set_running(list(["Blockcraft 1.21", "Web Browser", "Photo Editor"].iter().enumerate().map(|(i, n)| AppItem { name: (*n).into(), initial: n[..1].into(), tint: Color::from_argb_encoded([0xff58b57a, 0xff5b8def, 0xffe08a4f][i]), ..Default::default() }).collect()));
             app.set_drop_step(number("step").unwrap_or(0));
             app.set_drop_over(number("over").unwrap_or(-1));
             app.set_drop_name("holiday.mov".into());

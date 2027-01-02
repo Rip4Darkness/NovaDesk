@@ -5,10 +5,10 @@ use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::Mutex};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_MORE_DATA, HWND, LPARAM, SIZE},
-        Graphics::Gdi::*,
+        Graphics::{Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute}, Gdi::*},
         Storage::FileSystem::*,
         System::{Com::*, Ole::{DROPEFFECT_COPY, DROPEFFECT_LINK, OleFlushClipboard, OleSetClipboard}, Registry::*, Threading::*},
-        UI::{Shell::{Common::COMDLG_FILTERSPEC, *}, WindowsAndMessaging::{EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible, SW_SHOWNORMAL}},
+        UI::{Shell::{Common::COMDLG_FILTERSPEC, *}, WindowsAndMessaging::{EnumWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WS_EX_TOOLWINDOW}},
     },
     core::{BOOL, GUID, HSTRING, Interface, PCWSTR, PWSTR, Result, w},
 };
@@ -79,6 +79,70 @@ pub fn with_windows() -> HashSet<PathBuf> {
         let _ = EnumWindows(Some(each), LPARAM(&mut found as *mut _ as isize));
     }
     found.into_iter().filter_map(app_path).collect()
+}
+
+/// The programs with a window that isn't minimised, the one in front first. Their number goes where the id would.
+pub fn running() -> Vec<Found> {
+    unsafe extern "system" fn each(hwnd: HWND, found: LPARAM) -> BOOL {
+        unsafe {
+            let mut cloaked = 0u32;
+            let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4);
+            if IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && cloaked == 0 && GetWindowTextLengthW(hwnd) > 0 && GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0 {
+                let mut process = 0;
+                GetWindowThreadProcessId(hwnd, Some(&mut process));
+                let found = &mut *(found.0 as *mut Vec<(u32, String)>);
+                if process != std::process::id() && !found.iter().any(|f| f.0 == process) {
+                    let mut title = [0u16; 128];
+                    GetWindowTextW(hwnd, &mut title);
+                    found.push((process, text(&title)));
+                }
+            }
+        }
+        true.into()
+    }
+    let mut found = Vec::<(u32, String)>::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut found as *mut _ as isize));
+    }
+    found.into_iter().filter_map(|(process, title)| {
+        let path = app_path(process)?;
+        let file = path.file_name()?.to_str()?.to_lowercase();
+        // The desktop, and the frame around apps from the Store, which isn't the app itself.
+        if file == "explorer.exe" || file == "applicationframehost.exe" || file.starts_with("discord") {
+            return None;
+        }
+        // Every Java game has the name of Java itself.
+        let name = if file.starts_with("java") { title } else { app_name(process)? };
+        Some(Found { name, id: process.to_string(), icon: file_icon(&path) })
+    }).take(5).collect()
+}
+
+/// Brings Discord's window to the front, or starts Discord if it has none.
+pub fn show_discord() {
+    unsafe extern "system" fn each(hwnd: HWND, found: LPARAM) -> BOOL {
+        unsafe {
+            let mut process = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut process));
+            let is = IsWindowVisible(hwnd).as_bool() && GetWindowTextLengthW(hwnd) > 0 && GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0
+                && app_path(process).is_some_and(|p| p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with("discord")));
+            if is {
+                *(found.0 as *mut HWND) = hwnd;
+            }
+            (!is).into()
+        }
+    }
+    let mut found = HWND::default();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut found as *mut _ as isize));
+        if found.is_invalid() {
+            open("discord://", "");
+        } else {
+            if IsIconic(found).as_bool() {
+                let _ = ShowWindow(found, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(found);
+        }
+    }
 }
 
 /// Apps and when they were last opened, from the list Windows keeps for its Start menu.

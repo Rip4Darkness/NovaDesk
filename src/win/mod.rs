@@ -5,6 +5,7 @@ pub mod convert;
 pub mod desktop;
 pub mod devices;
 pub mod discord;
+pub mod frost;
 pub mod keys;
 pub mod looks;
 pub mod media;

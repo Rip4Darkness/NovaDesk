@@ -146,7 +146,10 @@ export component CardWindow inherits Window {
     out property <length> need:
         App.card == "cpu" || App.card == "ram" ? 192px : App.card == "gpu" ? 318px : App.card == "disk" ? 24px + App.drives.length * 54px :
         App.card == "battery" ? 24px + max(1, App.batteries.length + App.batteries-off.length) * 54px : App.card == "timer" ? 176px : App.card == "todo" ? 176px : 176px;
-    Rectangle {
+    // Where the blur behind the glass has to be, which is drawn by Windows in a window of its own.
+    out property <length> frost-top: inner.y;
+    out property <float> frost: inner.opacity * Theme.glass;
+    inner := Rectangle {
         y: root.below ? 10px - root.sunk : root.sunk; height: root.height - 10px;
         opacity: root.open ? 1 : 0; animate opacity { duration: root.open ? 180ms : 130ms; easing: ease-out; }
         border-radius: 22px; clip: true; border-width: 1px; border-color: Theme.line;

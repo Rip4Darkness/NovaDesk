@@ -313,9 +313,15 @@ component NoticeCard inherits Rectangle {
     whole := TouchArea { mouse-cursor: pointer; clicked => { App.open-notice(); } }
     Rectangle {
         x: 22px; y: 20px; width: 48px; height: 48px;
-        if App.notice.has-icon: Image { width: 40px; height: 40px; source: App.notice.icon; image-fit: contain; }
+        if App.notice.has-icon && !App.notice.chat: Image { width: 40px; height: 40px; source: App.notice.icon; image-fit: contain; }
+        // Who wrote it, with Discord's mark in the corner.
+        if App.notice.chat: Rectangle { width: 40px; height: 40px; border-radius: 20px; clip: true; background: App.notice.tint;
+            if App.notice.has-icon: Image { width: 100%; height: 100%; source: App.notice.icon; image-fit: cover; }
+            if !App.notice.has-icon: Text { text: App.notice.initial; color: #14161a; font-size: 20px; font-weight: 600; }
+        }
+        if App.notice.chat: Rectangle { x: 29px; y: 29px; width: 19px; height: 19px; border-radius: 9.5px; background: #5865f2; border-width: 2px; border-color: Theme.solid; Icon { source: @image-url("icons/discord.svg"); size: 11px; ink: #ffffff; } }
         if App.notice.ours: Image { width: 40px; height: 40px; source: @image-url("icons/nova.svg"); }
-        if !App.notice.ours && !App.notice.has-icon: Rectangle { width: 40px; height: 40px; border-radius: 11px; background: App.notice.tint; Text { text: App.notice.initial; color: #14161a; font-size: 20px; font-weight: 600; } }
+        if !App.notice.ours && !App.notice.has-icon && !App.notice.chat: Rectangle { width: 40px; height: 40px; border-radius: 11px; background: App.notice.tint; Text { text: App.notice.initial; color: #14161a; font-size: 20px; font-weight: 600; } }
     }
     Txt { x: 86px; y: 14px; width: parent.width - 140px; text: App.notice.app; font-size: 12px; font-weight: 500; quiet: true; overflow: elide; }
     Txt { x: 86px; y: 31px; width: parent.width - 110px; text: App.notice.title; font-size: 15px; font-weight: 600; overflow: elide; }
@@ -695,6 +701,19 @@ component AppTile inherits Press {
     }
 }
 
+// What to share in the call: a program that is open, or anything else in Discord's own window.
+component SharePage inherits Enter {
+    Txt { x: 0; y: 0; text: "What do you want to share?"; font-size: 17px; font-weight: 600; }
+    TextButton { x: parent.width - self.width; y: -6px; height: 32px; size: 13px; pad: 14px; weight: 500; text: "Back"; clicked => { App.open-view("discord"); } }
+    Press {
+        x: 0; y: 36px; width: 90px; height: 92px; radius: 18px; label: "Pick a screen in Discord";
+        clicked => { App.share-app(""); }
+        Rectangle { x: (parent.width - 48px) / 2; y: 9px; width: 48px; height: 48px; border-radius: 15px; background: #5865f2; Icon { source: @image-url("icons/share.svg"); size: 24px; ink: #ffffff; } }
+        Txt { x: 4px; y: 65px; width: parent.width - 8px; horizontal-alignment: center; text: "Screen"; font-size: 13px; overflow: elide; }
+    }
+    for item[i] in App.running: Enter { AppTile { x: (i + 1) * 100px; y: 36px; item: item; label: "Share " + item.name; clicked => { App.share-app(item.id); } } }
+}
+
 component AppsPage inherits Enter {
     property <string> picked;
     property <length> low: App.favorites.length > 0 && !App.searching ? 124px : 0px;
@@ -871,6 +890,7 @@ export component NotchWindow inherits Window {
         if (view == "due") { return 88px; }
         if (view == "home") { return min(86px + max(1, App.board-rows) * 152px, 600px / (Settings.big / 100)); }
         if (view == "clock") { return 366px; }
+        if (view == "share") { return 216px; }
         if (view == "discord") { return App.in-call ? 262px : 194px; }
         if (view == "music") { return Settings.lyrics ? 286px : 226px; }
         if (view == "vol") { return 158px + max(1, App.mix.length - 1) * 44px; }
@@ -911,6 +931,16 @@ export component NotchWindow inherits Window {
     animate w, h { duration: popped ? 380ms : resting ? 300ms : 420ms; easing: popped || !resting ? Theme.glide : Theme.settle; }
     animate t, gap-now { duration: 320ms; easing: Theme.settle; }
     animate top-left, top-right, low-left, low-right { duration: 320ms; easing: Theme.settle; }
+
+    // Where the blur behind the glass has to be, which is drawn by Windows in a window of its own. Only while there is text to read.
+    out property <length> frost-left: l;
+    out property <length> frost-top: t;
+    out property <length> frost-wide: w;
+    out property <length> frost-tall: h;
+    out property <length> frost-high: max(0px, min(top-left, top-right, h / 2));
+    out property <length> frost-low: max(0px, min(low-left, low-right, h / 2));
+    out property <float> frost: resting || App.tucked ? 0 : Theme.glass;
+    animate frost { duration: 240ms; easing: Theme.settle; }
 
     pure function cut(r: float, x: float, y: float) -> string {
         return " A " + max(abs(r), 0.01) + " " + max(abs(r), 0.01) + " 0 0 " + (r > 0 ? 0 : 1) + " " + x + " " + y;
@@ -989,7 +1019,7 @@ export component NotchWindow inherits Window {
                 property <length> pitch: min(46px, 552px / (shown + (Settings.steam ? 10 : 9)));
                 property <int> shown: 1 + (Settings.discord ? 1 : 0);
                 property <int> spot:
-                    App.view == "home" || App.view == "clock" ? 0 : App.view == "discord" ? 1 : App.view == "music" ? shown : App.view == "vol" ? shown + 1 : App.view == "focus" ? shown + 2 :
+                    App.view == "home" || App.view == "clock" ? 0 : App.view == "discord" || App.view == "share" ? 1 : App.view == "music" ? shown : App.view == "vol" ? shown + 1 : App.view == "focus" ? shown + 2 :
                     App.view == "todo" ? shown + 3 : App.view == "clip" ? shown + 4 : App.view == "files" ? shown + 5 : App.view == "apps" ? shown + 6 : App.view == "pc" ? shown + 7 : App.view == "quick" || App.view == "record" ? shown + 8 : shown + 9;
                 Rectangle {
                     x: 20px + parent.spot * parent.pitch; y: 14px; width: parent.pitch - 1px; height: 44px; border-radius: 22px; background: Theme.fill;
@@ -1035,6 +1065,7 @@ export component NotchWindow inherits Window {
                     if App.view == "home": HomePage { }
                     if App.view == "clock": ClockPage { }
                     if App.view == "discord": CallPage { }
+                    if App.view == "share": SharePage { }
                     if App.view == "music": MusicPage { }
                     if App.view == "vol": VolumePage { }
                     if App.view == "focus": FocusPage { }

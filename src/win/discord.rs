@@ -1,16 +1,16 @@
 //! The line to the Discord app on this PC. One thread sleeps until Discord or Nova Desk has something to say.
 use super::{Pixels, shell, wide};
-use crate::{discord::{APP, CLOSE, Call, FRAME, HELLO, PING, PONG, REDIRECT, State, Step, Talk, base64, form, frame, unframe}, settings, update};
+use crate::{discord::{APP, CLOSE, Call, Message, FRAME, HELLO, PING, PONG, REDIRECT, State, Step, Talk, base64, form, frame, unframe}, settings, update};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, fs, path::PathBuf, sync::mpsc::{Receiver, Sender, TryRecvError, channel}, time::{Instant, SystemTime, UNIX_EPOCH}};
+use std::{collections::HashSet, fs, path::PathBuf, sync::mpsc::{Receiver, Sender, TryRecvError, channel}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use windows::{
     Foundation::Uri,
     Storage::Streams::UnicodeEncoding,
     Web::Http::HttpStringContent,
     Win32::{
-        Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, HLOCAL, LocalFree, WAIT_OBJECT_0},
+        Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, HLOCAL, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT},
         Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
         Storage::FileSystem::{CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_NONE, OPEN_EXISTING, ReadFile, WriteFile},
         System::{IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED}, Pipes::WaitNamedPipeW, Threading::{CreateEventW, INFINITE, ResetEvent, SetEvent, WaitForMultipleObjects, WaitForSingleObject}, WinRT::{RO_INIT_MULTITHREADED, RoInitialize}},
@@ -25,8 +25,12 @@ pub enum Ask {
     Connect,
     Mute,
     Deafen,
-    /// Starts sharing the screen, or stops.
-    Share,
+    /// Starts sharing this program's window, or what the person picks in Discord, or stops.
+    Share(Option<u32>),
+    /// The switch for messages in the settings.
+    Messages(bool),
+    /// Shows this conversation in Discord.
+    Chat(String),
     Leave,
     /// Back into the call that was left.
     Rejoin,
@@ -38,6 +42,13 @@ pub enum News {
     Call(Option<Call>, [bool; 3]),
     /// Sharing the screen didn't work, and why.
     NoShare(&'static str),
+    /// Discord's own window asks what to share.
+    Pick,
+    /// Whether messages come from here now.
+    Messages(bool),
+    /// Discord doesn't let messages through, and why.
+    NoMessages(&'static str),
+    Message(Message, Option<Pixels>),
     /// Someone's picture, by their id and its name.
     Face(String, String, Option<Pixels>),
 }
@@ -60,7 +71,7 @@ impl Discord {
             unsafe {
                 let _ = RoInitialize(RO_INIT_MULTITHREADED);
             }
-            Link { tell, ways, asks, ring: HANDLE(ring as _), on: false, wanted: false, said: None, why: String::new(), last: None, share: false, more: false, faces: HashSet::new() }.run();
+            Link { tell, ways, asks, ring: HANDLE(ring as _), on: false, wanted: false, said: None, why: String::new(), last: None, share: None, shared: false, read: false, asked: false, more: false, faces: HashSet::new() }.run();
         });
         Self { send, ring }
     }
@@ -169,8 +180,14 @@ struct Link<T> {
     /// What went wrong the last time.
     why: String,
     last: Option<Instant>,
-    /// The button was pressed before Discord allowed it, so it counts once it does.
-    share: bool,
+    /// What to share was picked before Discord allowed it, so it counts once it does.
+    share: Option<Option<u32>>,
+    /// The key that is kept allows sharing.
+    shared: bool,
+    /// The person wants messages.
+    read: bool,
+    /// Discord was asked to let messages through.
+    asked: bool,
     /// There is a key, but it allows less than is needed now.
     more: bool,
     /// Pictures that were already asked for.
@@ -194,7 +211,8 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                     if self.wanted {
                         continue;
                     }
-                    (self.share, self.more) = (false, false);
+                    (self.share, self.more, self.asked) = (None, false, false);
+                    (self.tell)(News::Messages(false));
                     (self.tell)(News::Call(None, [false; 3]));
                     match end {
                         End::Closed => return,
@@ -219,6 +237,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                 match self.asks.try_recv() {
                     Ok(Ask::On(on)) => self.turn(on),
                     Ok(Ask::Connect) => self.wanted = true,
+                    Ok(Ask::Messages(on)) => self.read = on,
                     Ok(_) => {}
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => return,
@@ -285,17 +304,43 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
         // Sharing is asked for too, until Discord says that it can't be.
         let mut with_share = true;
         let (mut signed, mut told) = (false, None);
+        // When a window that was picked should be shared by.
+        let mut due = None::<Instant>;
         loop {
             let mut steps = Vec::new();
-            match pipe.wait(self.ring, &mut came) {
+            match pipe.wait(self.ring, &mut came, due.map(|d| d.saturating_duration_since(Instant::now()))) {
+                Heard::Late => {
+                    due = None;
+                    // Discord only takes some programs this way. For the others it asks in its own window.
+                    if !talk.sharing {
+                        steps.push(talk.toggle_share(None));
+                        (self.tell)(News::Pick);
+                    }
+                }
                 Heard::Gone => return End::Gone,
                 Heard::Ring => loop {
                     steps.push(match self.asks.try_recv() {
                         Ok(Ask::On(false)) => { self.turn(false); return End::Off }
                         Ok(Ask::Mute) if signed => talk.toggle_mute(),
                         Ok(Ask::Deafen) if signed => talk.toggle_deafen(),
-                        Ok(Ask::Share) if signed && talk.can_share => talk.toggle_share(),
-                        Ok(Ask::Share) if signed => { (self.share, self.more) = (true, true); return End::Again }
+                        Ok(Ask::Share(what)) if signed && talk.can_share => self.start_share(&mut talk, what, &mut due),
+                        Ok(Ask::Share(what)) if signed => { (self.share, self.more) = (Some(what), true); return End::Again }
+                        Ok(Ask::Messages(on)) => {
+                            // Every change in the settings sends it again.
+                            if std::mem::replace(&mut self.read, on) == on || !signed {
+                                continue;
+                            }
+                            if on && !talk.can_read {
+                                (self.more, self.asked) = (true, true);
+                                return End::Again;
+                            }
+                            if !talk.can_read {
+                                continue;
+                            }
+                            (self.tell)(News::Messages(on));
+                            talk.follow_messages(on)
+                        }
+                        Ok(Ask::Chat(channel)) if signed => talk.open_chat(&channel),
                         Ok(Ask::Leave) if signed => talk.leave(),
                         Ok(Ask::Rejoin) if signed => match &left { Some(id) => talk.join(id), None => continue },
                         Ok(_) => continue,
@@ -318,7 +363,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                             Some(token) if token.until > now() + 3600 => steps.push(talk.sign_in(&token.access_token)),
                             Some(_) => steps.push(Step::Expired),
                             None => {
-                                steps.push(talk.ask_permission(self.ways.app, &challenge, true));
+                                steps.push(talk.ask_permission(self.ways.app, &challenge, !self.more || self.shared || self.share.is_some(), self.read));
                                 self.say(State::Waiting);
                             }
                         },
@@ -338,9 +383,37 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                     Step::Ready => {
                         signed = true;
                         self.say(State::In);
-                        if std::mem::take(&mut self.share) && let Step::Send(text) = talk.toggle_share() && !pipe.send(FRAME, &text) {
-                            return End::Gone;
+                        self.shared = talk.can_share;
+                        if self.read && !talk.can_read {
+                            if !self.asked {
+                                (self.more, self.asked) = (true, true);
+                                return End::Again;
+                            }
+                            self.no_messages("Discord didn't allow it, so Windows keeps showing them");
                         }
+                        let follow = self.read.then(|| talk.follow_messages(true));
+                        (self.tell)(News::Messages(self.read));
+                        let share = self.share.take().map(|what| self.start_share(&mut talk, what, &mut due));
+                        for step in follow.into_iter().chain(share) {
+                            if let Step::Send(text) = step && !pipe.send(FRAME, &text) {
+                                return End::Gone;
+                            }
+                        }
+                        continue;
+                    }
+                    Step::Message(message) => {
+                        let tell = self.tell;
+                        // A picture can take a moment, and calls don't wait for it.
+                        std::thread::spawn(move || {
+                            let face = message.face.as_ref().and_then(|u| update::fetch(u, |_| {}).ok()).and_then(|b| shell::picture(&b, 128));
+                            tell(News::Message(message, face));
+                        });
+                        continue;
+                    }
+                    // Not a program that Discord takes, so it asks in its own window.
+                    Step::Refused(why) if why.starts_with("TOGGLE_SCREENSHARE") && due.is_some() => {
+                        self.note(&why);
+                        due = Some(Instant::now());
                         continue;
                     }
                     Step::Refused(why) => {
@@ -355,15 +428,18 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                         let unknown = why.contains("invalid_scope");
                         if std::mem::take(&mut self.more) && let Some(old) = self.token() {
                             // The calls go on as before, with the key that was there.
-                            self.share = false;
-                            (self.tell)(News::NoShare(if unknown { "Discord hasn't given Nova Desk this button yet" } else { "Discord needs your yes for it" }));
+                            if self.share.take().is_some() {
+                                (self.tell)(News::NoShare(if unknown { "Discord hasn't given Nova Desk this button yet" } else { "Discord didn't get a yes from you. Try once more" }));
+                            } else {
+                                self.no_messages(if unknown { "Discord hasn't given this to Nova Desk yet" } else { "Discord didn't get a yes from you. Try once more" });
+                            }
                             if let Step::Send(text) = talk.sign_in(&old.access_token) && !pipe.send(FRAME, &text) {
                                 return End::Gone;
                             }
                             continue;
                         }
                         if unknown && std::mem::take(&mut with_share) {
-                            if let Step::Send(text) = talk.ask_permission(self.ways.app, &challenge, false) && !pipe.send(FRAME, &text) {
+                            if let Step::Send(text) = talk.ask_permission(self.ways.app, &challenge, false, false) && !pipe.send(FRAME, &text) {
                                 return End::Gone;
                             }
                             continue;
@@ -379,8 +455,11 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                 let more = std::mem::take(&mut self.more);
                 match fresh {
                     Err(_) if more && let Some(old) = self.token() => {
-                        self.share = false;
-                        (self.tell)(News::NoShare("Discord can't be reached right now"));
+                        if self.share.take().is_some() {
+                            (self.tell)(News::NoShare("Discord can't be reached right now"));
+                        } else {
+                            self.no_messages("Discord can't be reached right now");
+                        }
                         if let Step::Send(text) = talk.sign_in(&old.access_token) && !pipe.send(FRAME, &text) {
                             return End::Gone;
                         }
@@ -407,6 +486,22 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
         }
     }
 
+    /// Without a program Discord asks what to share. With one it gets a moment to start before it asks after all.
+    fn start_share(&self, talk: &mut Talk, what: Option<u32>, due: &mut Option<Instant>) -> Step {
+        if !talk.sharing {
+            match what {
+                Some(_) => *due = Some(Instant::now() + Duration::from_secs(5)),
+                None => (self.tell)(News::Pick),
+            }
+        }
+        talk.toggle_share(what)
+    }
+
+    fn no_messages(&mut self, why: &'static str) {
+        self.read = false;
+        (self.tell)(News::NoMessages(why));
+    }
+
     /// The pictures of the ones that fit in the notch, each only once.
     fn fetch_faces(&mut self, call: &Call) {
         for (id, name) in call.members.iter().take(crate::discord::SHOWN).filter_map(|m| Some((m.id.clone(), m.avatar.clone()?))) {
@@ -429,6 +524,8 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
 enum Heard {
     More,
     Ring,
+    /// Nothing happened for as long as it was told to wait.
+    Late,
     Gone,
 }
 
@@ -459,8 +556,8 @@ impl Pipe {
         }
     }
 
-    /// Sleeps until Discord says something, which is added to `to`, or until `ring`.
-    fn wait(&mut self, ring: HANDLE, to: &mut Vec<u8>) -> Heard {
+    /// Sleeps until Discord says something, which is added to `to`, until `ring`, or for no longer than `most`.
+    fn wait(&mut self, ring: HANDLE, to: &mut Vec<u8>, most: Option<Duration>) -> Heard {
         unsafe {
             if !self.busy {
                 let _ = ResetEvent(self.came);
@@ -470,8 +567,10 @@ impl Pipe {
                 }
                 self.busy = true;
             }
-            if WaitForMultipleObjects(&[ring, self.came], false, INFINITE) == WAIT_OBJECT_0 {
-                return Heard::Ring;
+            match WaitForMultipleObjects(&[ring, self.came], false, most.map_or(INFINITE, |m| m.as_millis() as u32)) {
+                WAIT_OBJECT_0 => return Heard::Ring,
+                WAIT_TIMEOUT => return Heard::Late,
+                _ => {}
             }
             self.busy = false;
             let mut size = 0;
@@ -567,9 +666,9 @@ mod tests {
     #[test]
     fn signs_in_and_follows_the_call() {
         let name = format!(r"\\.\pipe\nova-desk-test-{}-", std::process::id());
-        // Two, because asking for more takes a second connection.
-        for _ in 0..2 {
-            let line = unsafe { CreateNamedPipeW(&wide(format!("{name}0")), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, 2, 65536, 65536, 0, None) };
+        // More than one, because asking for more takes a fresh connection.
+        for _ in 0..3 {
+            let line = unsafe { CreateNamedPipeW(&wide(format!("{name}0")), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, 3, 65536, 65536, 0, None) };
             assert!(!line.is_invalid());
             let line = line.0 as isize;
             std::thread::spawn(move || {
@@ -590,6 +689,10 @@ mod tests {
             News::Call(call, [muted, deafened, sharing]) => format!("{:?} {muted} {deafened} {sharing}", call.map(|c| (c.name, c.members.len()))),
             News::NoShare(why) => why.into(),
             News::Face(..) => "face".into(),
+            News::Pick => "pick".into(),
+            News::Messages(on) => format!("messages {on}"),
+            News::NoMessages(why) => format!("no messages: {why}"),
+            News::Message(message, _) => format!("{message:?}"),
         });
         let discord = Discord::start(tell, Ways { pipe: name, key: key.clone(), app: "77", buy });
         // Nothing is sent to Discord before the person asks for it.
@@ -606,8 +709,12 @@ mod tests {
         wait_for(r#"Some(("General", 1)) true false"#);
         // The stand-in refuses to hand out more than calls, and the call goes on.
         HEARD.lock().unwrap().clear();
-        discord.ask(Ask::Share);
+        discord.ask(Ask::Share(Some(7)));
         wait_for("hasn't given Nova Desk this button");
+        wait_for(r#"Some(("General", 1))"#);
+        HEARD.lock().unwrap().clear();
+        discord.ask(Ask::Messages(true));
+        wait_for("no messages: Discord hasn't given this");
         wait_for(r#"Some(("General", 1))"#);
         discord.ask(Ask::Leave);
         wait_for("None false false");

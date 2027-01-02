@@ -5,7 +5,7 @@ use windows::{
         Devices::Display::*,
         Foundation::{LPARAM, RECT},
         Graphics::Gdi::*,
-        UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
+        UI::{HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI}, WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CXVIRTUALSCREEN, SM_CYSCREEN, SM_CYVIRTUALSCREEN}},
     },
     core::BOOL,
 };
@@ -18,6 +18,11 @@ pub struct Screen {
     pub area: RECT,
     pub scale: f32,
     pub main: bool,
+}
+
+/// The size of the main display and of all of them together. Quick to ask, to see if anything changed.
+pub fn size() -> [i32; 4] {
+    [SM_CXSCREEN, SM_CYSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|what| unsafe { GetSystemMetrics(what) })
 }
 
 /// From left to right, as they stand on the desk.

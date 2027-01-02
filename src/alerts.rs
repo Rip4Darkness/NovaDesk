@@ -1,6 +1,6 @@
 //! Windows notifications on their way through the notch.
 use super::*;
-use crate::win::notices::{Heard, Notice as Came};
+use crate::{discord::Message, win::notices::{Heard, Notice as Came}};
 
 /// One that waited longer than this behind an open page is old news. It is still in Windows' own list.
 const STALE: Duration = Duration::from_secs(60);
@@ -9,18 +9,28 @@ impl Nova {
     /// Tells Windows' side which notifications are ours to show. None while the notch can't be seen, so Windows shows them.
     pub(super) fn watch_notices(&self) {
         let s = self.s.borrow();
-        self.notices.want(if s.data.show && !self.app().get_tucked() { s.data.notices } else { 0 }, &s.data.notice_apps);
+        let (mut which, mut apps) = (if s.data.show && !self.app().get_tucked() { s.data.notices } else { 0 }, s.data.notice_apps.clone());
+        // Messages that come from Discord itself would be there twice.
+        if s.data.show && !self.app().get_tucked() && s.chats && which != 1 {
+            if which == 0 {
+                apps.clear();
+            }
+            which = 2;
+            apps.extend(["Discord", "DiscordPTB", "DiscordCanary"].map(|n| format!("com.squirrel.{n}.{n}")));
+        }
+        self.notices.want(which, &apps);
     }
 
     pub(super) fn heard_notice(&self, heard: Heard) {
         match heard {
-            Heard::Came(came) => {
-                let waiting = &mut self.s.borrow_mut().notices;
-                waiting.push_back((Instant::now(), came));
-                if waiting.len() > 5 {
-                    waiting.pop_front();
-                }
+            Heard::Came(came) if self.s.borrow().chats && came.app_id.to_lowercase().contains("discord") => {
+                // Most are the same message that Discord sends itself, a moment sooner or later. The rest are about calls and friends.
+                Timer::single_shot(Duration::from_millis(900), move || if let Some(n) = nova() {
+                    let twin = n.s.borrow().chatted.is_some_and(|at| at.elapsed() < Duration::from_secs(3));
+                    if twin { n.s.borrow_mut().twins.push(came.id) } else { n.queue_notice(came) }
+                });
             }
+            Heard::Came(came) => self.queue_notice(came),
             Heard::Blocked(blocked) => {
                 self.app().set_notices_blocked(blocked);
                 self.tell_desk();
@@ -29,6 +39,28 @@ impl Nova {
                 self.s.borrow_mut().notifiers = apps;
                 self.show_notifiers();
             }
+        }
+    }
+
+    fn queue_notice(&self, came: Came) {
+        let waiting = &mut self.s.borrow_mut().notices;
+        waiting.push_back((Instant::now(), came));
+        if waiting.len() > 5 {
+            waiting.pop_front();
+        }
+    }
+
+    /// A message from Discord, with the picture of who sent it.
+    pub(super) fn heard_message(&self, message: Message, face: Option<Pixels>) {
+        {
+            let s = &mut *self.s.borrow_mut();
+            s.chatted = Some(Instant::now());
+            if !s.chats || !s.data.show {
+                return;
+            }
+        }
+        if !self.app().get_tucked() {
+            self.queue_notice(Came { app: "Discord".into(), title: message.title, text: message.text, icon: face, chat: message.channel, ..Default::default() });
         }
     }
 
@@ -72,10 +104,12 @@ impl Nova {
         if app.get_view() == "note" {
             app.set_notice_turn(!app.get_notice_turn());
         }
-        let (has_icon, icon) = sharp(&came.icon, self.dots(40.0, 40.0), false);
-        app.set_notice(Notice { ours: came.app_id.is_empty(), initial: initial(&came.app), tint: tint(&came.app), app: came.app.into(), title: came.title.into(), text: came.text.into(), has_icon, icon });
+        let (has_icon, icon) = sharp(&came.icon, self.dots(40.0, 40.0), !came.chat.is_empty());
+        app.set_notice(Notice { chat: !came.chat.is_empty(), ours: came.app_id.is_empty() && came.chat.is_empty(), initial: initial(if came.chat.is_empty() { &came.app } else { &came.title }), tint: tint(if came.chat.is_empty() { &came.app } else { &came.title }), app: came.app.into(), title: came.title.into(), text: came.text.into(), has_icon, icon });
         self.go("note");
-        self.s.borrow_mut().notice = Some((came.id, came.app_id));
+        let s = &mut *self.s.borrow_mut();
+        s.notice = Some((came.id, came.app_id));
+        s.chat = came.chat;
     }
 
     pub(super) fn try_notice(&self) {
@@ -90,6 +124,12 @@ impl Nova {
             if open {
                 let _ = self.ask.send(Ask::OpenApp(app));
             }
+        }
+        let (chat, twins) = { let s = &mut *self.s.borrow_mut(); if s.chat.is_empty() { Default::default() } else { (std::mem::take(&mut s.chat), std::mem::take(&mut s.twins)) } };
+        twins.into_iter().for_each(|id| self.notices.clear(id));
+        if open && !chat.is_empty() {
+            self.discord.ask(discord::Ask::Chat(chat));
+            shell::show_discord();
         }
         self.watch_film(open);
         if open && self.app().get_notice().app == strip::HIDDEN && let Some(n) = nova() {

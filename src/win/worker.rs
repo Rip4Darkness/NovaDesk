@@ -10,6 +10,8 @@ pub enum Ask {
     Volume(String, f32),
     FindApp(String),
     OpenApp(String),
+    /// The programs that are open, to pick one to share.
+    Running,
     /// The pinned apps, whenever they change.
     Pinned(Vec<String>),
     /// A game, by Steam's number for it.
@@ -35,6 +37,7 @@ pub enum News {
     Mix(Vec<(String, f32, Option<Pixels>)>),
     Apps(Vec<Found>),
     Pinned(Vec<Found>),
+    Running(Vec<Found>),
     /// Name, detail and the readings so far for each box on the PC page.
     Load(Vec<Gauge>),
     /// The same for the widgets on the taskbar, which read less often.
@@ -175,6 +178,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
             Ask::OpenApp(id) => {
                 shell::open_app(&id);
             }
+            Ask::Running => (self.tell)(News::Running(shell::running())),
             Ask::Pinned(ids) => {
                 self.pinned = ids;
                 if page == "apps" || page == "home" {

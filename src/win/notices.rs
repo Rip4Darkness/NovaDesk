@@ -24,6 +24,8 @@ pub struct Notice {
     pub title: String,
     pub text: String,
     pub icon: Option<Pixels>,
+    /// The conversation, for a message that Discord sent itself. Its icon is the picture of who wrote it.
+    pub chat: String,
 }
 
 pub enum Heard {
@@ -272,7 +274,7 @@ fn notice(one: &UserNotification, app_id: String) -> Notice {
     };
     let mut words = words().unwrap_or_default().into_iter();
     let app = name(one);
-    Notice { id: one.Id().unwrap_or_default(), title: words.next().unwrap_or_else(|| app.clone()), text: words.collect::<Vec<_>>().join(" "), icon: icon(&app_id).or_else(|| logo(one).ok()).or_else(|| family(&app_id)), app, app_id }
+    Notice { id: one.Id().unwrap_or_default(), title: words.next().unwrap_or_else(|| app.clone()), text: words.collect::<Vec<_>>().join(" "), icon: icon(&app_id).or_else(|| logo(one).ok()).or_else(|| family(&app_id)), app, app_id, chat: String::new() }
 }
 
 /// The app's own icon in colour: from the Start menu, or the one it gave Windows for its notifications.
