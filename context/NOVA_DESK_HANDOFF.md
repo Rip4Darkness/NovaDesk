@@ -19,6 +19,7 @@ Add new entries directly below this template.
 ### 2027-01-02 · Claude (cloud) · Screen share button and policy pages
 
 - **No push to `beta` until the owner says "build it"** (owner, 02:23): builds take long, so wishes are collected for one big build. On the list: hovering while dragging a window doesn't open the notch (done, on `dev/v1.0.0` only), real blur, and whatever turns up in the beta of 5e14d2c.
+- The build on GitHub only installs the 64-bit C compiler now, a quarter of what it fetched before (280 MB from a slow mirror held one up for 15 minutes). If the next beta misses a tool, that is why.
 - **Next: real blur behind the taskbar cards, then behind the open notch** (owner). `overlay::blur` fills the whole window with square corners, and the windows are larger than what shows. To try: a window of its own behind the card that draws a `CreateHostBackdropBrush` (with `DWMWA_USE_HOSTBACKDROPBRUSH`) clipped to a rounded rectangle, which Windows smooths and can animate. `SetWindowRgn` would leave jagged corners. Needs trying on the owner's PC.
 - On `dev/v1.0.0` and `beta`. Stacked faces in the small notch, and a screen share button that still has to be tried with the real Discord. If it is refused, `%APPDATA%\NovaDesk\discord.log` has Discord's words. If Discord won't allow it, take the button out and the screen sharing lines out of the policy.
 - The owner confirmed that mute, deafen and leave work with the real Discord.
