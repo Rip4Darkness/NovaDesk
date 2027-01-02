@@ -18,6 +18,7 @@ Add new entries directly below this template.
 
 ### 2027-01-02 · Claude (cloud) · Screen share button and policy pages
 
+- **The next version is built on the owner's PC, never waited for on GitHub** (owner, 02:33): commit to `dev/v1.0.0`, build it there with `tools/build.sh` in `Documents\Nova-Desk-source` through Remote Control, swap it in, and only then push `beta` for everyone else. 1.1.0.031 (5e14d2c) was the last one by way of GitHub.
 - **No push to `beta` until the owner says "build it"** (owner, 02:23): builds take long, so wishes are collected for one big build. On the list: hovering while dragging a window doesn't open the notch (done, on `dev/v1.0.0` only), real blur, and whatever turns up in the beta of 5e14d2c.
 - The build on GitHub only installs the 64-bit C compiler now, a quarter of what it fetched before (280 MB from a slow mirror held one up for 15 minutes). If the next beta misses a tool, that is why.
 - **Next: real blur behind the taskbar cards, then behind the open notch** (owner). `overlay::blur` fills the whole window with square corners, and the windows are larger than what shows. To try: a window of its own behind the card that draws a `CreateHostBackdropBrush` (with `DWMWA_USE_HOSTBACKDROPBRUSH`) clipped to a rounded rectangle, which Windows smooths and can animate. `SetWindowRgn` would leave jagged corners. Needs trying on the owner's PC.
