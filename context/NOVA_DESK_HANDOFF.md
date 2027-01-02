@@ -16,6 +16,12 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Windows notifications
+
+- `src/win/notices.rs` listens and moves Windows' pop-up, `src/alerts.rs` lines them up for the notch. What the trials on the owner's PC showed is in the archive and at the top of `notices.rs`.
+- Next: the owner tries it, then the screen recorder. It works like Windows' own (pick an area, window or display). Jarvis already has a clip recorder (`plugins/clips`: FFmpeg's `ddagrab`, saves the last 30 seconds), which is another thing and stays Jarvis's.
+- Asked: what the owner means by "controls".
+
 ### 2027-01-01 · Claude (cloud) · Dashboard and clock page
 
 - On `dev/v1.0.0` and `beta`. `src/board.rs` holds the rules of the grid, `src/home.rs` connects it, `ui/board.slint` draws every box (also used by the taskbar cards). `src/zones.rs` is the list of places.

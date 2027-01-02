@@ -4,6 +4,7 @@ Detail for finished work, by version. Search with grep.
 
 ## After v1.1.0 (beta)
 
+- **Windows notifications out of the notch** (owner): Alerts has a choice of Windows (starts there), All apps, or I pick. A click opens the app, the x clears it from Windows' list. Two trials on the owner's PC: an app without a package may read them, `NotificationChanged` fails with "Element not found", the `ShowBanner` registry value is ignored, and moving Windows' pop-up off the screen works without a flash and leaves nothing behind (`src/win/notices.rs`). Buttons inside a notification can't be pressed by another app. The notch side is checked under Wine, the joined whole remains for the owner's PC.
 - **Your own dashboard** (owner): the boxes of the home page can be dragged, resized, added and removed, in the notch and in a new Dashboard section of the app window. 12 kinds: music, clock, calendar, apps, to-do, Steam games, this PC, batteries, storage, focus timer, clipboard and quick buttons. Checked under Wine with a real mouse, in the notch and the window, with scrolling. Steam, covers and batteries need the owner's PC.
 - **Clock page with time zones** (owner): a click on the clock opens it, and cities are added by typing a city or country. Daylight saving comes from the `chrono-tz` crate. Checked under Wine and tested.
 - **Settings icon** is a toothed cog. It looked like a sun.

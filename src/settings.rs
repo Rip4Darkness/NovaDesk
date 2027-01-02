@@ -18,7 +18,10 @@ pub struct Data {
     pub small: f32,
     pub big: f32,
     pub calls: bool,
-    pub messages: bool,
+    /// Windows notifications out of the notch: 0 off, 1 from every app, 2 from the picked ones.
+    pub notices: i32,
+    /// The picked apps, by the id Windows gives them.
+    pub notice_apps: BTreeSet<String>,
     pub reminders: bool,
     pub boot: bool,
     pub tray: bool,
@@ -62,7 +65,7 @@ impl Default for Data {
     fn default() -> Self {
         Data {
             show: true, games: true, hover: false, shape: 0, display: String::new(), spot: 0.5, stay: 5.0, small: 100.0, big: 100.0,
-            calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
+            calls: true, notices: 0, notice_apps: BTreeSet::new(), reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, lyrics: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
             game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(), pills_off: BTreeSet::new(),
             widgets: BTreeSet::new(), widgets_at: BTreeMap::new(), widgets_locked: false, battery_names: false, board: board::usual(), zones: Vec::new(),
@@ -81,6 +84,7 @@ impl Data {
         self.big = fit(self.big, 60.0, 150.0, 100.0);
         self.shape = self.shape.clamp(0, 2);
         self.game_filter = self.game_filter.clamp(0, 2);
+        self.notices = self.notices.clamp(0, 2);
         self.theme = self.theme.clamp(0, 8);
         self.widgets_at.retain(|_, x| x.is_finite());
         self.board = board::tidy(self.board);

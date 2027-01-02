@@ -217,8 +217,36 @@ component AlertsPanel inherits VerticalLayout {
     alignment: start; spacing: 16px;
     Card {
         AlertRow { first: true; kind: "ring"; title: "Incoming calls"; detail: "Drop down when someone rings"; on: Settings.calls; clicked => { Settings.calls = !Settings.calls; App.settings-changed(); } }
-        AlertRow { kind: "note"; title: "Message previews"; detail: "Show who sent it and what they said"; on: Settings.messages; clicked => { Settings.messages = !Settings.messages; App.settings-changed(); } }
         AlertRow { kind: "due"; title: "Reminders"; detail: "Drop down when one is due"; on: Settings.reminders; clicked => { Settings.reminders = !Settings.reminders; App.settings-changed(); } }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        Txt { text: "Windows notifications"; font-size: 13px; font-weight: 600; quiet: true; }
+        Card {
+            Row {
+                first: true; height: 64px; room: 330px;
+                title: Settings.notices == 0 ? "Left to Windows" : "From the notch";
+                detail: Settings.notices == 0 ? "They show up as usual" : Settings.notices == 1 ? "Every app" : "Only the apps you pick";
+                Segment { x: parent.width - self.width - 16px; y: 14px; cell: 92px; options: ["Windows", "All apps", "I pick"]; index: Settings.notices; picked(i) => { Settings.notices = i; App.settings-changed(); } }
+            }
+            if Settings.notices > 0 && App.notices-blocked: Row {
+                height: 64px; room: 130px; title: "Windows is blocking this"; detail: "Let desktop apps access your notifications";
+                SmallButton { x: parent.width - self.width - 16px; y: 16px; text: "Settings"; label: "Open Windows' notification access settings"; clicked => { App.allow-notices(); } }
+            }
+            if Settings.notices > 0 && !App.notices-blocked: Row {
+                height: 56px; title: "Try it"; detail: "Click one to open its app";
+                SmallButton { x: parent.width - self.width - 16px; y: 12px; text: "Preview"; label: "Preview a notification"; clicked => { App.preview("note"); } }
+            }
+        }
+        if Settings.notices == 2: Card {
+            for app[i] in App.notice-apps: FlipRow {
+                first: i == 0; lead: 52px; title: app.name; detail: app.on ? "Comes out of the notch" : "Left to Windows"; on: app.on;
+                clicked => { App.switch-notice-app(app.id); }
+                if app.has-icon: Image { x: 16px; y: (parent.height - 24px) / 2; width: 24px; height: 24px; source: app.icon; image-fit: contain; }
+                if !app.has-icon: Icon { x: 18px; y: (parent.height - 20px) / 2; size: 20px; source: @image-url("icons/bell.svg"); }
+            }
+            if App.notice-apps.length == 0: Row { first: true; title: "Nothing here yet"; detail: "Apps show up once they have sent a notification"; }
+        }
     }
     VerticalLayout {
         spacing: 8px;

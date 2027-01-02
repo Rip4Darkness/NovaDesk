@@ -3,6 +3,8 @@
 mod strip;
 #[path = "home.rs"]
 mod home;
+#[path = "alerts.rs"]
+mod alerts;
 use crate::{convert, gauge, shrink, pills::{self, Seen}, spot,
     focus::Focus,
     lyrics::{self, Line},
@@ -10,7 +12,7 @@ use crate::{convert, gauge, shrink, pills::{self, Seen}, spot,
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, overlay, screens::{self, Screen}, shell, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
+    win::{Pixels, desktop, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta, Timelike};
@@ -42,6 +44,7 @@ struct Nova {
     ask: Sender<Ask>,
     keys: Option<Keys>,
     sounds: Sounds,
+    notices: Notices,
     mover: Timer,
     panner: Timer,
     /// Moves the lyrics along. It only runs while they can be seen.
@@ -106,6 +109,10 @@ struct State {
     strip: strip::Strip,
     /// The home page as it was when a box was picked up, until it is let go.
     carried: Option<Vec<crate::board::Spot>>,
+    /// Notifications that wait for the notch, the one that shows, and the apps that send them.
+    notices: VecDeque<(Instant, notices::Notice)>,
+    notice: Option<(u32, String)>,
+    notifiers: Vec<Found>,
 }
 
 /// The Windows look panel: what Windhawk has now, and what the person picked but hasn't applied.
@@ -287,6 +294,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
         ask: worker::start(|news| on_ui(|n| n.hear(news))),
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
         sounds: Sounds::listen(|seen| on_ui(|n| n.saw(seen))),
+        notices: Notices::listen(|heard| on_ui(|n| n.heard_notice(heard))),
         singer: Timer::default(),
         mover: Timer::default(),
         panner: Timer::default(),
@@ -294,7 +302,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             inside: false, escapes: false, down: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None,
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None, notices: VecDeque::new(), notice: None, notifiers: Vec::new(),
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -370,7 +378,7 @@ impl Nova {
             set.set_small(data.small);
             set.set_big(data.big);
             set.set_calls(data.calls);
-            set.set_messages(data.messages);
+            set.set_notices(data.notices);
             set.set_reminders(data.reminders);
             set.set_boot(data.boot);
             set.set_tray(data.tray);
@@ -394,6 +402,7 @@ impl Nova {
         self.find_screens(true);
         self.show_binds();
         self.show_pills();
+        self.watch_notices();
         self.show_widgets();
         self.show_board();
     }
@@ -451,7 +460,7 @@ impl Nova {
             let (boot, beta) = (s.data.boot, s.data.beta);
             s.data = Data {
                 show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), small: set.get_small(), big: set.get_big(),
-                calls: set.get_calls(), messages: set.get_messages(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
+                calls: set.get_calls(), notices: set.get_notices(), notice_apps: s.data.notice_apps.clone(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
                 spot: s.data.spot, display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !self.desk.global::<App>().get_welcome(),
@@ -573,6 +582,7 @@ impl Nova {
         let tucked = full.covered && !games;
         if app.get_tucked() != tucked {
             app.set_tucked(tucked);
+            self.watch_notices();
         }
         let mut near = false;
         if let Some(hwnd) = overlay::handle(self.notch.window()).filter(|_| self.notch.window().is_visible()) {
@@ -637,7 +647,11 @@ impl Nova {
         let idle = now.duration_since(self.s.borrow().touched);
         let waits = matches!(view.as_str(), "rest" | "ring") || (view == "due" && !self.s.borrow().sample);
         if !waits && idle > Duration::from_secs_f32(stay) || (view == "ring" && self.s.borrow().sample && idle > Duration::from_secs_f32(stay.max(4.0))) {
-            self.go("rest");
+            if view != "note" || !self.next_notice() {
+                self.go("rest");
+            }
+        } else if view == "rest" && !app.get_loading() {
+            self.next_notice();
         }
 
         let time: SharedString = tasks::clock(Local::now().naive_local()).into();
@@ -1650,12 +1664,7 @@ impl Nova {
                 app.set_caller_initial("M".into());
                 self.go("ring");
             }
-            "message" | "note" => {
-                app.set_caller("Maya".into());
-                app.set_caller_initial("M".into());
-                app.set_message("This is what a message looks like".into());
-                self.go("note");
-            }
+            "message" | "note" => return self.try_notice(),
             _ => {
                 app.set_reminder("Call Mum".into());
                 app.set_reminder_at("8:00 PM".into());
@@ -1841,6 +1850,10 @@ impl Nova {
             on_grab_notch => |n| n.grab();
             on_drop_notch => |n| if let Some(drag) = &mut n.s.borrow_mut().drag { drag.held = false };
             on_convert_to => |n, to| n.convert(to.into());
+            on_open_notice => |n| n.end_notice(true);
+            on_close_notice => |n| n.end_notice(false);
+            on_switch_notice_app => |n, id| n.switch_notifier(&id);
+            on_allow_notices => |n| { let _ = n; shell::open("ms-settings:privacy-notifications", ""); };
             on_switch_pill => |n, id| {
                 {
                     let off = &mut n.s.borrow_mut().data.pills_off;

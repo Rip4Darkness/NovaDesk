@@ -6,6 +6,7 @@ pub mod desktop;
 pub mod keys;
 pub mod looks;
 pub mod media;
+pub mod notices;
 pub mod overlay;
 pub mod screens;
 pub mod shell;

@@ -41,6 +41,12 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - Volume, mute, microphone, Caps Lock, Num Lock, headphones and charging take the small notch's place for a second and a half: what it is on the left, how it stands on the right. Each has its own switch, and off means it isn't listened for at all. They never open the notch and never show over an open page.
 - The notch grows out of the time into the pop-up. Both keep their own width and fade and scale past each other, so no text jumps or vanishes (owner).
 
+## Windows notifications
+
+- They grow out of the notch: the app's icon, its name, the title and up to two lines. A click opens the app. An x shows while the mouse is on it. The next one blends in where the last one was, without the notch closing in between.
+- Windows' own pop-up is kept off the screen only for the apps the notch shows. Windows keeps its sound, its list and its Do Not Disturb. Nothing in Windows is changed, so everything is back to normal when Nova Desk closes.
+- They wait while a page is open, for up to a minute.
+
 ## Home page
 
 A dashboard the person arranges (`src/board.rs`, `ui/board.slint`). The notch opens on it, and its tab shows the app icon, not a house.

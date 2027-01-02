@@ -20,6 +20,9 @@ export struct Battery { name: string, kind: string, level: int, charging: bool }
 export struct BoardBox { id: string, name: string, x: int, y: int, w: int, h: int, from-x: int, from-y: int }
 // A city on the clock page. `seconds` is its time of day.
 export struct City { name: string, detail: string, time: string, seconds: float, day: bool, zone: string }
+// A Windows notification on its way through the notch, and an app that sends them.
+export struct Notice { app: string, title: string, text: string, has-icon: bool, icon: image }
+export struct NoticeApp { id: string, name: string, has-icon: bool, icon: image, on: bool }
 export struct Bind { id: string, name: string, keys: string, caps: [string], changed: bool, on: bool }
 
 export global Settings {
@@ -32,7 +35,7 @@ export global Settings {
     in-out property <float> small: 100;
     in-out property <float> big: 100;
     in-out property <bool> calls: true;
-    in-out property <bool> messages: true;
+    in-out property <int> notices: 0; // Windows notifications. 0 leaves them to Windows, 1 every app, 2 the picked ones
     in-out property <bool> reminders: true;
     in-out property <bool> boot: false;
     in-out property <bool> tray: true;
@@ -81,6 +84,14 @@ export global App {
     in property <bool> pill-turn;
     in property <image> small-cover; // for the round covers in the small notch and on the taskbar
     in property <[PillSwitch]> pills;
+    in property <Notice> notice;
+    in property <bool> notice-turn;
+    in property <[NoticeApp]> notice-apps;
+    in property <bool> notices-blocked; // Windows doesn't let this app read them
+    callback open-notice;
+    callback close-notice;
+    callback switch-notice-app(string);
+    callback allow-notices;
     // Calls
     in property <bool> in-call: false;
     in property <bool> call-ready: false;
@@ -92,7 +103,6 @@ export global App {
     in property <bool> deafened: false;
     in property <string> caller: "";
     in property <string> caller-initial: "";
-    in property <string> message: "";
     in property <string> reminder: "";
     in property <string> reminder-at: "";
     // Jarvis

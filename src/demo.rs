@@ -32,7 +32,8 @@ fn fill(app: &App) {
     app.set_call_ready(true);
     app.set_caller("Maya".into());
     app.set_caller_initial("M".into());
-    app.set_message("you on tonight?".into());
+    app.set_notice(Notice { app: "Chat".into(), title: "Maya".into(), text: "you on tonight? we need one more for the squad and Leo is asleep again".into(), ..Default::default() });
+    app.set_notice_apps(list(["Browser", "Chat", "Mail", "Phone"].iter().enumerate().map(|(i, name)| NoticeApp { id: (*name).into(), name: (*name).into(), on: i % 2 == 1, ..Default::default() }).collect()));
     app.set_reminder("Call Mum".into());
     app.set_reminder_at("8:00 PM".into());
     app.set_jarvis_ready(true);
@@ -169,6 +170,8 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             }));
             show_board(&app, &asked.unwrap_or_else(board::usual));
             if has("noplaces") { app.set_places(list(Vec::new())); }
+            app.set_notices_blocked(has("blocked"));
+            if has("short") { app.set_notice(Notice { text: "you on tonight?".into(), ..app.get_notice() }); }
             app.set_drop_step(number("step").unwrap_or(0));
             app.set_drop_over(number("over").unwrap_or(-1));
             app.set_drop_name("holiday.mov".into());
@@ -198,6 +201,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
         for settings in [n.global::<Settings>(), d.global::<Settings>(), st.global(), ca.global()] {
             settings.set_battery_names(has("names"));
             settings.set_lyrics(has("lyrics") || has("nowords"));
+            settings.set_notices(number("notices").unwrap_or(0));
             settings.set_shape(number("shape").unwrap_or(0));
             settings.set_big(number("big").unwrap_or(100) as f32);
             settings.set_small(number("small").unwrap_or(100) as f32);

@@ -200,7 +200,7 @@ component Badge inherits Rectangle {
     Icon { source: @image-url("icons/discord.svg"); size: 12px; ink: #ffffff; }
 }
 
-// A call, a message or a reminder dropping down.
+// A call or a reminder dropping down.
 component Banner inherits Rectangle {
     in property <string> kind;
     in property <string> title;
@@ -214,8 +214,7 @@ component Banner inherits Rectangle {
         if root.kind != "due": Badge { x: 30px; y: 30px; }
     }
     Txt { x: 90px; y: parent.height / 2 - 21px; width: parent.width - 90px - (root.kind == "due" ? 220px : root.kind == "ring" ? 140px : 90px); text: root.title; font-size: 16px; font-weight: 600; overflow: elide; }
-    Txt { x: 90px; y: parent.height / 2 + 1px; width: parent.width - 90px - (root.kind == "due" ? 220px : root.kind == "ring" ? 140px : 90px); text: root.detail; quiet: root.kind != "note"; overflow: elide; }
-    if root.kind == "note": Txt { x: parent.width - self.width - 24px; height: 100%; text: "Discord"; font-size: 14px; quiet: true; }
+    Txt { x: 90px; y: parent.height / 2 + 1px; width: parent.width - 90px - (root.kind == "due" ? 220px : root.kind == "ring" ? 140px : 90px); text: root.detail; quiet: true; overflow: elide; }
     if root.kind == "ring" && root.buttons: RoundButton {
         x: parent.width - 130px; y: (parent.height - 48px) / 2; width: 48px; height: 48px;
         label: "Decline"; icon: @image-url("icons/x.svg"); fill: Theme.leave; ink: Theme.leave-ink;
@@ -235,6 +234,26 @@ component Banner inherits Rectangle {
         x: parent.width - 68px; y: (parent.height - 44px) / 2;
         label: "Done"; icon: @image-url("icons/check.svg"); fill: Theme.accent; ink: Theme.accent-ink;
         clicked => { App.finish-reminder(); }
+    }
+}
+
+// A Windows notification. A click opens the app that sent it.
+component NoticeCard inherits Rectangle {
+    property <bool> touched: whole.has-hover || away.has-hover;
+    whole := TouchArea { mouse-cursor: pointer; clicked => { App.open-notice(); } }
+    Rectangle {
+        x: 22px; y: 20px; width: 48px; height: 48px;
+        if App.notice.has-icon: Image { width: 40px; height: 40px; source: App.notice.icon; image-fit: contain; }
+        if !App.notice.has-icon: Rectangle { border-radius: 24px; background: Theme.fill; Icon { source: @image-url("icons/bell.svg"); size: 22px; } }
+    }
+    Txt { x: 86px; y: 14px; width: parent.width - 140px; text: App.notice.app; font-size: 12px; font-weight: 500; quiet: true; overflow: elide; }
+    Txt { x: 86px; y: 31px; width: parent.width - 110px; text: App.notice.title; font-size: 15px; font-weight: 600; overflow: elide; }
+    Txt { x: 86px; y: 52px; width: parent.width - 110px; height: parent.height - 64px; text: App.notice.text; quiet: true; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+    away := Press {
+        x: parent.width - 40px; y: 10px; width: 28px; height: 28px; radius: 14px; label: "Clear this notification";
+        opacity: root.touched ? 1 : 0; animate opacity { duration: Theme.fade; easing: Theme.settle; }
+        clicked => { App.close-notice(); }
+        Icon { source: @image-url("icons/x.svg"); size: 14px; }
     }
 }
 
@@ -747,6 +766,8 @@ export component NotchWindow inherits Window {
     property <float> scale: (resting ? Settings.small : Settings.big) / 100;
     property <bool> floats: Settings.shape == 1 || (Settings.shape == 2 && (!resting || App.near));
 
+    // Only measures how many lines the notification needs. Never drawn.
+    notice-lines := Txt { width: 330px; visible: false; text: App.notice.text; wrap: word-wrap; }
     property <bool> popped: resting && App.popped;
     property <length> pill-width: App.pill.id == "volume" ? 258px : App.pill.id == "head" || App.pill.id == "copied" ? 300px : App.pill.id == "power" ? 190px : App.pill.id == "mic" ? 222px : 206px;
     property <length> idle-width: 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
@@ -755,7 +776,8 @@ export component NotchWindow inherits Window {
         if (view == "rest") { return 36px; }
         if (view == "ring") { return 96px; }
         if (view == "drop") { return 182px; }
-        if (view == "note" || view == "due") { return 88px; }
+        if (view == "note") { return App.notice.text == "" ? 66px + 22px : notice-lines.preferred-height > 24px ? 106px : 88px; }
+        if (view == "due") { return 88px; }
         if (view == "home") { return min(86px + max(1, App.board-rows) * 152px, 600px / (Settings.big / 100)); }
         if (view == "clock") { return 366px; }
         if (view == "jarvis") { return 314px; }
@@ -856,7 +878,8 @@ export component NotchWindow inherits Window {
                 }
             }
             if App.view == "ring": Enter { Banner { kind: "ring"; title: App.caller; detail: "Incoming Discord call"; } }
-            if App.view == "note": Enter { Banner { kind: "note"; title: App.caller; detail: App.message; } }
+            if App.view == "note" && App.notice-turn: Enter { NoticeCard { } }
+            if App.view == "note" && !App.notice-turn: Enter { NoticeCard { } }
             if App.view == "due": Enter { Banner { kind: "due"; title: App.reminder; detail: App.reminder-at == "" ? "Reminder" : "Reminder, " + App.reminder-at; } }
             if App.view == "drop": Enter { DropPage { width: 100%; height: 100%; } }
             if root.open: pages := Enter {
