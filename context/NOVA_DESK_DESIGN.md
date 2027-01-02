@@ -34,7 +34,7 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - Keybinds work like in Jarvis: press the keys in a dialog, taken keys are refused, each one has its own Reset. Each also has an on/off switch and keeps its keys while it is off.
 - Display choice shows this PC's real displays as a small map drawn to scale, any number of them.
 - Connections shows the real Discord and Steam logos.
-- Eight themes with Jarvis's names, each a slight gradient, and a ninth of our own: **Liquid Glass**, see-through with a bright rim. Dialogs and the welcome screen stay solid in it so they can be read.
+- Eight themes with Jarvis's names, each a slight gradient, and two of our own, see-through with a bright rim that follows the notch's outline: **Liquid Glass**, clear all over, and **Partial Glass**, solid at the top and fading to glass at the bottom (owner). Neither is tinted. Dialogs and the welcome screen stay solid in it so they can be read.
 
 ## Quick pop-ups
 

@@ -903,12 +903,15 @@ export component NotchWindow inherits Window {
     animate t, gap-now { duration: 320ms; easing: Theme.settle; }
     animate top-left, top-right, low-left, low-right { duration: 320ms; easing: Theme.settle; }
 
-    // Drawn 18 from the left of its picture, which leaves room for the flares.
-    pure function outline(w: float, h: float, tl: float, tr: float, bl: float, br: float) -> string {
-        return "M " + (18 + tl) + " 0 A " + max(abs(tl), 0.01) + " " + max(abs(tl), 0.01) + " 0 0 " + (tl > 0 ? 0 : 1) + " 18 " + abs(tl)
-            + " L 18 " + (h - bl) + " A " + max(abs(bl), 0.01) + " " + max(abs(bl), 0.01) + " 0 0 " + (bl > 0 ? 0 : 1) + " " + (18 + abs(bl)) + " " + h
-            + " L " + (18 + w - abs(br)) + " " + h + " A " + max(abs(br), 0.01) + " " + max(abs(br), 0.01) + " 0 0 " + (br > 0 ? 0 : 1) + " " + (18 + w) + " " + (h - br)
-            + " L " + (18 + w) + " " + abs(tr) + " A " + max(abs(tr), 0.01) + " " + max(abs(tr), 0.01) + " 0 0 " + (tr > 0 ? 0 : 1) + " " + (18 + w - tr) + " 0 Z";
+    pure function cut(r: float, x: float, y: float) -> string {
+        return " A " + max(abs(r), 0.01) + " " + max(abs(r), 0.01) + " 0 0 " + (r > 0 ? 0 : 1) + " " + x + " " + y;
+    }
+    // Drawn 18 from the left of its picture, which leaves room for the flares. Goes down the left side, along the bottom
+    // and up the right side. A side can be left out.
+    pure function outline(w: float, h: float, tl: float, tr: float, bl: float, br: float, left: bool, right: bool) -> string {
+        return (left ? "M " + (18 + tl) + " 0" + cut(tl, 18, abs(tl)) + " L 18 " + (h - bl) : "M 18 " + (h - bl)) + cut(bl, 18 + abs(bl), h)
+            + " L " + (18 + w - abs(br)) + " " + h + cut(br, 18 + w, h - br)
+            + (right ? " L " + (18 + w) + " " + abs(tr) + cut(tr, 18 + w - tr, 0) : "");
     }
 
     Rectangle { // shadow
@@ -921,15 +924,17 @@ export component NotchWindow inherits Window {
         x: root.l - 18px; y: root.t; width: root.w + 36px; height: root.h + 18px;
         viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
         property <length> most: root.h / 2;
-        commands: outline(root.w / 1px, root.h / 1px, min(root.top-left, most) / 1px, min(root.top-right, most) / 1px, min(root.low-left, most) / 1px, min(root.low-right, most) / 1px);
+        commands: outline(root.w / 1px, root.h / 1px, min(root.top-left, most) / 1px, min(root.top-right, most) / 1px, min(root.low-left, most) / 1px, min(root.low-right, most) / 1px, true, true) + " Z";
         property <float> part: root.h / self.height; // the flares below carry on in the last colour
         fill: @linear-gradient(180deg, Theme.top 0%, Theme.mid 30% * part, Theme.bot 100% * part);
     }
-    if Theme.glass > 0: Rectangle { // light caught in the rim of the glass
-        property <length> past: root.floats ? 0px : 40px; // the sides that touch the display's edge have no rim
-        x: root.l - (App.corner < 0 ? past : 0px); y: root.t - past; width: root.w + (App.corner == 0 ? 0px : past); height: root.h + past;
-        border-radius: root.low; border-width: 1px; opacity: Theme.glass;
-        border-color: @linear-gradient(165deg, #ffffff66 0%, #ffffff1a 45%, #ffffff8c 100%);
+    if Theme.glass > 0: Path { // light caught in the rim of the glass, just inside it. The sides that touch the display's edge have none.
+        x: root.l - 17.5px; y: root.t + (root.floats ? 0.5px : 0px); width: root.w + 36px; height: root.h + 18px;
+        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+        property <length> most: root.h / 2;
+        commands: outline(root.w / 1px - 1, root.h / 1px - (root.floats ? 1 : 0.5), min(root.top-left, most) / 1px, min(root.top-right, most) / 1px, min(root.low-left, most) / 1px, min(root.low-right, most) / 1px, root.floats || App.corner >= 0, root.floats || App.corner <= 0) + (root.floats ? " Z" : "");
+        stroke-width: 1px; opacity: Theme.glass;
+        stroke: @linear-gradient(165deg, #ffffff66 0%, #ffffff1a 45%, #ffffff8c 100%);
     }
     Rectangle {
         x: root.l; y: root.t; width: root.w; height: root.h;

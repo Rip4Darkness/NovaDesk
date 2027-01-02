@@ -3,6 +3,9 @@ use crate::{board, zones};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{collections::{BTreeMap, BTreeSet}, fs, io, path::{Path, PathBuf}};
 
+/// The place of the last theme in the list in `theme.slint`.
+pub const THEMES: i32 = 9;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Data {
@@ -88,7 +91,7 @@ impl Data {
         self.shape = self.shape.clamp(0, 2);
         self.game_filter = self.game_filter.clamp(0, 2);
         self.notices = self.notices.clamp(0, 2);
-        self.theme = self.theme.clamp(0, 8);
+        self.theme = self.theme.clamp(0, THEMES);
         // It was only about headphones once.
         if self.pills_off.remove("head") {
             self.pills_off.insert("device".into());

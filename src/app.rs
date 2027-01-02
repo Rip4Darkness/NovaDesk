@@ -11,7 +11,7 @@ use crate::{convert, gauge, shrink, pills::{self, Seen}, spot,
     focus::Focus,
     lyrics::{self, Line},
     steam::Installed,
-    keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data},
+    keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data, THEMES},
     tasks::{self, Item},
     update::{self, Update},
     win::{Pixels, desktop, devices::{self, Devices}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
@@ -32,7 +32,7 @@ const OPEN: f32 = 638.0;
 const GAP: f32 = 12.0;
 /// How far below the notch's edge still counts as being on it.
 const EDGE: f32 = 6.0;
-/// The Liquid Glass theme's place in the list.
+/// Where the see-through themes begin in the list: Liquid Glass and Partial Glass.
 const GLASS: i32 = 8;
 
 struct Nova {
@@ -618,7 +618,7 @@ impl Nova {
 
         if let Some(hwnd) = overlay::handle(self.desk.window()) {
             let s = &mut *self.s.borrow_mut();
-            let glass = s.data.theme == GLASS;
+            let glass = s.data.theme >= GLASS;
             // Left alone unless it was ours, because other apps restyle windows too.
             if s.glass != (glass, hwnd) && (glass || s.glass.0) {
                 overlay::blur(hwnd, glass);
@@ -1763,7 +1763,7 @@ impl Nova {
             on_quick => |n, what| match what.as_str() {
                 "mic" => { let _ = n.ask.send(Ask::Mic); }
                 "theme" => {
-                    { let data = &mut n.s.borrow_mut().data; data.theme = (data.theme + 1) % (GLASS + 1); }
+                    { let data = &mut n.s.borrow_mut().data; data.theme = (data.theme + 1) % (THEMES + 1); }
                     n.changed();
                     n.apply();
                 }
