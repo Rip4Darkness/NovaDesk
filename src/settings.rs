@@ -164,6 +164,6 @@ mod tests {
     #[test]
     fn silly_numbers_are_pulled_back() {
         let data = Data { big: 5.0, small: f32::NAN, stay: 900.0, theme: 99, ..Data::default() }.tidy();
-        assert_eq!((data.big, data.small, data.stay, data.theme), (60.0, 100.0, 30.0, 8));
+        assert_eq!((data.big, data.small, data.stay, data.theme), (60.0, 100.0, 30.0, THEMES));
     }
 }

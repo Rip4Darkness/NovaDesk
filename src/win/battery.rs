@@ -77,7 +77,7 @@ fn hear(home: u128, spots: &[(String, Spot)], stirred: bool) {
     asking(home, Instant::now() + Duration::from_secs(20));
     let mut heard: Option<Vec<Battery>> = None;
     for (path, spot) in spots {
-        let found = if logitech(spot) { Line::open(path, spot).map(|l| l.logitech()).filter(|f| !f.is_empty()) } else { others(path, spot, stirred) };
+        let found = if logitech(spot) { Line::open(path, spot).map(|l| l.logitech(path, stirred)).filter(|f| !f.is_empty()) } else { others(path, spot, stirred) };
         if let Some(found) = found {
             heard.get_or_insert_default().extend(found.into_iter().map(|b| Battery { home, ..b }));
         }
@@ -444,9 +444,18 @@ const OURS: u8 = 0x0b;
 
 /// A Logitech receiver, or a device plugged straight in, spoken to in the maker's own published way (HID++ 2.0).
 impl Line {
-    fn logitech(&self) -> Vec<Battery> {
+    fn logitech(&self, path: &str, stirred: bool) -> Vec<Battery> {
+        /// When all places on a receiver were asked last, and which answered. Each empty one costs up to half a second.
+        static PLACES: Mutex<Option<HashMap<String, (Instant, Vec<u8>)>>> = Mutex::new(None);
+        let held = || PLACES.lock().unwrap_or_else(|e| e.into_inner());
+        let before = held().get_or_insert_default().get(path).filter(|(at, found)| stirred && !found.is_empty() && at.elapsed() < Duration::from_secs(60)).map(|p| p.1.clone());
+        if let Some(places) = before {
+            return places.into_iter().filter_map(|device| self.battery(device)).collect();
+        }
         // A receiver has up to six devices. 0xff is a device that is plugged in itself, or a headset with its own receiver.
-        (1..=6).chain([0xff]).filter_map(|device| self.battery(device)).collect()
+        let found: Vec<_> = (1..=6).chain([0xff]).filter_map(|device| Some((device, self.battery(device)?))).collect();
+        held().get_or_insert_default().insert(path.into(), (Instant::now(), found.iter().map(|f| f.0).collect()));
+        found.into_iter().map(|f| f.1).collect()
     }
 
     fn battery(&self, device: u8) -> Option<Battery> {
