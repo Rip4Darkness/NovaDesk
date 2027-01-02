@@ -1,6 +1,6 @@
 // The boxes on the home page, and the board they lie on. The app window shows the same board as a small plan.
 import { Theme } from "theme.slint";
-import { Icon, Txt, Press, MorphIcon, TextButton, Enter, Field, RoundButton, Segment, AppMark } from "controls.slint";
+import { Icon, Txt, LongTxt, Press, MorphIcon, TextButton, Enter, Field, RoundButton, Segment, AppMark } from "controls.slint";
 import { App, Settings, BoardBox, Battery, AppItem, Game, City } from "state.slint";
 
 export // Like Spotify: one filled play button, bare icons around it, and the seek bar underneath.
@@ -8,6 +8,8 @@ component BareButton inherits Press {
     in property <image> icon;
     in property <length> glyph: 20px;
     in property <bool> on;
+    in property <bool> dot: on;
+    opacity: self.enabled ? 1 : 0.3;
     width: 36px;
     height: 36px;
     glows: false;
@@ -17,7 +19,7 @@ component BareButton inherits Press {
         opacity: root.on || root.has-hover ? 1 : 0.72;
         animate opacity { duration: Theme.fade; easing: Theme.settle; }
     }
-    Rectangle { y: 33px; width: 4px; height: 4px; border-radius: 2px; background: Theme.accent; opacity: root.on ? 1 : 0; animate opacity { duration: Theme.fade; } }
+    Rectangle { y: 33px; width: 4px; height: 4px; border-radius: 2px; background: Theme.accent; opacity: root.dot ? 1 : 0; animate opacity { duration: Theme.fade; } }
 }
 
 export component Seek inherits Rectangle {
@@ -36,7 +38,7 @@ export component Seek inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        enabled: App.has-song;
+        enabled: App.has-song && App.can-seek;
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) { root.held = clamp(self.mouse-x / self.width, 0, 1); }
             if (e.kind == PointerEventKind.up && root.held >= 0) { App.seek(root.held); root.held = -1; }
@@ -179,13 +181,13 @@ export component MusicBox inherits Body {
     if root.across > 1: Rectangle {
         property <bool> tall: root.down > 1;
         Cover { x: parent.tall ? (parent.width - self.width) / 2 : 14px; y: 14px; width: parent.tall ? 132px : 60px; height: self.width; }
-        Txt { x: parent.tall ? 14px : 88px; y: parent.tall ? 156px : 22px; width: parent.width - self.x - 14px; horizontal-alignment: parent.tall ? center : left; text: App.has-song ? App.song : "Nothing playing"; font-weight: 600; overflow: elide; }
-        Txt { x: parent.tall ? 14px : 88px; y: parent.tall ? 178px : 44px; width: parent.width - self.x - 14px; horizontal-alignment: parent.tall ? center : left; text: App.has-song ? App.artist : "Play something"; font-size: 13px; quiet: true; overflow: elide; }
+        LongTxt { x: parent.tall ? 14px : 88px; y: parent.tall ? 156px : 22px; width: parent.width - self.x - 14px; centered: parent.tall; text: App.has-song ? App.song : "Nothing playing"; font-weight: 600; }
+        LongTxt { x: parent.tall ? 14px : 88px; y: parent.tall ? 178px : 44px; width: parent.width - self.x - 14px; centered: parent.tall; text: App.has-song ? App.artist : "Play something"; font-size: 13px; quiet: true; }
         Rectangle {
             y: parent.tall ? 208px : 82px; width: 140px; height: 36px; opacity: App.has-song ? 1 : 0.5;
-            BareButton { x: 0; label: "Previous"; icon: @image-url("icons/prev.svg"); clicked => { App.previous-song(); } }
+            BareButton { x: 0; label: "Previous"; icon: @image-url("icons/prev.svg"); enabled: App.can-back; clicked => { App.previous-song(); } }
             PlayButton { x: 52px; }
-            BareButton { x: 104px; label: "Next"; icon: @image-url("icons/next.svg"); clicked => { App.next-song(); } }
+            BareButton { x: 104px; label: "Next"; icon: @image-url("icons/next.svg"); enabled: App.can-next; clicked => { App.next-song(); } }
         }
         Seek { x: 14px; y: parent.tall ? 256px : 119px; width: parent.width - 28px - (parent.tall ? 0px : 8px); }
     }

@@ -30,6 +30,8 @@ mod shrink;
 mod setup;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod spot;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod spotify;
 mod steam;
 mod tasks;
 #[cfg_attr(not(windows), allow(dead_code))]

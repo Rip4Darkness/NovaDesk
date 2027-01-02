@@ -21,7 +21,7 @@ Add new entries directly below this template.
 - On `dev/v1.0.0`, not on `beta`: WhatsApp, Telegram, Slack and Teams messages, the dotted call timer, bigger pictures. 78 + 1 tests pass on Linux, and the Discord, strip and chats ones under Wine. Details in the archive. The owner confirmed that Discord's calls and messages work, after adding themselves as an App Tester.
 - **Before the push to `beta`:** the live privacy page has to cover Discord messages, and the chat apps' pictures. The owner has the text for ChatGPT.
 - **Memory trial, measured on the owner's PC** (AMD, own memory in use / reserved, after 70 s): a window drawn with OpenGL 127 / 333 MB, the same one drawn on the processor 4.9 / 5.7 MB, a small one 2.5 / 3.3 MB. Dropping the OpenGL window gives nothing back while the process lives, and its driver takes about 2.5 s of processor time to start.
-- **Two app spots, the ask box and alerts from ChatGPT and Claude** are written too, not yet in the build on the owner's PC.
+- **Two app spots, the ask box, alerts from ChatGPT and Claude, and Spotify on the Music page** are written too, not yet in the build on the owner's PC. The owner made the application at Spotify. Its number is in `src/spotify.rs` and isn't a secret. First to try: the real sign-in, a like and a device change.
 - More from the trial: a new process with OpenGL needs about 0.33 s to its first picture (1.3 s the first time after an update). The small notch drawn on the processor works with see-through edges through `UpdateLayeredWindow`, 3 MB and on screen in 0.1 s, but it needs its own Slint platform, so its own process. Not tried: animations at full speed, the mouse, scaling above 100%.
 - **Next:** the owner picks whether to split Nova Desk in two processes for the memory.
 

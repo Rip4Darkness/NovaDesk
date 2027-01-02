@@ -527,6 +527,12 @@ component LinksPanel inherits VerticalLayout {
             clicked => { Settings.steam = !Settings.steam; App.settings-changed(); }
             Tile { x: 16px; y: 17px; background: #171d25; border-width: 1px; border-color: #ffffff24; icon: @image-url("icons/steam.svg"); }
         }
+        FlipRow {
+            height: 68px; lead: 66px; title: "Spotify"; on: App.spotify-ready || App.spotify-waiting;
+            detail: App.spotify-ready ? "Connected. Likes, the queue and devices on the Music page" : App.spotify-waiting ? "Say yes in your browser" : App.spotify-hint != "" ? App.spotify-hint : "Adds likes, the queue and devices to Music. Needs Premium";
+            clicked => { App.switch-spotify(); }
+            Tile { x: 16px; y: 17px; background: #1db954; icon: @image-url("icons/spotify.svg"); }
+        }
     }
     Card {
         for chat[i] in App.chats: FlipRow {

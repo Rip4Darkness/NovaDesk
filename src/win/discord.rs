@@ -149,12 +149,21 @@ fn buy(fields: &str) -> Result<Token, Trouble> {
     }
 }
 
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
+/// Numbers nobody can guess.
+pub(super) fn random() -> [u8; 32] {
+    let mut out = [0; 32];
+    unsafe {
+        let _ = BCryptGenRandom(None, &mut out, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+    }
+    out
+}
+
 /// Locks text so that only this person on this PC can read it, or unlocks it.
-fn seal(bytes: &[u8], lock: bool) -> Option<Vec<u8>> {
+pub(super) fn seal(bytes: &[u8], lock: bool) -> Option<Vec<u8>> {
     unsafe {
         let from = CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_ptr() as _ };
         let mut to = CRYPT_INTEGER_BLOB::default();
@@ -293,11 +302,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
             return End::Gone;
         }
         let (mut talk, mut came, mut renewed, mut left) = (Talk::default(), Vec::new(), false, None::<String>);
-        let mut secret = [0; 32];
-        unsafe {
-            let _ = BCryptGenRandom(None, &mut secret, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
-        }
-        let verifier = base64(&secret);
+        let verifier = base64(&random());
         let challenge = base64(&Sha256::digest(verifier.as_bytes()));
         let (mut signed, mut told) = (false, None);
         // When a window that was picked should be shared by.

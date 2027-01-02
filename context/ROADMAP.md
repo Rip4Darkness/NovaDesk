@@ -13,7 +13,7 @@ Planned for v1.0.0 but not in it.
 - Taskbar widgets on the other displays' taskbars. Only the main one has them.
 - **Discord, what is left:** testers, then Discord's approval for everyone. The call permissions are for approved partners only, and how to apply isn't documented, so the owner asks Discord's developer support.
 - **ChatGPT and Claude, later:** answers inside the notch. Checked January 2: Anthropic doesn't let other apps offer a Claude login or use somebody's plan, only an API key that is paid apart. OpenAI's "Sign in with ChatGPT" can use somebody's plan, for open source projects and chosen partners that register, so a licence for this repository comes first.
-- **Spotify on the Music page** (owner, January 2): no page or app spot of its own. Music keeps working with any player, and gets extras while Spotify plays. Proposed: like the song, the queue, and which device plays. Needs an application the owner makes at Spotify (public client number, no secret), Premium, and only the owner and 5 others until Spotify approves more.
+- **Spotify for everyone:** the connection is on Spotify's Personal tier, for the owner and 5 people added under User Management, and not for commercial use. More needs the Business tier: a registered business, checked, and an approval.
 - **Teams calls**, which has a local connection of its own. The chat apps are built (see the archive).
 - **Less memory, next** (owner, January 2): a trial that draws the small notch on the processor and only loads the graphics driver when the notch or the app opens. Measure it on the owner's PC before keeping it. Risks: a short wait on opening, and Slint's own text drawing only covering some scripts.
 

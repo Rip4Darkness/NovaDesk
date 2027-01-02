@@ -17,7 +17,7 @@ use crate::{convert, discord::{Call, SHOWN, State as Link}, gauge, shrink, pills
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data, THEMES},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, devices::{self, Devices}, discord::{self, Discord}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, system, taskbar, worker::{self, Ask, News}},
+    win::{Pixels, desktop, devices::{self, Devices}, discord::{self, Discord}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, spotify, system, taskbar, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta, Timelike};
@@ -57,6 +57,10 @@ struct Nova {
     keys: Option<Keys>,
     sounds: Sounds,
     discord: Discord,
+    spotify: Sender<spotify::Ask>,
+    /// The song Spotify was last asked about, and its address there.
+    looked: RefCell<String>,
+    track: RefCell<String>,
     notices: Notices,
     devices: Devices,
     mover: Timer,
@@ -340,6 +344,9 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
             devices::Heard::Batteries(found) => if n.strip.get().is_some() { n.show_batteries(found) },
         })),
         discord: Discord::listen(|news| on_ui(|n| n.heard_discord(news))),
+        spotify: spotify::listen(|news| on_ui(|n| n.heard_spotify(news))),
+        looked: Default::default(),
+        track: Default::default(),
         singer: Timer::default(),
         filmer: Timer::default(),
         mover: Timer::default(),
@@ -1520,6 +1527,48 @@ impl Nova {
         app.set_lyrics_found(!s.words.is_empty());
     }
 
+    // ---- Spotify ----
+
+    fn heard_spotify(&self, news: spotify::News) {
+        match news {
+            spotify::News::Ready(ready, why) => {
+                self.looked.take();
+                self.each(|a| {
+                    a.set_spotify_ready(ready);
+                    a.set_spotify_waiting(false);
+                    a.set_spotify_hint(why.into());
+                });
+            }
+            spotify::News::Waiting => self.each(|a| a.set_spotify_waiting(true)),
+            spotify::News::Now(now) => {
+                let known = now.is_some();
+                let now = now.unwrap_or_default();
+                let next = list(now.next.iter().map(|(title, artist)| Track { title: title.into(), artist: artist.into() }));
+                let speakers = list(now.speakers.iter().take(3).map(|s| Speaker { id: (&s.id).into(), name: (&s.name).into(), active: s.active }));
+                self.each(|a| {
+                    a.set_spotify_now(known);
+                    a.set_liked(now.liked);
+                    a.set_up_next(next.clone());
+                    a.set_speakers(speakers.clone());
+                });
+                self.track.replace(now.uri);
+            }
+        }
+    }
+
+    /// Asks Spotify about the song once, when it is another one or its page just opened.
+    fn look_at(&self, song: &str) {
+        let app = self.app();
+        if app.get_view() != "music" {
+            self.looked.take();
+        } else if app.get_more_music() && *self.looked.borrow() != song {
+            self.looked.replace(song.into());
+            let ask = self.spotify.clone();
+            // Spotify's website hears of a new song a moment after Windows.
+            Timer::single_shot(Duration::from_millis(800), move || { let _ = ask.send(spotify::Ask::Look); });
+        }
+    }
+
     // ---- Discord ----
 
     fn heard_discord(&self, news: discord::News) {
@@ -1640,6 +1689,13 @@ impl Nova {
                 let (title, artist): (SharedString, SharedString) = (song.title.into(), song.artist.into());
                 self.each(|app| {
                     app.set_has_song(true);
+                    app.set_song_spotify(song.spotify);
+                    let [next, back, shuffle, repeat, seek] = song.can;
+                    app.set_can_next(next);
+                    app.set_can_back(back);
+                    app.set_can_shuffle(shuffle);
+                    app.set_can_repeat(repeat);
+                    app.set_can_seek(seek);
                     app.set_song(title.clone());
                     app.set_artist(artist.clone());
                     app.set_playing(song.playing);
@@ -1649,6 +1705,7 @@ impl Nova {
                     app.set_song_at(minutes(song.at));
                     app.set_song_length(minutes(song.length));
                 });
+                self.look_at(&title);
             }
             News::Mic(off) => app.set_mic_off(off),
             News::Cover(pixels) => {
@@ -2031,6 +2088,16 @@ impl Nova {
                 }
             };
             on_open_view => |n, page| { n.open_card(""); if page.is_empty() { n.open() } else { n.go(&page) } };
+            on_switch_spotify => |n| {
+                let on = n.app().get_spotify_ready() || n.app().get_spotify_waiting();
+                let _ = n.spotify.send(if on { spotify::Ask::Forget } else { spotify::Ask::Connect });
+            };
+            on_like_song => |n| {
+                let on = !n.app().get_liked();
+                n.each(|a| a.set_liked(on));
+                let _ = n.spotify.send(spotify::Ask::Like(n.track.borrow().clone(), on));
+            };
+            on_play_on => |n, id| { let _ = n.spotify.send(spotify::Ask::PlayOn(id.into())); };
             on_connect_calls => |n| n.discord.ask(discord::Ask::Connect);
             on_toggle_mute => |n| n.discord.ask(discord::Ask::Mute);
             on_toggle_deafen => |n| n.discord.ask(discord::Ask::Deafen);

@@ -18,6 +18,10 @@ pub struct Song {
     pub repeat: bool,
     pub at: Duration,
     pub length: Duration,
+    /// What the player allows: next, previous, shuffle, repeat and moving to another part.
+    pub can: [bool; 5],
+    /// Spotify's own app plays it.
+    pub spotify: bool,
 }
 
 pub enum Order { PlayPause, Next, Previous, Shuffle, Repeat, Seek(f32) }
@@ -59,6 +63,11 @@ impl Player {
             repeat: state.AutoRepeatMode().and_then(|v| v.Value()).is_ok_and(|m| m != Repeat::None),
             at: at.min(length),
             length,
+            can: {
+                let all = state.Controls()?;
+                [all.IsNextEnabled()?, all.IsPreviousEnabled()?, all.IsShuffleEnabled()?, all.IsRepeatEnabled()?, all.IsPlaybackPositionEnabled()?]
+            },
+            spotify: session.SourceAppUserModelId().is_ok_and(|id| id.to_string().to_lowercase().contains("spotify")),
         };
         let id = format!("{}\n{}", song.title, song.artist);
         let art = (id != self.shown).then(|| cover(&info).ok());

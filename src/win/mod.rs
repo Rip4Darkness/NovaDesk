@@ -18,6 +18,7 @@ pub mod shell;
 pub mod sounds;
 pub mod system;
 pub mod taskbar;
+pub mod spotify;
 pub mod toasts;
 pub mod windhawk;
 pub mod worker;

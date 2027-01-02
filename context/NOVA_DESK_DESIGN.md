@@ -36,6 +36,8 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - Keybinds work like in Jarvis: press the keys in a dialog, taken keys are refused, each one has its own Reset. Each also has an on/off switch and keeps its keys while it is off.
 - Display choice shows this PC's real displays as a small map drawn to scale, any number of them.
 - Connections shows the real Discord and Steam logos.
+- Spotify keeps our look (owner, January 2): our own icon in the app's style, rounded covers, and lyrics stay. Spotify's design rules and developer policy want it otherwise, and the owner knows that Spotify could switch the connection off for it.
+- The Music tab shows the Spotify icon while Spotify's app plays. Long song names slide to their end under the mouse, and buttons the player doesn't allow are faded.
 - The pages of other apps sit together right after Home, at most two of them, picked by the person. ChatGPT and Claude show the icon of the installed app, never a logo drawn by us.
 - A message shows the round picture of who wrote it, 56 px, with the chat app's mark in its corner. A switch that belongs to the one above it, such as Discord's Messages, has no line between. Other notifications keep the app's own icon.
 - Glass has a real blur wherever there is text to read. The small notch stays clear.

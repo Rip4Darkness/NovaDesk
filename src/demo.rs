@@ -55,6 +55,8 @@ fn fill(app: &App) {
     app.set_song_part(0.42);
     app.set_song_at("1:33".into());
     app.set_song_length("3:41".into());
+    app.set_up_next(list(vec![Track { title: "Paper Planes at Noon".into(), artist: "Lena Example".into() }, Track { title: "Slow River".into(), artist: "The Example Band, Another Band".into() }, Track { title: "A much longer title than there is room for".into(), artist: "Someone".into() }]));
+    app.set_speakers(list(vec![Speaker { id: "a".into(), name: "This PC".into(), active: true }, Speaker { id: "b".into(), name: "Phone".into(), active: false }, Speaker { id: "c".into(), name: "Living Room".into(), active: false }]));
     app.set_lyric("And every window down the street is wide awake tonight".into());
     app.set_lyric_next("We could walk until the morning".into());
     app.set_lyric_part(0.62);
@@ -236,6 +238,9 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_muted(has("muted") || has("deafened"));
             app.set_deafened(has("deafened"));
             app.set_sharing(has("sharing"));
+            for set in [App::set_spotify_ready, App::set_song_spotify, App::set_spotify_now, App::set_liked] {
+                set(&app, has("spotify"));
+            }
         }
         for settings in [n.global::<Settings>(), d.global::<Settings>(), st.global(), ca.global()] {
             settings.set_beta(has("beta"));
