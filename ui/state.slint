@@ -1,5 +1,5 @@
 // Everything Rust writes into the interface, and every action the interface asks Rust for.
-export struct Person { name: string, initial: string, tint: color, speaking: bool, muted: bool, deafened: bool, has-face: bool, face: image }
+export struct Person { name: string, initial: string, tint: color, speaking: bool, muted: bool, deafened: bool, has-face: bool, face: image, small: image }
 export struct Task { text: string, at: string, done: bool }
 export struct ClipItem { text: string, age: string, copied: bool }
 export struct AppItem { name: string, initial: string, tint: color, has-icon: bool, icon: image, id: string, favorite: bool }
@@ -12,7 +12,7 @@ export struct Reading { id: string, title: string, detail: string, value: int, l
 export struct Pill { id: string, name: string, state: string, on: bool, part: float, kind: string }
 export struct PillSwitch { id: string, name: string, detail: string, on: bool }
 // A widget on the taskbar. `held`: it is being dragged, so it follows the mouse exactly.
-export struct Capsule { id: string, x: float, wide: float, held: bool }
+export struct Capsule { id: string, x: float, wide: float, held: bool, spot: float }
 export struct Drive { name: string, free: string, detail: string, part: float }
 // `kind` is the icon: mouse, keys, head, pad, phone, or battery for anything else.
 export struct Battery { name: string, kind: string, level: int, charging: bool }
@@ -100,6 +100,11 @@ export global App {
     in property <string> call-name: "";
     in property <string> call-time: "";
     in property <string> call-hint: "";
+    in property <string> call-title: "";
+    // Discord is open and waits for the person to connect it.
+    in property <bool> call-ask: false;
+    // A call was left that can be joined again.
+    in property <bool> call-left: false;
     in property <[Person]> people;
     in property <bool> muted: false;
     in property <bool> deafened: false;
@@ -250,6 +255,7 @@ export global App {
     callback decline-call;
     callback leave-call;
     callback join-call;
+    callback connect-calls;
     callback toggle-mute;
     callback toggle-deafen;
     callback ask(string);

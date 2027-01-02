@@ -3,6 +3,9 @@
 use super::*;
 use crate::{bar, win::{battery::Battery as Charge, overlay::Fullscreen, taskbar::{self, Found, Moves, Seen}}};
 
+/// What the notice about hidden widgets is from. A click on it opens their settings.
+pub const HIDDEN: &str = "Taskbar widgets";
+
 #[derive(Default)]
 pub struct Strip {
     /// Where the taskbar is and what is on it, from the last time all of it could be seen.
@@ -27,6 +30,9 @@ pub struct Strip {
     /// The window whose effects from other apps were already taken off.
     cleared: HWND,
     card_cleared: HWND,
+    /// The widgets there is no room for, and the ones the person knows that about. None until it was looked at once.
+    missing: Vec<&'static str>,
+    missed: Option<Vec<&'static str>>,
 }
 
 fn inside(area: RECT, (x, y): (i32, i32)) -> bool {
@@ -124,7 +130,7 @@ impl Nova {
             // The click already put something else in front.
             self.s.borrow_mut().strip.before = None;
             self.open_card("");
-        } else if open && let Some(place) = { let s = self.s.borrow(); s.strip.places.iter().find(|p| card == p.0).copied() } {
+        } else if open && self.card().is_some_and(|c| c.global::<App>().get_card() == card) && let Some(place) = { let s = self.s.borrow(); s.strip.places.iter().find(|p| card == p.0).copied() } {
             self.place_card(place);
         }
         open || ready.is_some_and(|b| inside(b, mouse))
@@ -167,29 +173,47 @@ impl Nova {
             let s = &mut *self.s.borrow_mut();
             let (bar, scale) = (s.strip.found.bar, strip.window().scale_factor());
             s.strip.scale = scale;
-            let own = |x: i32| (x - bar.left) as f32 / scale;
-            let taken: Vec<_> = s.strip.found.taken.iter().map(|(l, r)| (own(*l), own(*r))).collect();
             let on: Vec<_> = bar::ALL.iter().filter(|w| s.data.beta && s.data.widgets.contains(w.0)).collect();
             let sizes: Vec<_> = on.iter().map(|w| (bar::width(w.0, s.strip.batteries, s.data.battery_names), s.data.widgets_at.get(w.0).copied())).collect();
-            let spots = bar::lay(&sizes, &bar::gaps(own(bar.right), &taken));
+            let spots = bar::lay(&sizes, &self.free(&s.strip.found, scale));
             let known = bar.right > bar.left;
             let missing: Vec<&str> = on.iter().zip(&spots).filter(|(_, x)| known && x.is_none()).map(|(w, _)| w.1).collect();
+            if known && (s.strip.missed.is_none() || s.strip.missing != missing) {
+                s.strip.missing = missing.clone();
+                // Not for what is back in a moment, while an app opens or closes.
+                Timer::single_shot(Duration::from_secs(2), || if let Some(n) = nova() { n.tell_missing() });
+            }
             s.strip.places = on.iter().zip(&sizes).zip(&spots).filter_map(|((w, (wide, _)), x)| Some((w.0, (*x)?, *wide))).collect();
-            (s.strip.places.iter().map(|(id, x, wide)| Capsule { id: (*id).into(), x: *x, wide: *wide, held: false }).collect::<Vec<_>>(), missing.join(", "))
+            (s.strip.places.iter().map(|(id, x, wide)| Capsule { id: (*id).into(), x: *x, wide: *wide, held: false, spot: *x }).collect::<Vec<_>>(), missing.join(", "))
         };
         self.app().set_widget_note(if missing.is_empty() { String::new() } else { format!("Your taskbar has no room right now for: {missing}.") }.into());
         self.tell_desk();
         let app = strip.global::<App>();
         let old = app.get_capsules();
-        // Changed in place, so that they glide to where they go.
-        if old.iter().map(|c| c.id).eq(rows.iter().map(|c| c.id.clone())) {
-            for (i, row) in rows.into_iter().enumerate() {
-                if old.row_data(i).as_ref() != Some(&row) {
-                    old.set_row_data(i, row);
-                }
+        // Changed in place, so that they glide to where they go, and only a new one fades in.
+        let Some(old) = old.as_any().downcast_ref::<VecModel<Capsule>>() else { return app.set_capsules(list(rows)) };
+        for i in (0..old.row_count()).rev() {
+            if old.row_data(i).is_some_and(|o| rows.iter().all(|r| r.id != o.id)) {
+                old.remove(i);
             }
-        } else {
-            app.set_capsules(list(rows));
+        }
+        for (i, row) in rows.into_iter().enumerate() {
+            match old.row_data(i) {
+                Some(now) if now == row => {}
+                Some(now) if now.id == row.id => old.set_row_data(i, row),
+                _ => old.insert(i, row),
+            }
+        }
+    }
+
+    /// Says from the notch which widgets were hidden, once for each time. Nothing at the start, or it would say so every day.
+    fn tell_missing(&self) {
+        let s = &mut *self.s.borrow_mut();
+        let known = s.strip.missed.replace(s.strip.missing.clone());
+        let gone: Vec<_> = s.strip.missing.iter().copied().filter(|m| known.as_ref().is_some_and(|k| !k.contains(m))).collect();
+        if !gone.is_empty() {
+            let title = format!("{} {} hidden", gone.join(", "), if gone.len() == 1 { "is" } else { "are" });
+            s.notices.push_back((Instant::now(), notices::Notice { app: HIDDEN.into(), title, text: if gone.len() == 1 { "Your taskbar has no room for it right now" } else { "Your taskbar has no room for them right now" }.into(), ..Default::default() }));
         }
     }
 
@@ -233,33 +257,43 @@ impl Nova {
 
     fn carry(&self) {
         let Some(strip) = self.strip.get() else { return };
-        let (done, id, x) = {
+        let (done, id, x, spot, others) = {
             let s = &mut *self.s.borrow_mut();
             let Some((id, grip)) = s.strip.held.clone() else { return self.carrier.stop() };
             let (bar, scale) = (s.strip.found.bar, strip.window().scale_factor());
             let wide = s.strip.places.iter().find(|p| p.0 == id).map_or(0.0, |p| p.2);
             let x = ((overlay::cursor().0 - bar.left - grip) as f32 / scale).min((bar.right - bar.left) as f32 / scale - wide).max(0.0);
-            (!overlay::pressing() || !s.strip.up, id, x)
+            let others: Vec<_> = s.strip.places.iter().filter(|p| p.0 != id).copied().collect();
+            let (spot, moved) = bar::land(x, wide, &others.iter().map(|o| (o.1, o.2)).collect::<Vec<_>>(), &self.free(&s.strip.found, scale));
+            (!overlay::pressing() || !s.strip.up, id, x, spot, others.iter().map(|o| o.0).zip(moved).collect::<Vec<_>>())
         };
-        let rows = strip.global::<App>().get_capsules();
-        if let Some((i, row)) = rows.iter().enumerate().find(|(_, c)| c.id == id.as_str()) {
-            rows.set_row_data(i, Capsule { x, held: !done, ..row });
-        }
         if done {
             self.carrier.stop();
             {
                 let s = &mut *self.s.borrow_mut();
                 s.strip.held = None;
-                s.data.widgets_at.insert(id.clone(), x);
+                s.data.widgets_at.insert(id, spot);
+                s.data.widgets_at.extend(others.into_iter().map(|(id, x)| (id.to_string(), x)));
+                s.unsaved = Some(Instant::now());
             }
-            self.lay_strip();
-            // Kept where it ended up, which is not under a button it was dropped on.
-            let s = &mut *self.s.borrow_mut();
-            if let Some(place) = s.strip.places.iter().find(|p| p.0 == id) {
-                s.data.widgets_at.insert(id, place.1);
-            }
-            s.unsaved = Some(Instant::now());
+            return self.lay_strip();
         }
+        let rows = strip.global::<App>().get_capsules();
+        for (i, old) in rows.iter().enumerate() {
+            let new = match others.iter().find(|o| old.id == o.0) {
+                Some((_, x)) => Capsule { x: *x, spot: *x, ..old.clone() },
+                None => Capsule { x, spot, held: true, ..old.clone() },
+            };
+            if new != old {
+                rows.set_row_data(i, new);
+            }
+        }
+    }
+
+    /// The parts of the taskbar where a widget can be.
+    fn free(&self, found: &Found, scale: f32) -> Vec<(f32, f32)> {
+        let own = |x: i32| (x - found.bar.left) as f32 / scale;
+        bar::gaps(own(found.bar.right), &found.taken.iter().map(|(l, r)| (own(*l), own(*r))).collect::<Vec<_>>())
     }
 
     // ---- The card above a widget ----
@@ -282,27 +316,49 @@ impl Nova {
         let Some(card) = self.card() else { return };
         self.card_used.set(close.then(Instant::now));
         strip.global::<App>().set_card(if close { "" } else { id }.into());
-        // A closed card keeps what it shows. Drawing in a hidden window can hold everything up for a second.
-        if let (false, Some(place)) = (close, place) {
-            card.global::<App>().set_card(id.into());
-            self.place_card(place);
-            // A taskbar that hides itself stays while it is in front, also when the mouse goes up to the card.
-            if let Some(bar) = taskbar::window().filter(|_| taskbar::hides()) {
-                let front = overlay::in_front();
-                if front != bar {
-                    self.s.borrow_mut().strip.before = Some(front);
-                    overlay::bring_to_front(bar);
-                }
-            }
-        } else {
-            if let Some(hwnd) = overlay::handle(card.window()) {
-                overlay::show(hwnd, false);
-            }
+        let seen = overlay::handle(card.window()).is_some_and(overlay::shown);
+        if close {
+            card.set_open(false);
             let before = self.s.borrow_mut().strip.before.take();
             if let Some(before) = before && taskbar::window() == Some(overlay::in_front()) {
                 overlay::bring_to_front(before);
             }
+            // A closed card keeps what it shows. Drawing in a hidden window can hold everything up for a second.
+            Timer::single_shot(Duration::from_millis(150), || if let Some(n) = nova()
+                && n.strip.get().is_some_and(|s| s.global::<App>().get_card().is_empty())
+                && let Some(hwnd) = n.card().and_then(|c| overlay::handle(c.window())) {
+                overlay::show(hwnd, false);
+            });
+            return;
         }
+        // A taskbar that hides itself stays while it is in front, also when the mouse goes up to the card.
+        if let Some(bar) = taskbar::window().filter(|_| taskbar::hides()) {
+            let front = overlay::in_front();
+            if front != bar {
+                self.s.borrow_mut().strip.before = Some(front);
+                overlay::bring_to_front(bar);
+            }
+        }
+        // From one widget to another, the card fades out there and in here.
+        let other = seen && card.global::<App>().get_card() != id;
+        if other {
+            card.set_open(false);
+        }
+        let id = id.to_string();
+        Timer::single_shot(Duration::from_millis(if other { 140 } else { 0 }), move || if let Some(n) = nova() { n.show_card(&id) });
+    }
+
+    /// Fades the card of this widget in, unless something else was opened by now.
+    fn show_card(&self, id: &str) {
+        let (Some(strip), Some(card)) = (self.strip.get(), self.card()) else { return };
+        let place = { let s = self.s.borrow(); s.strip.places.iter().find(|p| p.0 == id).copied() };
+        let Some(place) = place.filter(|_| strip.global::<App>().get_card() == id) else { return };
+        card.global::<App>().set_card(id.into());
+        self.place_card(place);
+        // It has to be drawn once before it can fade.
+        Timer::single_shot(Duration::from_millis(30), || if let Some(n) = nova() && let (Some(strip), Some(card)) = (n.strip.get(), n.card()) {
+            card.set_open(!strip.global::<App>().get_card().is_empty() && strip.global::<App>().get_card() == card.global::<App>().get_card());
+        });
     }
 
     /// Puts the card above its widget, as tall as what is in it. Also runs while it is open, because that can change.
@@ -310,12 +366,14 @@ impl Nova {
         let (Some(strip), Some(card)) = (self.strip.get(), self.card()) else { return };
         let bar = self.s.borrow().strip.found.bar;
         let scale = strip.window().scale_factor();
-        let (w, h, gap) = ((321.0 * scale) as i32, (card.get_need() * scale) as i32, (10.0 * scale) as i32);
+        let (w, h, gap) = ((321.0 * scale) as i32, ((card.get_need() + 10.0) * scale) as i32, (10.0 * scale) as i32);
         let middle = bar.left + ((x + wide / 2.0) * scale) as i32;
         let left = (middle - w / 2).min(bar.right - w - gap).max(bar.left + gap);
         // A taskbar along the top has its card below it.
         let on_top = self.s.borrow().screens.iter().any(|d| d.area.top == bar.top && d.area.left <= bar.left && bar.left < d.area.right);
-        let top = if on_top { bar.bottom + gap } else { bar.top - gap - h };
+        // The gap belongs to the window, so that the card has room to rise through it.
+        let top = if on_top { bar.bottom } else { bar.top - h };
+        card.set_below(on_top);
         if !card.window().is_visible() {
             card.window().set_position(slint::PhysicalPosition::new(left, top));
             let _ = card.show();
@@ -366,7 +424,7 @@ macro_rules! copy {
 copy! {
     set_time get_time, set_small_cover get_small_cover, set_pills get_pills, set_notice_apps get_notice_apps,
     set_notices_blocked get_notices_blocked, set_in_call get_in_call, set_call_ready get_call_ready, set_call_name get_call_name,
-    set_call_time get_call_time, set_call_hint get_call_hint, set_people get_people, set_muted get_muted, set_deafened get_deafened,
+    set_call_time get_call_time, set_call_hint get_call_hint, set_call_title get_call_title, set_call_ask get_call_ask, set_call_left get_call_left, set_people get_people, set_muted get_muted, set_deafened get_deafened,
     set_jarvis_open get_jarvis_open, set_jarvis_ready get_jarvis_ready, set_jarvis_installed get_jarvis_installed, set_has_song get_has_song,
     set_song get_song, set_artist get_artist, set_has_cover get_has_cover, set_cover get_cover, set_playing get_playing, set_shuffle get_shuffle,
     set_repeat get_repeat, set_song_part get_song_part, set_song_at get_song_at, set_song_length get_song_length, set_lyrics_found get_lyrics_found,

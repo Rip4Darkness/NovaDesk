@@ -50,13 +50,32 @@ pub fn gaps(wide: f32, taken: &[(f32, f32)]) -> Vec<(f32, f32)> {
 /// Finds a place for each widget, given its width and where the person put it. They get the free spot nearest to that.
 /// The ones that were never moved line up in the widest gap. None: no room left for it.
 pub fn lay(widgets: &[(f32, Option<f32>)], gaps: &[(f32, f32)]) -> Vec<Option<f32>> {
+    let near = lay_near(widgets, gaps);
+    let lost = |all: &[Option<f32>]| all.iter().filter(|x| x.is_none()).count();
+    if lost(&near) == 0 {
+        return near;
+    }
+    // The space between them can add up to enough, so close together before one has to go.
+    let mut order: Vec<usize> = (0..widgets.len()).collect();
+    order.sort_by(|a, b| widgets[*a].1.unwrap_or(f32::MAX).total_cmp(&widgets[*b].1.unwrap_or(f32::MAX)));
+    let (mut free, mut close) = (gaps.to_vec(), vec![None; widgets.len()]);
+    for i in order {
+        if let Some(gap) = free.iter_mut().find(|g| g.1 - g.0 > widgets[i].0 - 0.5) {
+            close[i] = Some(gap.0);
+            gap.0 += widgets[i].0 + BETWEEN;
+        }
+    }
+    if lost(&close) < lost(&near) { close } else { near }
+}
+
+fn lay_near(widgets: &[(f32, Option<f32>)], gaps: &[(f32, f32)]) -> Vec<Option<f32>> {
     let mut free = gaps.to_vec();
     let start = gaps.iter().max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0))).map_or(0.0, |g| g.0);
     let mut out = vec![None; widgets.len()];
     let placed = (0..widgets.len()).filter(|i| widgets[*i].1.is_some());
     for i in placed.chain((0..widgets.len()).filter(|i| widgets[*i].1.is_none())) {
         let (wide, want) = (widgets[i].0, widgets[i].1.unwrap_or(start));
-        let near = free.iter().enumerate().filter(|(_, g)| g.1 - g.0 >= wide).map(|(at, g)| (at, want.clamp(g.0, g.1 - wide)))
+        let near = free.iter().enumerate().filter(|(_, g)| g.1 - g.0 > wide - 0.5).map(|(at, g)| (at, want.clamp(g.0, (g.1 - wide).max(g.0))))
             .min_by(|a, b| (a.1 - want).abs().total_cmp(&(b.1 - want).abs()));
         if let Some((at, x)) = near {
             let gap = free.remove(at);
@@ -65,6 +84,45 @@ pub fn lay(widgets: &[(f32, Option<f32>)], gaps: &[(f32, f32)]) -> Vec<Option<f3
         }
     }
     out
+}
+
+/// Where a widget lands if it is let go at `x`, and where the others go to make room for it. Each of them is a left edge
+/// and a width. They only move if they are in the way, and pass to the other side once its middle has gone past theirs.
+pub fn land(x: f32, wide: f32, others: &[(f32, f32)], gaps: &[(f32, f32)]) -> (f32, Vec<f32>) {
+    let middle = |(x, wide): (f32, f32)| x + wide / 2.0;
+    let best = gaps.iter().filter_map(|gap| {
+        let mut here: Vec<usize> = (0..others.len()).filter(|i| (gap.0..gap.1).contains(&middle(others[*i]))).collect();
+        here.sort_by(|a, b| others[*a].0.total_cmp(&others[*b].0));
+        let after = here.iter().position(|i| middle(others[*i]) > middle((x, wide))).unwrap_or(here.len());
+        let room = |some: &[usize]| some.iter().map(|i| others[*i].1 + BETWEEN).sum::<f32>();
+        let (least, most) = (gap.0 + room(&here[..after]), gap.1 - wide - room(&here[after..]));
+        (most > least - 0.5).then(|| (x.clamp(least, most.max(least)), *gap, here, after))
+    }).min_by(|a, b| (a.0 - x).abs().total_cmp(&(b.0 - x).abs()));
+    let mut out: Vec<f32> = others.iter().map(|o| o.0).collect();
+    let Some((spot, gap, here, after)) = best else { return (x, out) };
+    let (left, right) = here.split_at(after);
+    let mut edge = spot - BETWEEN;
+    for i in left.iter().rev() {
+        out[*i] = out[*i].min(edge - others[*i].1);
+        edge = out[*i] - BETWEEN;
+    }
+    // Pushed against the end of the gap, they close up instead.
+    let mut edge = gap.0;
+    for i in left {
+        out[*i] = out[*i].max(edge);
+        edge = out[*i] + others[*i].1 + BETWEEN;
+    }
+    let mut edge = spot + wide + BETWEEN;
+    for i in right {
+        out[*i] = out[*i].max(edge);
+        edge = out[*i] + others[*i].1 + BETWEEN;
+    }
+    let mut edge = gap.1;
+    for i in right.iter().rev() {
+        out[*i] = out[*i].min(edge - others[*i].1);
+        edge = out[*i] - BETWEEN;
+    }
+    (spot, out)
 }
 
 /// "296 GB", or "1.2 TB".
@@ -107,6 +165,41 @@ mod tests {
     fn widgets_line_up_and_the_last_ones_are_left_out() {
         assert_eq!(lay(&[(200.0, None), (88.0, None)], &centred()), [Some(6.0), Some(212.0)]);
         assert_eq!(lay(&[(600.0, None), (200.0, None), (100.0, None)], &centred()), [Some(6.0), Some(1279.0), None]);
+    }
+
+    #[test]
+    fn widgets_close_up_before_one_is_left_out() {
+        let gap = [(0.0, 200.0)];
+        // 60 on either side is no use to one of 80, but together there is enough.
+        assert_eq!(lay(&[(70.0, Some(65.0)), (80.0, None)], &gap), [Some(0.0), Some(76.0)]);
+        assert_eq!(lay(&[(70.0, Some(65.0)), (150.0, None)], &gap), [Some(65.0), None]);
+    }
+
+    #[test]
+    fn others_make_room_for_the_one_being_dragged() {
+        let gap = [(0.0, 306.0)];
+        // Far from it, nothing moves.
+        assert_eq!(land(200.0, 50.0, &[(20.0, 50.0)], &gap), (200.0, vec![20.0]));
+        // In front of its middle it goes right, past its middle it goes left.
+        assert_eq!(land(80.0, 50.0, &[(100.0, 50.0)], &gap), (80.0, vec![136.0]));
+        assert_eq!(land(110.0, 50.0, &[(100.0, 50.0)], &gap), (110.0, vec![54.0]));
+        // One that is pushed pushes the next one.
+        assert_eq!(land(80.0, 50.0, &[(100.0, 50.0), (160.0, 50.0)], &gap), (80.0, vec![136.0, 192.0]));
+        // Against the end, all of them still fit.
+        assert_eq!(land(240.0, 50.0, &[(250.0, 50.0)], &gap), (200.0, vec![256.0]));
+        assert_eq!(land(5.0, 50.0, &[(0.0, 50.0)], &gap), (56.0, vec![0.0]));
+        // Over the buttons it lands beside them, and never in a gap that has no room for it.
+        assert_eq!(land(700.0, 88.0, &[], &centred()), (543.0, vec![]));
+        assert_eq!(land(40.0, 50.0, &[(6.0, 90.0)], &[(0.0, 100.0), (200.0, 300.0)]), (200.0, vec![6.0]));
+    }
+
+    #[test]
+    fn what_was_shown_while_dragging_is_what_it_becomes() {
+        let (spot, others) = land(150.3, 88.0, &[(6.0, 88.1), (100.1, 88.0), (194.2, 123.0)], &centred());
+        let all = [(88.1, Some(others[0])), (88.0, Some(others[1])), (88.0, Some(spot)), (123.0, Some(others[2]))];
+        for (now, then) in lay(&all, &centred()).iter().zip(all) {
+            assert!((now.unwrap() - then.1.unwrap()).abs() < 0.01);
+        }
     }
 
     #[test]

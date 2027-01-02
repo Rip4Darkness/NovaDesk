@@ -16,6 +16,14 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-02 · Claude (cloud) · Discord and motion
+
+- On `dev/v1.0.0` and `beta`. The Discord connection is built and passes against a stand-in Discord, but hasn't met the real one. Details in the archive.
+- The owner made the application at Discord (Public Client on, redirect `http://127.0.0.1/callback`, which has to match exactly). Its number is in `src/discord.rs` and isn't a secret. A client secret must never be needed.
+- To find out on the owner's PC: whether the permission window comes up, whether the owner has to be on their own tester list, and whether Nova Desk locks Discord's own mute button, as Discord's documents warn. `discord.log` has the last refusal.
+- Also new: taskbar cards fade, dragged taskbar widgets show where they land, and the notch says when a widget has no room.
+- Discord's developer terms require a privacy policy, linked in its portal and easy to reach in the app, before anyone but the owner connects. Next: draft it from what the app does, the owner reads it, then it goes on the site and a link beside Connect. Terms of service aren't required.
+
 ### 2027-01-01 · Claude (cloud) · Less memory
 
 - On `dev/v1.0.0` and `beta`. Owner: 50 to 100 MB with everything open, 2 to 15 MB with only the notch.

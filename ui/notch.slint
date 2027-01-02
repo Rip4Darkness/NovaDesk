@@ -18,6 +18,14 @@ component Sign inherits Rectangle {
     }
 }
 
+// Something new in the small notch fades in while the notch grows for it.
+component Came inherits HorizontalLayout {
+    property <bool> here;
+    init => { here = true; }
+    opacity: here ? 1 : 0;
+    animate opacity { duration: 320ms; easing: Theme.settle; }
+}
+
 component Face inherits Rectangle {
     in property <Person> who;
     in property <length> size: 64px;
@@ -42,7 +50,7 @@ component Face inherits Rectangle {
             text: root.who.initial; color: #14161a; font-size: root.letters; font-weight: 600;
             width: 100%; height: 100%; horizontal-alignment: center; vertical-alignment: center;
         }
-        if root.who.has-face: Image { source: root.who.face; width: 100%; height: 100%; image-fit: cover; }
+        if root.who.has-face: Image { source: root.size < 30px ? root.who.small : root.who.face; width: 100%; height: 100%; image-fit: cover; }
     }
     if root.who.muted || root.who.deafened: Sign {
         size: root.size < 30px ? 12px : 24px; x: root.size - self.size + 4px; y: root.size - self.size + 4px;
@@ -131,23 +139,23 @@ component Rest inherits Press {
         width: self.preferred-width;
         height: 100%;
         spacing: 10px;
-        if App.singing: HorizontalLayout {
+        if App.singing: Came {
             spacing: 8px;
             if App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; clip: true; Image { source: App.small-cover; width: 100%; height: 100%; image-fit: cover; } } }
             if !App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; background: Theme.fill; Icon { source: @image-url("icons/music.svg"); size: 13px; box: 22px; ink: Theme.sub; } } }
             SungLine { width: 200px; }
         }
-        if App.timer-on: HorizontalLayout {
+        if App.timer-on: Came {
             spacing: 5px; width: 62px;
             VerticalLayout { alignment: center; Icon { width: 15px; height: 15px; source: @image-url("icons/focus.svg"); size: 15px; ink: Theme.accent; } }
             Txt { height: 100%; text: App.clock[0] + "" + App.clock[1] + ":" + App.clock[2] + App.clock[3]; font-size: 14px; font-weight: 600; }
         }
-        if App.in-call: HorizontalLayout {
+        if App.in-call: Came {
             spacing: 7px;
             for person in App.people: VerticalLayout { alignment: center; Face { who: person; size: 18px; letters: 10px; halo: 2px; } }
         }
-        if App.muted || App.deafened: VerticalLayout { alignment: center; Off { icon: @image-url("icons/mic.svg"); } }
-        if App.deafened: VerticalLayout { alignment: center; Off { icon: @image-url("icons/head.svg"); } }
+        if App.muted || App.deafened: Came { VerticalLayout { alignment: center; Off { icon: @image-url("icons/mic.svg"); } } }
+        if App.deafened: Came { VerticalLayout { alignment: center; Off { icon: @image-url("icons/head.svg"); } } }
         VerticalLayout { alignment: center; Mark { } }
     }
 }
@@ -352,7 +360,7 @@ component DropPage inherits Rectangle {
 }
 
 component CallPage inherits Enter {
-    if App.in-call: Rectangle {
+    if App.in-call: Enter {
         for person[i] in App.people: Rectangle {
             x: i * 112px; y: 8px; width: 104px; height: 96px;
             visible: i < 4;
@@ -360,15 +368,17 @@ component CallPage inherits Enter {
             Txt { y: 76px; width: 100%; height: 18px; horizontal-alignment: center; text: person.name; font-size: 14px; overflow: elide; opacity: person.speaking ? 1 : 0.72; animate opacity { duration: Theme.fade; } }
         }
         Txt { x: parent.width - self.width; y: 26px; text: App.call-time; font-size: 26px; font-weight: 300; }
-        Txt { x: parent.width - self.width; y: 60px; text: App.call-name; font-size: 14px; quiet: true; }
+        Txt { x: parent.width - self.width; y: 60px; width: min(self.preferred-width, parent.width - min(4, App.people.length) * 112px - 8px); text: App.call-name; font-size: 14px; quiet: true; overflow: elide; }
+        if App.people.length == 0: Txt { x: 0; y: 32px; text: "Nobody else is here yet"; font-size: 17px; font-weight: 600; }
         CrossButton { x: 0; y: 120px; icon: @image-url("icons/mic.svg"); on: App.muted || App.deafened; label: self.on ? "Unmute" : "Mute"; clicked => { App.toggle-mute(); } }
         CrossButton { x: 56px; y: 120px; icon: @image-url("icons/head.svg"); on: App.deafened; label: self.on ? "Undeafen" : "Deafen"; clicked => { App.toggle-deafen(); } }
         RoundButton { x: parent.width - 44px; y: 120px; label: "Leave call"; icon: @image-url("icons/hangup.svg"); fill: Theme.leave; ink: Theme.leave-ink; clicked => { App.leave-call(); } }
     }
-    if !App.in-call: Rectangle {
-        Txt { x: 0; y: 24px; text: App.call-ready ? "You are not in a call" : "Discord is not connected"; font-size: 17px; font-weight: 600; }
+    if !App.in-call: Enter {
+        Txt { x: 0; y: 24px; text: App.call-title; font-size: 17px; font-weight: 600; }
         Txt { x: 0; y: 50px; width: 400px; text: App.call-hint; quiet: true; overflow: elide; }
-        if App.call-ready: TextButton { x: parent.width - self.width; y: 26px; primary: true; text: "Join"; clicked => { App.join-call(); } }
+        if App.call-ask: TextButton { x: parent.width - self.width; y: 26px; primary: true; text: "Connect"; clicked => { App.connect-calls(); } }
+        if App.call-ready && App.call-left: TextButton { x: parent.width - self.width; y: 26px; primary: true; text: "Rejoin"; clicked => { App.join-call(); } }
     }
 }
 

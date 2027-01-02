@@ -92,6 +92,9 @@ impl Nova {
             }
         }
         self.watch_film(open);
+        if open && self.app().get_notice().app == strip::HIDDEN && let Some(n) = nova() {
+            n.show_panel("widgets");
+        }
         if open || !self.next_notice() {
             self.go("rest");
         }

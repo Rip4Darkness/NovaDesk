@@ -10,6 +10,8 @@ mod brands;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod convert;
 mod demo;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod discord;
 mod focus;
 mod gauge;
 mod keys;

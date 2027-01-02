@@ -63,6 +63,17 @@ export component Card inherits Rectangle {
     VerticalLayout { @children }
 }
 
+// Opens up between its neighbours and closes again, instead of being there from one moment to the next.
+component Reveal inherits Rectangle {
+    in property <bool> open;
+    in property <length> gap;
+    property <float> part: open ? 1 : 0;
+    animate part { duration: 280ms; easing: Theme.settle; }
+    clip: true; opacity: part; visible: part > 0;
+    height: (inside.preferred-height + gap) * part;
+    inside := VerticalLayout { y: root.gap; height: self.preferred-height; @children }
+}
+
 // The line between two rows starts where their text does.
 component Divider inherits Rectangle {
     in property <length> lead: 16px;
@@ -225,24 +236,24 @@ component AlertsPanel inherits VerticalLayout {
     VerticalLayout {
         spacing: 8px;
         Txt { text: "Windows notifications"; font-size: 13px; font-weight: 600; quiet: true; }
-        Card {
+        VerticalLayout { Card {
             Row {
                 first: true; height: 64px; room: 330px;
                 title: Settings.notices == 0 ? "Left to Windows" : "From the notch";
                 detail: Settings.notices == 0 ? "They show up as usual" : Settings.notices == 1 ? "Every app" : "Only the apps you pick";
                 Segment { x: parent.width - self.width - 16px; y: 14px; cell: 92px; options: ["Windows", "All apps", "I pick"]; index: Settings.notices; picked(i) => { Settings.notices = i; App.settings-changed(); } }
             }
-            if Settings.notices > 0 && App.notices-blocked: Row {
+            Reveal { open: Settings.notices > 0 && App.notices-blocked; Row {
                 height: 64px; room: 130px; title: "Windows is blocking this"; detail: "Let desktop apps access your notifications";
                 SmallButton { x: parent.width - self.width - 16px; y: 16px; text: "Settings"; label: "Open Windows' notification access settings"; clicked => { App.allow-notices(); } }
-            }
-            if Settings.notices > 0 && !App.notices-blocked: SlideLine { title: "Show each for"; shown: Settings.note-stay == 1 ? "1 second" : Settings.note-stay + " seconds"; min: 1; max: 30; step: 0.5; value: Settings.note-stay; moved(v) => { Settings.note-stay = v; App.settings-changed(); } }
-            if Settings.notices > 0 && !App.notices-blocked: Row {
+            } }
+            Reveal { open: Settings.notices > 0 && !App.notices-blocked; SlideLine { title: "Show each for"; shown: Settings.note-stay == 1 ? "1 second" : Settings.note-stay + " seconds"; min: 1; max: 30; step: 0.5; value: Settings.note-stay; moved(v) => { Settings.note-stay = v; App.settings-changed(); } }
+            Row {
                 height: 56px; title: "Try it"; detail: "Click one to open its app";
                 SmallButton { x: parent.width - self.width - 16px; y: 12px; text: "Preview"; label: "Preview a notification"; clicked => { App.preview("note"); } }
-            }
+            } }
         }
-        if Settings.notices == 2: Card {
+        Reveal { open: Settings.notices == 2; gap: 8px; Card {
             for app[i] in App.notice-apps: FlipRow {
                 first: i == 0; lead: 52px; title: app.name; detail: app.on ? "Comes out of the notch" : "Left to Windows"; on: app.on;
                 clicked => { App.switch-notice-app(app.id); }
@@ -250,7 +261,7 @@ component AlertsPanel inherits VerticalLayout {
                 if !app.has-icon: Rectangle { x: 16px; y: (parent.height - 24px) / 2; width: 24px; height: 24px; border-radius: 7px; background: app.tint; Text { text: app.initial; color: #14161a; font-size: 13px; font-weight: 600; } }
             }
             if App.notice-apps.length == 0: Row { first: true; title: "Nothing here yet"; detail: "Apps show up once they have sent a notification"; }
-        }
+        } } }
     }
     VerticalLayout {
         spacing: 8px;
@@ -264,17 +275,19 @@ component WidgetsPanel inherits VerticalLayout {
     Card {
         FlipRow { first: true; title: "Taskbar widgets are in beta"; detail: "Turning this on also brings beta builds"; on: Settings.beta; clicked => { Settings.beta = !Settings.beta; App.settings-changed(); } }
     }
-    if Settings.beta: VerticalLayout {
+    Reveal { open: Settings.beta; VerticalLayout { spacing: 16px;
+    VerticalLayout {
         spacing: 8px;
         Txt { text: "Pin them to the free space on your taskbar"; font-size: 13px; font-weight: 600; quiet: true; }
         Card { for widget[i] in App.widgets: FlipRow { first: i == 0; title: widget.name; detail: widget.detail; on: widget.on; clicked => { App.switch-widget(widget.id); } } }
     }
-    if Settings.beta: Card {
+    Card {
         FlipRow { first: true; title: "Lock in place"; detail: "Off: drag a widget to move it along the taskbar"; on: Settings.widgets-locked; clicked => { Settings.widgets-locked = !Settings.widgets-locked; App.settings-changed(); } }
         FlipRow { title: "Names beside batteries"; detail: "Off: only an icon and the level"; on: Settings.battery-names; clicked => { Settings.battery-names = !Settings.battery-names; App.settings-changed(); } }
         Row { title: "Positions"; detail: "Line them all up again"; SmallButton { x: parent.width - self.width - 16px; y: 12px; text: "Reset"; label: "Reset positions"; clicked => { App.reset-widgets(); } } }
     }
-    if Settings.beta: Txt { text: App.widget-note; font-size: 13px; quiet: true; wrap: word-wrap; visible: App.widget-note != ""; }
+    Txt { text: App.widget-note; font-size: 13px; quiet: true; wrap: word-wrap; opacity: App.widget-note != "" ? 1 : 0; animate opacity { duration: Theme.fade; } }
+    } }
 }
 
 component Keycap inherits Rectangle {
@@ -299,7 +312,7 @@ component KeyRow inherits Press {
         animate opacity { duration: Theme.fade; }
         for cap in root.bind.caps: Keycap { text: cap; }
     }
-    if root.bind.changed: SmallButton { x: caps.x - self.width - 10px; text: "Reset"; label: "Reset " + root.bind.name; background: transparent; tint: Theme.sub; clicked => { App.reset-bind(root.bind.id); } }
+    SmallButton { opacity: root.bind.changed ? 1 : 0; visible: self.opacity > 0; animate opacity { duration: Theme.fade; } x: caps.x - self.width - 10px; text: "Reset"; label: "Reset " + root.bind.name; background: transparent; tint: Theme.sub; clicked => { App.reset-bind(root.bind.id); } }
     Press {
         x: parent.width - self.width - 16px; y: 14px; width: 46px; height: 26px; glows: false; sinks: false;
         label: root.bind.name + " shortcut"; checkable: true; checked: root.bind.on;
@@ -457,9 +470,11 @@ component LinksPanel inherits VerticalLayout {
         }
         FlipRow {
             height: 68px; lead: 66px; title: "Discord"; on: Settings.discord;
-            detail: !Settings.discord ? "Off. Calls and messages are hidden" : App.call-ready ? "Connected. Calls, mute and messages" : App.call-hint;
+            room: App.call-ask && Settings.discord ? 190px : 90px;
+            detail: !Settings.discord ? "Off. Calls are hidden" : App.call-ready ? "Connected. Who is in your call, mute, deafen and leave" : App.call-ask ? App.call-hint : App.call-title;
             clicked => { Settings.discord = !Settings.discord; App.settings-changed(); }
             Tile { x: 16px; y: 17px; background: #5865f2; icon: @image-url("icons/discord.svg"); }
+            if App.call-ask && Settings.discord: SmallButton { x: parent.width - self.width - 84px; y: 18px; primary: true; text: "Connect"; clicked => { App.connect-calls(); } }
         }
         FlipRow {
             height: 68px; lead: 66px; title: "Steam"; on: Settings.steam;

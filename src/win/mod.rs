@@ -4,6 +4,7 @@ pub mod battery;
 pub mod convert;
 pub mod desktop;
 pub mod devices;
+pub mod discord;
 pub mod keys;
 pub mod looks;
 pub mod media;

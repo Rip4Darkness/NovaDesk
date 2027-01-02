@@ -8,14 +8,14 @@ mod home;
 mod alerts;
 #[path = "film.rs"]
 mod film;
-use crate::{convert, gauge, shrink, pills::{self, Seen}, spot,
+use crate::{convert, discord::{Call, SHOWN, State as Link}, gauge, shrink, pills::{self, Seen}, spot,
     focus::Focus,
     lyrics::{self, Line},
     steam::Installed,
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data, THEMES},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, devices::{self, Devices}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
+    win::{Pixels, desktop, devices::{self, Devices}, discord::{self, Discord}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta, Timelike};
@@ -23,7 +23,7 @@ use slint::{
     CloseRequestResponse, Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
     winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, MouseButton, WindowEvent}, platform::windows::{CornerPreference, WindowAttributesExtWindows}}},
 };
-use std::{cell::{Cell, OnceCell, RefCell}, collections::VecDeque, fs, path::{Path, PathBuf}, rc::Rc, sync::mpsc::Sender, time::{Duration, Instant}};
+use std::{cell::{Cell, OnceCell, RefCell}, collections::{HashMap, VecDeque}, fs, path::{Path, PathBuf}, rc::Rc, sync::mpsc::Sender, time::{Duration, Instant}};
 use windows::Win32::{Foundation::{HWND, RECT}, System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize}};
 
 /// The size of the see-through window the notch moves around in.
@@ -54,6 +54,7 @@ struct Nova {
     ask: Sender<Ask>,
     keys: Option<Keys>,
     sounds: Sounds,
+    discord: Discord,
     notices: Notices,
     devices: Devices,
     mover: Timer,
@@ -106,6 +107,10 @@ struct State {
     last_wall: std::time::SystemTime,
     last_slow: Instant,
     unsaved: Option<Instant>,
+    /// The Discord call, and since when.
+    call: Option<(Call, Instant)>,
+    /// Pictures of people in calls by their id, large and small, and the name of each picture.
+    faces: HashMap<String, (String, Image, Image)>,
     pill_ends: Option<Instant>,
     /// Files held over the notch, and the ones that were let go there.
     hovering: Vec<PathBuf>,
@@ -322,6 +327,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
             devices::Heard::Device(device) => n.saw(Seen::Device(device)),
             devices::Heard::Batteries(found) => if n.strip.get().is_some() { n.show_batteries(found) },
         })),
+        discord: Discord::listen(|news| on_ui(|n| n.heard_discord(news))),
         singer: Timer::default(),
         filmer: Timer::default(),
         mover: Timer::default(),
@@ -330,7 +336,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             inside: false, escapes: false, down: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None, notices: VecDeque::new(), notice: None, notifiers: Vec::new(), film: Default::default(), arrived: VecDeque::new(), arrival: 0,
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, call: None, faces: HashMap::new(), pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None, notices: VecDeque::new(), notice: None, notifiers: Vec::new(), film: Default::default(), arrived: VecDeque::new(), arrival: 0,
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -351,7 +357,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
     app.set_notes(plain(NOTES).into());
     app.set_update_text("Nova Desk is up to date".into());
     app.set_installed_in(std::env::current_exe().ok().and_then(|e| Some(e.parent()?.display().to_string())).unwrap_or_default().into());
-    app.set_call_hint("Calls and messages are coming in a later build".into());
+    n.heard_discord(discord::News::State(Link::Closed));
     app.set_apps_loading(true);
     app.set_welcome(first);
     n._tray.show()?;
@@ -411,6 +417,7 @@ impl Nova {
     /// Puts the saved settings into both windows and into Windows itself.
     fn apply(&self) {
         let data = self.s.borrow().data.clone();
+        self.discord.ask(discord::Ask::On(data.discord));
         let (desk, card) = (self.desk(), self.card());
         for set in [self.notch.global::<Settings>()].into_iter().chain(desk.as_ref().map(|w| w.global())).chain(self.strip.get().map(|w| w.global())).chain(card.as_ref().map(|w| w.global())) {
             set.set_show(data.show);
@@ -788,6 +795,9 @@ impl Nova {
         }
         if view == "drop" && app.get_drop_step() == 0 {
             app.set_drop_over(self.target());
+        }
+        if view == "discord" && let Some(time) = self.s.borrow().call.as_ref().map(|c| minutes(c.1.elapsed())) && app.get_call_time() != time {
+            app.set_call_time(time);
         }
         self.film_time();
         self.run_timer(now);
@@ -1474,6 +1484,83 @@ impl Nova {
         app.set_lyrics_found(!s.words.is_empty());
     }
 
+    // ---- Discord ----
+
+    fn heard_discord(&self, news: discord::News) {
+        match news {
+            discord::News::State(state) => {
+                let (title, hint) = match &state {
+                    Link::Closed => ("Discord isn't open", "Calls show up here once it is"),
+                    Link::Ask(why) => ("Connect Discord", if why.is_empty() { "See your calls, and mute or leave from here" } else { why }),
+                    Link::Waiting => ("Say yes in Discord", "It asks whether Nova Desk may see your calls"),
+                    Link::In => ("You are not in a call", "Join one in Discord and it shows up here"),
+                    Link::Lost => ("Reconnecting to Discord", "This can take half a minute"),
+                };
+                self.each(|a| {
+                    a.set_call_title(title.into());
+                    a.set_call_hint(hint.into());
+                    a.set_call_ready(state == Link::In);
+                    a.set_call_ask(matches!(state, Link::Ask(_)));
+                    a.set_call_left(false);
+                });
+            }
+            discord::News::Call(call, muted, deafened) => {
+                {
+                    let s = &mut *self.s.borrow_mut();
+                    let since = s.call.take().zip(call.as_ref()).filter(|(old, new)| old.0.id == new.id).map(|(old, _)| old.1);
+                    s.call = call.map(|c| (c, since.unwrap_or_else(Instant::now)));
+                }
+                let here = self.s.borrow().call.as_ref().map(|(c, since)| {
+                    let more = if c.members.len() > SHOWN { format!("{}, {} people", c.name, c.members.len() + 1) } else { c.name.clone() };
+                    (more, minutes(since.elapsed()))
+                });
+                self.each(|a| {
+                    if let Some((name, time)) = &here {
+                        a.set_call_name(name.into());
+                        a.set_call_time(time.clone());
+                        a.set_call_left(true);
+                    }
+                    a.set_in_call(here.is_some());
+                    a.set_muted(here.is_some() && muted);
+                    a.set_deafened(here.is_some() && deafened);
+                });
+                self.show_people();
+            }
+            discord::News::Face(id, name, pixels) => {
+                if pixels.is_some() {
+                    let scale = self.notch.window().scale_factor();
+                    let [large, small] = [64.0, 18.0].map(|size| sharp(&pixels, (size * scale, size * scale), true).1);
+                    self.s.borrow_mut().faces.insert(id, (name, large, small));
+                    self.show_people();
+                }
+            }
+        }
+    }
+
+    /// Changes only the faces that are different, so that the others don't start over.
+    fn show_people(&self) {
+        let s = self.s.borrow();
+        let now: Vec<Person> = s.call.iter().flat_map(|c| c.0.members.iter().take(SHOWN)).map(|m| {
+            let face = s.faces.get(&m.id).filter(|f| Some(&f.0) == m.avatar.as_ref());
+            Person {
+                name: m.name.as_str().into(), initial: initial(&m.name), tint: tint(&m.name), speaking: m.speaking, muted: m.muted, deafened: m.deafened,
+                has_face: face.is_some(), face: face.map(|f| f.1.clone()).unwrap_or_default(), small: face.map(|f| f.2.clone()).unwrap_or_default(),
+            }
+        }).collect();
+        drop(s);
+        let old = self.app().get_people();
+        if old.row_count() != now.len() || now.is_empty() {
+            let rows = list(now);
+            self.each(|a| a.set_people(rows.clone()));
+            return;
+        }
+        for (i, person) in now.into_iter().enumerate() {
+            if old.row_data(i).as_ref() != Some(&person) {
+                old.set_row_data(i, person);
+            }
+        }
+    }
+
     // ---- News from the worker ----
 
     fn hear(&self, news: News) {
@@ -1882,6 +1969,11 @@ impl Nova {
                 }
             };
             on_open_view => |n, page| { n.open_card(""); if page.is_empty() { n.open() } else { n.go(&page) } };
+            on_connect_calls => |n| n.discord.ask(discord::Ask::Connect);
+            on_toggle_mute => |n| n.discord.ask(discord::Ask::Mute);
+            on_toggle_deafen => |n| n.discord.ask(discord::Ask::Deafen);
+            on_leave_call => |n| n.discord.ask(discord::Ask::Leave);
+            on_join_call => |n| n.discord.ask(discord::Ask::Rejoin);
             on_answer_call => |n| n.go("rest");
             on_decline_call => |n| n.go("rest");
             on_play_pause => |n| { let on = !n.app().get_playing(); n.each(|a| a.set_playing(on)); order(&n, Order::PlayPause) };

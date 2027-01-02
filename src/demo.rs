@@ -18,6 +18,7 @@ fn fill(app: &App) {
         deafened: state.contains("deafened"),
         has_face: false,
         face: Image::default(),
+        small: Image::default(),
     };
     app.set_time("9:12 PM".into());
     app.set_people(list(vec![person("Maya", 0x5b8def, "speaking"), person("Leo", 0xe08a4f, "muted"), person("Sam", 0x58b57a, "deafened")]));
@@ -30,6 +31,8 @@ fn fill(app: &App) {
     app.set_call_name("General".into());
     app.set_call_time("12:04".into());
     app.set_call_ready(true);
+    app.set_call_title("You are not in a call".into());
+    app.set_call_hint("Join one in Discord and it shows up here".into());
     app.set_caller("Maya".into());
     app.set_caller_initial("M".into());
     app.set_notice(Notice { initial: "C".into(), tint: Color::from_argb_encoded(0xff58b57a), app: "Chat".into(), title: "Maya".into(), text: "you on tonight? we need one more for the squad and Leo is asleep again".into(), ..Default::default() });
@@ -195,6 +198,13 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_jarvis_ready(!has("noplugin"));
             app.set_jarvis_installed(!has("nojarvis"));
             app.set_in_call(has("call"));
+            if has("alone") { app.set_people(ModelRc::default()); }
+            if has("connect") {
+                app.set_call_ready(false);
+                app.set_call_ask(true);
+                app.set_call_title("Connect Discord".into());
+                app.set_call_hint("See your calls, and mute or leave from here".into());
+            }
             app.set_rec_step(number("rec").unwrap_or(0));
             app.set_rec_what(number("what").unwrap_or(0));
             app.set_rec_time("1:24".into());
@@ -214,6 +224,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_deafened(has("deafened"));
         }
         for settings in [n.global::<Settings>(), d.global::<Settings>(), st.global(), ca.global()] {
+            settings.set_beta(has("beta"));
             settings.set_battery_names(has("names"));
             settings.set_lyrics(has("lyrics") || has("nowords"));
             settings.set_notices(number("notices").unwrap_or(0));
@@ -229,10 +240,19 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             // Every widget on a made-up taskbar with its buttons in the middle.
             let wide: Vec<_> = bar::ALL.iter().map(|w| (bar::width(w.0, 3, has("names")), None)).collect();
             let spots = bar::lay(&wide, &bar::gaps(1920.0, &[(900.0, 1100.0), (1502.0, 1920.0)]));
-            st.global::<App>().set_capsules(list(bar::ALL.iter().zip(&wide).zip(spots).filter_map(|((w, (wide, _)), x)| Some(Capsule { id: w.0.into(), x: x?, wide: *wide, held: false })).collect()));
+            let mut all: Vec<_> = bar::ALL.iter().zip(&wide).zip(spots).filter_map(|((w, (wide, _)), x)| Some(Capsule { id: w.0.into(), x: x?, wide: *wide, held: false, spot: x? })).collect();
+            if let Some(x) = number("drag") {
+                // The first one is held here.
+                let gaps = bar::gaps(1920.0, &[(900.0, 1100.0), (1502.0, 1920.0)]);
+                let (spot, moved) = bar::land(x as f32, all[0].wide, &all[1..].iter().map(|c| (c.x, c.wide)).collect::<Vec<_>>(), &gaps);
+                (all[0].x, all[0].spot, all[0].held) = (x as f32, spot, true);
+                all[1..].iter_mut().zip(moved).for_each(|(c, x)| c.x = x);
+            }
+            st.global::<App>().set_capsules(list(all));
         } else if window == "card" {
             ca.global::<App>().set_card(what);
-            ca.window().set_size(slint::LogicalSize::new(321.0, ca.get_need()));
+            ca.window().set_size(slint::LogicalSize::new(321.0, ca.get_need() + 10.0));
+            ca.set_open(true);
         } else if window == "desk" { d.global::<App>().set_panel(what) } else { n.global::<App>().set_view(what) }
         posed = true;
     });

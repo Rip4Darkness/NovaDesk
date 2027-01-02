@@ -17,10 +17,21 @@ component Pinned inherits Press {
     in property <Capsule> state;
     in property <length> room;
     label: state.id == "cpu" ? "Processor" : state.id == "ram" ? "Memory" : state.id == "gpu" ? "Graphics card" : state.id == "disk" ? "Storage" : state.id == "timer" ? "Focus timer" : state.id == "todo" ? "To-do" : state.id == "battery" ? "Batteries" : "Music";
-    x: state.x * 1px; width: state.wide * 1px; height: min(36px, room - 8px); y: (room - self.height) / 2;
+    // A dragged one is drawn twice: unseen in its own place, and once above all the others.
+    in property <bool> unseen;
+    property <bool> here;
+    init => { here = true; }
+    property <float> shown: here ? 1 : 0;
+    property <length> lift: here && state.held ? 4px : 0px;
+    animate shown { duration: 240ms; easing: Theme.settle; }
+    animate lift { duration: 200ms; easing: Theme.settle; }
+    opacity: unseen ? 0 : state.held ? 1 : shown;
+    x: state.x * 1px; width: state.wide * 1px; height: min(36px, room - 8px); y: (room - self.height) / 2 - lift;
+    drop-shadow-color: #00000080; drop-shadow-blur: lift * 2.5; drop-shadow-offset-y: lift;
     animate x { duration: state.held ? 0ms : 260ms; easing: Theme.settle; }
     animate width { duration: 260ms; easing: Theme.settle; }
-    background: Theme.top.with-alpha(0.62);
+    background: state.held ? Theme.solid : Theme.top.with-alpha(0.62);
+    animate background { duration: 200ms; }
     border-width: 1px; border-color: App.card == state.id ? Theme.hue(state.id).with-alpha(0.7) : Theme.line;
     clip: true;
     drags: !Settings.widgets-locked;
@@ -88,9 +99,16 @@ export component StripWindow inherits Window {
     changed turning => { Theme.blend = clamp(1 - (Theme.turn - turning), 0, 1); }
     Rectangle {
         y: App.bar-slid; height: root.height;
-        for capsule in App.capsules: Pinned { state: capsule; room: root.height; opacity: capsule.held ? 0 : 1; }
+        // Where the dragged one lands if it is let go now.
+        for capsule in App.capsules: Rectangle {
+            x: capsule.spot * 1px; width: capsule.wide * 1px; height: min(36px, root.height - 8px); y: (root.height - self.height) / 2;
+            animate x { duration: capsule.held ? 160ms : 0ms; easing: Theme.settle; }
+            border-radius: 12px; border-width: 1.5px; border-color: Theme.accent.with-alpha(0.8); background: Theme.accent.with-alpha(0.16);
+            opacity: capsule.held ? 1 : 0; animate opacity { duration: 160ms; }
+        }
+        for capsule in App.capsules: Pinned { state: capsule; room: root.height; unseen: capsule.held; }
         // The one being dragged passes over the others.
-        for capsule in App.capsules: Rectangle { if capsule.held: Pinned { state: capsule; room: root.height; background: Theme.solid; } }
+        for capsule in App.capsules: Rectangle { if capsule.held: Pinned { state: capsule; room: root.height; } }
     }
 }
 
@@ -119,11 +137,18 @@ export component CardWindow inherits Window {
     changed turning => { Theme.blend = clamp(1 - (Theme.turn - turning), 0, 1); }
     preferred-width: 321px;
     preferred-height: 200px;
+    // It rises out of its widget and sinks back into it, through the gap between the two.
+    in property <bool> open;
+    in property <bool> below;
+    property <length> sunk: open ? 0px : 10px;
+    animate sunk { duration: root.open ? 220ms : 140ms; easing: Theme.settle; }
     // How tall the window has to be for what is in it.
     out property <length> need:
         App.card == "cpu" || App.card == "ram" ? 192px : App.card == "gpu" ? 318px : App.card == "disk" ? 24px + App.drives.length * 54px :
         App.card == "battery" ? 24px + max(1, App.batteries.length + App.batteries-off.length) * 54px : App.card == "timer" ? 176px : App.card == "todo" ? 176px : 176px;
     Rectangle {
+        y: root.below ? 10px - root.sunk : root.sunk; height: root.height - 10px;
+        opacity: root.open ? 1 : 0; animate opacity { duration: root.open ? 180ms : 130ms; easing: ease-out; }
         border-radius: 22px; clip: true; border-width: 1px; border-color: Theme.line;
         background: @linear-gradient(180deg, Theme.top 0%, Theme.mid 40%, Theme.bot 100%);
         if App.card == "cpu" || App.card == "ram" || App.card == "gpu": Enter {
