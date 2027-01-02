@@ -1,7 +1,7 @@
 //! Sample data and pictures of every page, for checking the look without any real accounts.
 //! `nova-desk --demo <folder>` writes one PNG per page and quits.
 use crate::*;
-use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, Timer, VecModel};
+use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, VecModel};
 use std::{path::PathBuf, time::Duration};
 
 fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
@@ -11,7 +11,7 @@ fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
 fn fill(app: &App) {
     let person = |name: &str, tint: u32, state: &str| Person {
         name: name.into(),
-        initial: name[..1].into(),
+        initial: name.chars().next().map(String::from).unwrap_or_default().into(),
         tint: Color::from_argb_encoded(0xff00_0000 | tint),
         speaking: state.contains("speaking"),
         muted: state.contains("muted"),
@@ -19,9 +19,10 @@ fn fill(app: &App) {
         has_face: false,
         face: Image::default(),
         small: Image::default(),
+        me: state.contains("me"),
     };
     app.set_time("9:12 PM".into());
-    app.set_people(list(vec![person("Maya", 0x5b8def, "speaking"), person("Leo", 0xe08a4f, "muted"), person("Sam", 0x58b57a, "deafened")]));
+    app.set_people(list(vec![person("You", 0xb18de6, "me"), person("Maya", 0x5b8def, "speaking"), person("Leo", 0xe08a4f, "muted"), person("Sam", 0x58b57a, "deafened")]));
     app.set_looks(list(["Custom"].into_iter().chain(looks::LOOKS).map(Into::into).collect()));
     app.set_look(2);
     app.set_look_ready(true);
@@ -134,6 +135,7 @@ fn save(window: &slint::Window, path: PathBuf) {
 /// Each step is `window:what:extras`, e.g. `notch:music` or `desk:alerts:theme=1`.
 pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformError> {
     let notch = NotchWindow::new()?;
+    if std::env::var_os("NO_FONTS").is_none() { crate::fonts::add(); }
     let desk = DeskWindow::new()?;
     fill(&notch.global::<App>());
     fill(&desk.global::<App>());
@@ -198,7 +200,11 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_jarvis_ready(!has("noplugin"));
             app.set_jarvis_installed(!has("nojarvis"));
             app.set_in_call(has("call"));
-            if has("alone") { app.set_people(ModelRc::default()); }
+            if has("fancy") {
+                // Names out of letters that the usual font doesn't have.
+                let names = ["✦)'.𝖚𝖓𝖐𝖓𝖔𝖜𝖓", "★𝓐𝓵𝓮𝔁★", "ᴍᴀʏᴀ ツ", "꧁Leo꧂", "山田 さん"];
+                app.set_people(list(names.iter().map(|n| Person { name: (*n).into(), ..app.get_people().row_data(1).unwrap_or_default() }).collect()));
+            }
             if has("connect") {
                 app.set_call_ready(false);
                 app.set_call_ask(true);

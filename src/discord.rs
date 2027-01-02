@@ -27,7 +27,7 @@ pub const CLOSE: u32 = 2;
 pub const PING: u32 = 3;
 pub const PONG: u32 = 4;
 /// How many faces the notch has room for.
-pub const SHOWN: usize = 4;
+pub const SHOWN: usize = 5;
 /// More than this is never sent, so it means that the two are out of step.
 const MOST: usize = 4 << 20;
 
@@ -74,13 +74,15 @@ pub struct Member {
     pub muted: bool,
     pub deafened: bool,
     pub speaking: bool,
+    /// The person at this PC.
+    pub me: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Call {
     pub id: String,
     pub name: String,
-    /// Everyone but the person at this PC, in the order Discord gives them.
+    /// The person at this PC first, and then the others in the order Discord gives them.
     pub members: Vec<Member>,
 }
 
@@ -172,10 +174,11 @@ impl Talk {
             },
             ("GET_SELECTED_VOICE_CHANNEL" | "SELECT_VOICE_CHANNEL", _) => {
                 let call = data["id"].as_str().map(|id| {
-                    let members: Vec<Member> = data["voice_states"].as_array().into_iter().flatten().filter_map(member).filter(|m| m.id != self.me).collect();
+                    let mut members: Vec<Member> = data["voice_states"].as_array().into_iter().flatten().filter_map(|m| member(m, &self.me)).collect();
+                    members.sort_by_key(|m| !m.me);
                     // A call between friends has no name of its own.
                     let name = data["name"].as_str().filter(|n| !n.is_empty()).map_or_else(|| {
-                        members.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")
+                        members.iter().filter(|m| !m.me).map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")
                     }, Into::into);
                     Call { id: id.into(), name, members }
                 });
@@ -187,13 +190,13 @@ impl Talk {
                 Vec::new()
             }
             ("DISPATCH", "VOICE_STATE_CREATE" | "VOICE_STATE_UPDATE") => {
-                if let (Some(call), Some(mut new)) = (&mut self.call, member(data).filter(|m| m.id != self.me)) {
+                if let (Some(call), Some(mut new)) = (&mut self.call, member(data, &self.me)) {
                     match call.members.iter_mut().find(|m| m.id == new.id) {
                         Some(old) => {
                             new.speaking = old.speaking;
                             *old = new;
                         }
-                        None => call.members.push(new),
+                        None => call.members.insert(if new.me { 0 } else { call.members.len() }, new),
                     }
                 }
                 Vec::new()
@@ -231,12 +234,13 @@ impl Talk {
     }
 }
 
-fn member(from: &Value) -> Option<Member> {
+fn member(from: &Value, me: &str) -> Option<Member> {
     let (user, state) = (&from["user"], &from["voice_state"]);
     let is = |k: &str| state[k].as_bool().unwrap_or(false);
     let name = [&from["nick"], &user["global_name"], &user["username"]].into_iter().find_map(|n| n.as_str().filter(|n| !n.is_empty()))?;
+    let id = user["id"].as_str()?;
     Some(Member {
-        id: user["id"].as_str()?.into(), name: name.into(), avatar: user["avatar"].as_str().map(Into::into),
+        id: id.into(), me: id == me, name: name.into(), avatar: user["avatar"].as_str().map(Into::into),
         muted: is("mute") || is("self_mute") || is("suppress"), deafened: is("deaf") || is("self_deaf"), speaking: false,
     })
 }
@@ -286,16 +290,16 @@ mod tests {
     fn follows_a_call() {
         let mut talk = in_call();
         let names = |t: &Talk| t.call.as_ref().unwrap().members.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
-        assert_eq!(names(&talk), ["Maya"]);
+        assert_eq!(names(&talk), ["Me", "Maya"]);
         talk.hear(&json!({ "cmd": "DISPATCH", "evt": "VOICE_STATE_CREATE", "data": person("3", "Leo", false) }));
-        assert_eq!(names(&talk), ["Maya", "Leo"]);
+        assert_eq!(names(&talk), ["Me", "Maya", "Leo"]);
         talk.hear(&json!({ "cmd": "DISPATCH", "evt": "SPEAKING_START", "data": { "user_id": "3" } }));
         // Someone who mutes is still shown as speaking until Discord says otherwise.
         talk.hear(&json!({ "cmd": "DISPATCH", "evt": "VOICE_STATE_UPDATE", "data": person("3", "Leo", true) }));
-        let leo = talk.call.as_ref().unwrap().members[1].clone();
+        let leo = talk.call.as_ref().unwrap().members[2].clone();
         assert!(leo.speaking && leo.muted);
         talk.hear(&json!({ "cmd": "DISPATCH", "evt": "VOICE_STATE_DELETE", "data": person("2", "Maya", true) }));
-        assert_eq!(names(&talk), ["Leo"]);
+        assert_eq!(names(&talk), ["Me", "Leo"]);
         // Leaving stops listening to that channel.
         let steps = talk.hear(&json!({ "cmd": "DISPATCH", "evt": "VOICE_CHANNEL_SELECT", "data": { "channel_id": null } }));
         assert!(talk.call.is_none() && steps.len() == 5);

@@ -152,7 +152,8 @@ component Rest inherits Press {
         }
         if App.in-call: Came {
             spacing: 7px;
-            for person in App.people: VerticalLayout { alignment: center; Face { who: person; size: 18px; letters: 10px; halo: 2px; } }
+            // Their own face is on the page only. Here the crossed-out icons say what matters about it.
+            for person in App.people: VerticalLayout { alignment: center; visible: !person.me; width: person.me ? 0px : 18px; Face { who: person; size: 18px; letters: 10px; halo: 2px; } }
         }
         if App.muted || App.deafened: Came { VerticalLayout { alignment: center; Off { icon: @image-url("icons/mic.svg"); } } }
         if App.deafened: Came { VerticalLayout { alignment: center; Off { icon: @image-url("icons/head.svg"); } } }
@@ -360,16 +361,15 @@ component DropPage inherits Rectangle {
 }
 
 component CallPage inherits Enter {
+    property <length> pitch: App.people.length > 4 ? 88px : 112px;
     if App.in-call: Enter {
         for person[i] in App.people: Rectangle {
-            x: i * 112px; y: 8px; width: 104px; height: 96px;
-            visible: i < 4;
-            Face { who: person; x: 20px; y: 0; }
+            x: i * root.pitch; y: 8px; width: root.pitch - 8px; height: 96px;
+            Face { who: person; x: (parent.width - self.width) / 2; y: 0; }
             Txt { y: 76px; width: 100%; height: 18px; horizontal-alignment: center; text: person.name; font-size: 14px; overflow: elide; opacity: person.speaking ? 1 : 0.72; animate opacity { duration: Theme.fade; } }
         }
         Txt { x: parent.width - self.width; y: 26px; text: App.call-time; font-size: 26px; font-weight: 300; }
-        Txt { x: parent.width - self.width; y: 60px; width: min(self.preferred-width, parent.width - min(4, App.people.length) * 112px - 8px); text: App.call-name; font-size: 14px; quiet: true; overflow: elide; }
-        if App.people.length == 0: Txt { x: 0; y: 32px; text: "Nobody else is here yet"; font-size: 17px; font-weight: 600; }
+        Txt { x: parent.width - self.width; y: 60px; width: min(self.preferred-width, parent.width - App.people.length * root.pitch - 8px); text: App.call-name; font-size: 14px; quiet: true; overflow: elide; }
         CrossButton { x: 0; y: 120px; icon: @image-url("icons/mic.svg"); on: App.muted || App.deafened; label: self.on ? "Unmute" : "Mute"; clicked => { App.toggle-mute(); } }
         CrossButton { x: 56px; y: 120px; icon: @image-url("icons/head.svg"); on: App.deafened; label: self.on ? "Undeafen" : "Deafen"; clicked => { App.toggle-deafen(); } }
         RoundButton { x: parent.width - 44px; y: 120px; label: "Leave call"; icon: @image-url("icons/hangup.svg"); fill: Theme.leave; ink: Theme.leave-ink; clicked => { App.leave-call(); } }
@@ -841,7 +841,7 @@ export component NotchWindow inherits Window {
     notice-lines := Txt { width: 330px; visible: false; text: App.notice.text; wrap: word-wrap; }
     property <bool> popped: resting && App.popped;
     property <length> pill-width: App.pill.id == "volume" ? 258px : App.pill.id == "device" ? 340px : App.pill.id == "copied" ? 300px : App.pill.id == "power" ? 190px : App.pill.id == "mic" ? 222px : 206px;
-    property <length> idle-width: App.rec-on ? 190px : 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
+    property <length> idle-width: App.rec-on ? 190px : 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px - 22px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
     property <length> rest-width: popped ? pill-width : idle-width;
     pure function page-height(view: string) -> length {
         if (view == "rest") { return 36px; }

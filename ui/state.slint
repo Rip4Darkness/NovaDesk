@@ -1,5 +1,5 @@
 // Everything Rust writes into the interface, and every action the interface asks Rust for.
-export struct Person { name: string, initial: string, tint: color, speaking: bool, muted: bool, deafened: bool, has-face: bool, face: image, small: image }
+export struct Person { name: string, initial: string, tint: color, speaking: bool, muted: bool, deafened: bool, has-face: bool, face: image, small: image, me: bool }
 export struct Task { text: string, at: string, done: bool }
 export struct ClipItem { text: string, age: string, copied: bool }
 export struct AppItem { name: string, initial: string, tint: color, has-icon: bool, icon: image, id: string, favorite: bool }

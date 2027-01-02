@@ -305,6 +305,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
     }).select()?;
     overlay::bare_from_the_start();
     let notch = NotchWindow::new()?;
+    fonts::add();
     let _ = notch.window().scale_factor();
     let tray = Tray::new()?;
     tray.set_size(desktop::tray_size());
@@ -1511,7 +1512,7 @@ impl Nova {
                     s.call = call.map(|c| (c, since.unwrap_or_else(Instant::now)));
                 }
                 let here = self.s.borrow().call.as_ref().map(|(c, since)| {
-                    let more = if c.members.len() > SHOWN { format!("{}, {} people", c.name, c.members.len() + 1) } else { c.name.clone() };
+                    let more = if c.members.len() > SHOWN { format!("{}, {} people", c.name, c.members.len()) } else { c.name.clone() };
                     (more, minutes(since.elapsed()))
                 });
                 self.each(|a| {
@@ -1543,7 +1544,7 @@ impl Nova {
         let now: Vec<Person> = s.call.iter().flat_map(|c| c.0.members.iter().take(SHOWN)).map(|m| {
             let face = s.faces.get(&m.id).filter(|f| Some(&f.0) == m.avatar.as_ref());
             Person {
-                name: m.name.as_str().into(), initial: initial(&m.name), tint: tint(&m.name), speaking: m.speaking, muted: m.muted, deafened: m.deafened,
+                name: m.name.as_str().into(), initial: initial(&m.name), tint: tint(&m.name), me: m.me, speaking: m.speaking, muted: m.muted, deafened: m.deafened,
                 has_face: face.is_some(), face: face.map(|f| f.1.clone()).unwrap_or_default(), small: face.map(|f| f.2.clone()).unwrap_or_default(),
             }
         }).collect();

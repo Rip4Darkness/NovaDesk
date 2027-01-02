@@ -13,6 +13,7 @@ mod demo;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod discord;
 mod focus;
+mod fonts;
 mod gauge;
 mod keys;
 #[cfg_attr(not(windows), allow(dead_code))]
