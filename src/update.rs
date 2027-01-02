@@ -7,7 +7,7 @@ use std::{cmp::Ordering, fs, path::{Path, PathBuf}, time::Duration};
 use windows::{
     Foundation::Uri,
     Storage::Streams::DataReader,
-    Web::Http::{HttpClient, HttpProgress},
+    Web::Http::{Filters::{HttpBaseProtocolFilter, HttpCacheWriteBehavior}, HttpClient, HttpProgress},
         Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_Profile, FOLDERID_Programs},
 };
 
@@ -49,7 +49,10 @@ fn newest(list: &str, current: &str, beta: bool) -> Option<Update> {
 }
 
 pub fn client() -> windows::core::Result<HttpClient> {
-    let client = HttpClient::new()?;
+    // Windows would keep what it fetched in a folder of its own, people's pictures too.
+    let filter = HttpBaseProtocolFilter::new()?;
+    filter.CacheControl()?.SetWriteBehavior(HttpCacheWriteBehavior::NoCache)?;
+    let client = HttpClient::Create(&filter)?;
     client.DefaultRequestHeaders()?.UserAgent()?.TryParseAdd(&"NovaDesk".into())?;
     Ok(client)
 }
