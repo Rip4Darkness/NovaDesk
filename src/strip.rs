@@ -442,7 +442,7 @@ copy! {
     set_song get_song, set_artist get_artist, set_has_cover get_has_cover, set_cover get_cover, set_playing get_playing, set_shuffle get_shuffle,
     set_repeat get_repeat, set_song_part get_song_part, set_song_at get_song_at, set_song_length get_song_length, set_lyrics_found get_lyrics_found,
     set_lyric get_lyric, set_lyric_next get_lyric_next, set_lyric_part get_lyric_part, set_lyric_turn get_lyric_turn, set_rec_sound get_rec_sound,
-    set_rec_mic get_rec_mic, set_mic_off get_mic_off, set_mix get_mix, set_clock get_clock, set_timer_on get_timer_on,
+    set_rec_mic get_rec_mic, set_mic_off get_mic_off, set_mix get_mix, set_levels get_levels, set_cover_one get_cover_one, set_cover_two get_cover_two, set_clock get_clock, set_timer_on get_timer_on,
     set_timer_minutes get_timer_minutes, set_tasks get_tasks, set_next_tasks get_next_tasks, set_seconds get_seconds, set_weekday get_weekday,
     set_month get_month, set_day get_day, set_month_days get_month_days, set_month_start get_month_start, set_week_days get_week_days,
     set_boxes get_boxes, set_board_rows get_board_rows, set_box_kinds get_box_kinds, set_recent_games get_recent_games, set_places get_places,

@@ -179,7 +179,18 @@ component Cover inherits Rectangle {
     if !App.has-cover: Icon { source: @image-url("icons/music.svg"); size: 24px; ink: Theme.sub; }
 }
 
+// The colours of the cover, flowing out of it to the right. They melt into the next song's.
+export component Tones inherits Rectangle {
+    property <color> one: App.cover-one;
+    property <color> two: App.cover-two;
+    animate one, two { duration: 600ms; easing: Theme.settle; }
+    property <float> strong: Theme.light ? 0.4 : 0.75;
+    out property <brush> across: @linear-gradient(105deg, one.with-alpha(strong) 0%, two.with-alpha(strong * 0.6) 50%, two.with-alpha(strong * 0.12) 100%);
+    background: across;
+}
+
 export component MusicBox inherits Body {
+    if App.tinted && root.across > 1: Enter { Tones { border-radius: 20px; } }
     if root.across > 1: Rectangle {
         property <bool> tall: root.down > 1;
         Cover { x: parent.tall ? (parent.width - self.width) / 2 : 14px; y: 14px; width: parent.tall ? 132px : 60px; height: self.width; }

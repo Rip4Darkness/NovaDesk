@@ -16,6 +16,13 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-02 · Claude (cloud) · Live volume bars, Spotify colours
+
+- On `dev/v1.0.0`: the owner's three wishes of 14:40, in the archive. Linux 84 + 1 and Wine 100 tests pass.
+- The owner made the source private too early and then public again: every installed version and the website's button look there. It stays public until a version that looks in `Rip4Darkness/NovaDesk-Downloads` (public, still empty) is out and people have it. Cloud sessions can't create releases, so a workflow has to fill that repository.
+- The friend's beta (1.1.1.033) lacks everything from the message features on. It goes to `beta` when the owner says so, after they tried the build, and the live privacy page still lacks the ChatGPT/Claude and Spotify paragraphs.
+- **Next:** build this on the owner's PC, measure the real app's memory, then the roadmap's top: people being rung, Discord activity, the new update address.
+
 ### 2027-01-02 · Claude (cloud) · v1.1.1, a crash at every start on some PCs
 
 - The owner approved a release and a beta with only the crash and light mode fixes. v1.1.1 is v1.1.0 plus those. The beta is 5e14d2c plus those, so it has none of the message features that wait for the privacy page. Details in the archive.

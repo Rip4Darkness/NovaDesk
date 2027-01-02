@@ -23,7 +23,8 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 - Mute and deafen follow Discord: deafen also mutes, unmuting while deafened also undeafens, and undeafening leaves you muted only if you were muted before.
 - Right-clicking an item in the notch swaps it for its choices, in place. Files stay until they are removed. Apps shows pinned and recent ones, never the whole list.
 - The PC page is a small Task Manager: a box each for processor, memory, graphics card and video memory, with a filled line graph. It never lists programs.
-- Music follows Spotify: artwork on the left, bare icons around one filled round play button, and the seek bar underneath. An active shuffle or repeat takes the accent colour and a dot.
+- Music follows Spotify: artwork on the left, bare icons around one filled round play button, and the seek bar underneath. An active shuffle or repeat takes the accent colour and a dot. While Spotify plays, the cover's two main colours flow out of it behind the page and the home page's box. The cover itself stays as it is (owner).
+- Volume bars show the sound live: a green part that moves inside the filled one.
 
 ## The app window
 

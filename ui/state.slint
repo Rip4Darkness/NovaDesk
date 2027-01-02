@@ -147,6 +147,10 @@ export global App {
     in property <string> artist: "";
     in property <bool> has-cover: false;
     in property <image> cover;
+    // The cover's two main colours, for the glow around Spotify's music
+    in property <color> cover-one;
+    in property <color> cover-two;
+    out property <bool> tinted: has-song && song-spotify && has-cover;
     in property <bool> playing: false;
     in property <bool> shuffle: false;
     in property <bool> repeat: false;
@@ -198,6 +202,7 @@ export global App {
     callback quick(string);
     // Everything else
     in property <[Mix]> mix;
+    in property <[float]> levels; // how loud each of them is right now, from 0 to 1
     in property <[int]> clock: [2, 5, 0, 0];
     in property <bool> timer-on: false;
     in property <int> timer-minutes: 25;

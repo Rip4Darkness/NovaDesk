@@ -233,7 +233,8 @@ mod tests {
     #[test]
     fn nova_desk_is_added_to_the_ones_that_were_left_out() {
         let (id, place) = ("nova-desk-test", format!(r"{MODS}\nova-desk-test"));
-        write(&place, "ExcludeCustom", "game.exe").unwrap();
+        // Only an administrator may write there, and the owner's PC tests without being one.
+        if write(&place, "ExcludeCustom", "game.exe").is_err() { return }
         keep_out(id).unwrap();
         keep_out(id).unwrap();
         let out = read(&place, "ExcludeCustom");

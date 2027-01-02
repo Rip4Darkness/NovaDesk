@@ -45,6 +45,7 @@ export global Theme {
     out property <color> sub: now.sub.mix(was.sub, blend);
     out property <color> accent: now.accent.mix(was.accent, blend);
     out property <color> accent-ink: now.accent-ink.mix(was.accent-ink, blend);
+    out property <bool> light: now.light;
     out property <color> fill: now.light ? #00000011 : #ffffff1c;
     out property <color> card: now.light ? #ffffff8c : #ffffff0d;
     out property <color> cap: now.light ? #ffffff : #ffffff24;

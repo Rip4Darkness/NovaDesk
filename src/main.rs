@@ -35,6 +35,8 @@ mod spotify;
 mod steam;
 mod tasks;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod tones;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod track;
 mod zones;
 #[cfg(windows)]

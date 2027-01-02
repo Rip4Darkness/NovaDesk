@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icon, Txt, LongTxt, Press, Scrollbar, PanMark, Toggle, Segment, Skeleton, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter, AppMark } from "controls.slint";
 import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix, Reading } from "state.slint";
-import { Ring, DeviceIcon, BareButton, Seek, TileChoices, ClockFace, DayClock, Board, AskLine } from "board.slint";
+import { Ring, DeviceIcon, BareButton, Seek, TileChoices, ClockFace, DayClock, Board, AskLine, Tones } from "board.slint";
 
 // A small red circle on someone's picture while they are muted or deafened.
 component Sign inherits Rectangle {
@@ -547,6 +547,7 @@ component MusicPage inherits Enter {
 
 component MixRow inherits Rectangle {
     in property <Mix> source;
+    in property <float> level;
     callback moved(float);
     Rectangle {
         x: 0; y: (parent.height - 32px) / 2; width: 32px; height: 32px; border-radius: 9px; background: root.source.has-icon ? transparent : Theme.fill;
@@ -554,7 +555,7 @@ component MixRow inherits Rectangle {
         if !root.source.has-icon: Icon { source: @image-url("icons/vol.svg"); size: 17px; }
     }
     Txt { x: 46px; height: 100%; width: 144px; text: root.source.name; font-weight: 500; overflow: elide; }
-    Slide { x: 204px; y: (parent.height - self.height) / 2; width: parent.width - 256px; slim: true; label: root.source.name + " volume"; value: root.source.value; moved(v) => { root.moved(v); } }
+    Slide { x: 204px; y: (parent.height - self.height) / 2; width: parent.width - 256px; slim: true; label: root.source.name + " volume"; value: root.source.value; level: root.level; moved(v) => { root.moved(v); } }
     Txt { x: parent.width - 40px; width: 40px; height: 100%; horizontal-alignment: right; text: round(root.source.value); font-size: 14px; quiet: true; }
 }
 
@@ -562,12 +563,12 @@ component MixRow inherits Rectangle {
 component VolumePage inherits Enter {
     Rectangle {
         y: 0; height: 52px; width: 100%; border-radius: 16px; background: Theme.fill;
-        if App.mix.length > 0: MixRow { x: 12px; width: parent.width - 28px; height: 100%; source: App.mix[0]; moved(v) => { App.set-volume(0, v); } }
+        if App.mix.length > 0: MixRow { x: 12px; width: parent.width - 28px; height: 100%; source: App.mix[0]; level: App.levels[0]; moved(v) => { App.set-volume(0, v); } }
     }
     for row[i] in App.mix: MixRow {
         visible: i > 0;
         x: 12px; y: 60px + (i - 1) * 44px; height: 44px; width: parent.width - 28px;
-        source: row; moved(v) => { App.set-volume(i, v); }
+        source: row; level: App.levels[i]; moved(v) => { App.set-volume(i, v); }
     }
     if App.mix.length == 1: Txt { y: 60px; height: 44px; width: 100%; horizontal-alignment: center; text: "No app is making sound"; quiet: true; }
 }
@@ -1037,22 +1038,32 @@ export component NotchWindow inherits Window {
             + (right ? " L " + (18 + w) + " " + abs(tr) + cut(tr, 18 + w - tr, 0) : "");
     }
 
+    property <string> shape: outline(root.w / 1px, root.h / 1px, min(root.top-left, root.h / 2) / 1px, min(root.top-right, root.h / 2) / 1px, min(root.low-left, root.h / 2) / 1px, min(root.low-right, root.h / 2) / 1px, true, true) + " Z";
     Rectangle { // shadow
         x: root.l; y: root.t; width: root.w; height: root.h;
         border-radius: root.low;
         background: Theme.glass > 0 ? transparent : Theme.bot;
         drop-shadow-color: #04091266; drop-shadow-blur: 28px; drop-shadow-offset-y: 8px;
     }
-    Path {
+    body := Path {
         x: root.l - 18px; y: root.t; width: root.w + 36px; height: root.h + 18px;
         viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
-        property <length> most: root.h / 2;
-        commands: outline(root.w / 1px, root.h / 1px, min(root.top-left, most) / 1px, min(root.top-right, most) / 1px, min(root.low-left, most) / 1px, min(root.low-right, most) / 1px, true, true) + " Z";
+        commands: root.shape;
         property <float> part: root.h / self.height; // the flares below carry on in the last colour
         // Glass gets darker while the notch is open, and less so with the blur, or what is behind gets in the way of the words.
         property <float> clear: 1 - (root.resting ? 0 : Theme.frosted ? 0.15 : 0.55) * Theme.glass;
         animate clear { duration: 300ms; easing: Theme.settle; }
         fill: @linear-gradient(180deg, Theme.top.mix(Theme.solid, clear) 0%, Theme.mid.mix(Theme.solid, clear) 30% * part, Theme.bot.mix(Theme.solid, clear) 100% * part);
+    }
+    property <float> glow: root.open && App.view == "music" && App.tinted ? 1 : 0;
+    animate glow { duration: 420ms; easing: Theme.settle; }
+    if root.glow > 0: Rectangle { // the cover's colours, on Spotify's page
+        x: body.x; y: body.y; width: body.width; height: body.height; opacity: root.glow;
+        tones := Tones { visible: false; }
+        Path {
+            width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+            commands: root.shape; fill: tones.across;
+        }
     }
     if Theme.glass > 0: Path { // light caught in the rim of the glass, just inside it. The sides that touch the display's edge have none.
         x: root.l - 17.5px; y: root.t + (root.floats ? 0.5px : 0px); width: root.w + 36px; height: root.h + 18px;

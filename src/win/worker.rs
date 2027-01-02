@@ -37,6 +37,8 @@ pub enum News {
     /// Whether the microphone is muted.
     Mic(bool),
     Mix(Vec<(String, f32, Option<Pixels>)>),
+    /// How loud each of those is right now, from 0 to 1.
+    Levels(Vec<f32>),
     Apps(Vec<Found>),
     Pinned(Vec<Found>),
     Running(Vec<Found>),
@@ -66,7 +68,7 @@ pub fn start(tell: impl Fn(News) + Copy + Send + 'static) -> Sender<Ask> {
         unsafe {
             let _ = RoInitialize(RO_INIT_MULTITHREADED);
         }
-        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), covers: HashMap::new(), load: None, gauges: Vec::new(), follow: false, playing: false, widgets: Vec::new(), board: Vec::new(), home: false, games_at: None, small: Vec::new(), small_at: None, slow_at: None, slow_for: Vec::new() }.run(asks);
+        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), meters: Vec::new(), levels: Vec::new(), mixed_at: None, icons: HashMap::new(), games: Vec::new(), covers: HashMap::new(), load: None, gauges: Vec::new(), follow: false, playing: false, widgets: Vec::new(), board: Vec::new(), home: false, games_at: None, small: Vec::new(), small_at: None, slow_at: None, slow_for: Vec::new() }.run(asks);
     });
     send
 }
@@ -90,6 +92,10 @@ struct Worker<T> {
     pinned: Vec<String>,
     /// Apps already in the mixer, so none disappears while the page is open.
     heard: HashSet<String>,
+    /// What listens to each row of the mixer, what it said last, and when the rows were read.
+    meters: Vec<Vec<windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation>>,
+    levels: Vec<f32>,
+    mixed_at: Option<Instant>,
     icons: HashMap<PathBuf, Option<Pixels>>,
     games: Vec<Installed>,
     covers: HashMap<PathBuf, Option<Pixels>>,
@@ -125,11 +131,17 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
             }
             let live = matches!(page.as_str(), "home" | "music" | "vol" | "pc");
             let music = self.follow || self.pinned_here("music");
-            let pause = match page.as_str() { "pc" => 500, _ if live || (music && self.playing) => 1000, _ if self.shown().is_empty() => 3000, _ => 2000 };
+            let pause = match page.as_str() { "vol" => 40, "pc" => 500, _ if live || (music && self.playing) => 1000, _ if self.shown().is_empty() => 3000, _ => 2000 };
             self.tend_widgets();
             match asks.recv_timeout(Duration::from_millis(pause)) {
                 Ok(ask) => self.answer(ask, &mut page),
                 Err(RecvTimeoutError::Timeout) => {
+                    if page == "vol" {
+                        self.read_levels();
+                        if self.mixed_at.is_some_and(|m| m.elapsed() < Duration::from_secs(1)) {
+                            continue;
+                        }
+                    }
                     if live {
                         self.refresh(&page);
                     }
@@ -331,6 +343,9 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
                 let open = if self.heard.is_empty() { shell::with_windows() } else { HashSet::new() };
                 all.retain(|c| c.active || self.heard.contains(&c.name) || c.path.as_ref().is_some_and(|p| open.contains(p)));
                 all.truncate(7);
+                self.mixed_at = Some(Instant::now());
+                self.levels.resize(all.len(), 0.0);
+                self.meters = all.iter_mut().map(|c| std::mem::take(&mut c.meters)).collect();
                 self.heard.extend(all.iter().map(|c| c.name.clone()));
                 let rows = all.into_iter().map(|c| {
                     let icon = c.path.and_then(|p| self.icons.entry(p).or_insert_with_key(|p| shell::file_icon(p)).clone());
@@ -344,6 +359,18 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
                 (self.tell)(News::Load(self.gauges.clone()));
             }
             _ => {}
+        }
+    }
+
+    /// Rises at once and falls slowly, like the meters people know. Speech peaks low, so the root makes it show.
+    fn read_levels(&mut self) {
+        let now: Vec<f32> = self.meters.iter().zip(&self.levels).map(|(m, was)| {
+            let new = audio::level(m).sqrt().max(was * 0.85);
+            if new < 0.02 { 0.0 } else { new }
+        }).collect();
+        if now != self.levels {
+            self.levels = now;
+            (self.tell)(News::Levels(self.levels.clone()));
         }
     }
 

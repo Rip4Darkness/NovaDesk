@@ -62,7 +62,8 @@ fn fill(app: &App) {
     app.set_lyric_part(0.62);
     app.set_lyrics_found(true);
     let mix = |n: &str, v| Mix { name: n.into(), value: v, has_icon: false, icon: Image::default() };
-    app.set_mix(list(vec![mix("Master", 64.0), mix("Spotify", 40.0), mix("Discord", 80.0)]));
+    app.set_mix(list(vec![mix("Master", 64.0), mix("Spotify", 40.0), mix("Discord", 100.0)]));
+    app.set_levels(list(vec![0.7, 0.0, 0.45]));
     let task = |t: &str, at: &str, done| Task { text: t.into(), at: at.into(), done };
     app.set_tasks(list(vec![task("Finish the slides", "", false), task("Call Mum", "8:00 PM", false), task("Order a mouse pad", "", true)]));
     app.set_next_tasks(list(vec![task("Finish the slides", "", false), task("Call Mum", "8:00 PM", false)]));
@@ -238,6 +239,9 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
                     *p = if (x + y) % 12 < 3 { slint::Rgb8Pixel::new(255, 255, 255) } else { slint::Rgb8Pixel::new(40, (x * 255 / 300) as u8, (y * 255 / 300) as u8) };
                 }
                 app.set_cover(Image::from_rgb8(lines));
+                let [one, two] = if has("pale") { [0xff999999, 0xff8c8c8c] } else { [0xff283c99, 0xff289950] }.map(Color::from_argb_encoded);
+                app.set_cover_one(one);
+                app.set_cover_two(two);
             }
             if has("emoji") {
                 app.set_notice(Notice { text: "ok 😂🔥 see you ❤️ 日本語 مرحبا".into(), ..app.get_notice() });

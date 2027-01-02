@@ -4,6 +4,11 @@ Detail for finished work, by version. Search with grep.
 
 ## After v1.1.1 (beta)
 
+- **Live sound on the volume bars** (owner): a green part moves inside each bar with how loud that app is right now, and how loud everything is on Master. Windows' own meters are read 25 times a second, only while that page is open, and nothing is redrawn while it is quiet. Whether an app's meter already counts its volume is still to be checked on a real PC; the green part stays inside the filled part either way.
+- **The bars reach the end at 100** (owner): they kept room for a handle that only shows under the mouse.
+- **Spotify's cover colours** (owner): its two main colours flow out of the cover as a gradient, in the home page's music box and over the whole notch on the Music page, and melt into the next song's. `src/tones.rs` picks them and keeps them dark enough for the words. Only for Spotify, and only with a cover. Seen in the demo in Ocean, Light and Partial Glass, with a vivid and a grey cover.
+- The test of `ExcludeCustom` writes where only an administrator may, so it is left out without those rights, as on the owner's PC.
+
 - **Small circles are round again** with the new drawing: Slint's renderer cut a radius to whole pixels, so a 4 px dot had nearly square corners. Fixed in `vendor/`, and the call timer's dots now land on whole pixels. Colour emoji come first among the extra fonts. Dots checked in the demo, emoji still to be seen on Windows.
 
 ## v1.1.1

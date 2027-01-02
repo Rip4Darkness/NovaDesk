@@ -10,7 +10,7 @@ mod alerts;
 mod glass;
 #[path = "film.rs"]
 mod film;
-use crate::{convert, discord::{Call, Going, SHOWN, State as Link}, gauge, shrink, pills::{self, Seen}, spot,
+use crate::{convert, discord::{Call, Going, SHOWN, State as Link}, gauge, shrink, pills::{self, Seen}, spot, tones,
     focus::Focus,
     lyrics::{self, Line},
     steam::Installed,
@@ -1737,12 +1737,15 @@ let fresh = call.as_ref().filter(|_| since.is_none()).map(|c| keep_call(&c.id, N
             News::Mic(off) => app.set_mic_off(off),
             News::Cover(pixels) => {
                 let (has, image) = picture(&pixels);
+                let [one, two] = pixels.as_ref().map(tones::main).unwrap_or_default();
                 let scale = self.notch.window().scale_factor() * 26.0;
                 let (_, small) = sharp(&pixels, (scale, scale), true);
                 self.each(|app| {
                     app.set_cover(image.clone());
                     app.set_small_cover(small.clone());
                     app.set_has_cover(has);
+                    app.set_cover_one(one);
+                    app.set_cover_two(two);
                 });
             }
             News::Mix(mix) => {
@@ -1759,6 +1762,14 @@ let fresh = call.as_ref().filter(|_| since.is_none()).map(|c| keep_call(&c.id, N
                         let (has_icon, icon) = sharp(&icon, size, false);
                         Mix { name: name.into(), value, has_icon, icon }
                     })));
+                }
+            }
+            News::Levels(now) => {
+                let old = app.get_levels();
+                if old.row_count() == now.len() {
+                    now.into_iter().enumerate().for_each(|(i, l)| if old.row_data(i) != Some(l) { old.set_row_data(i, l) });
+                } else {
+                    app.set_levels(list(now));
                 }
             }
             News::Apps(found) => {

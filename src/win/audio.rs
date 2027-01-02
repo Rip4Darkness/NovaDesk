@@ -3,7 +3,7 @@ use super::{shell, take};
 use std::path::PathBuf;
 use windows::{
     Win32::{
-        Media::Audio::{Endpoints::IAudioEndpointVolume, *},
+        Media::Audio::{Endpoints::{IAudioEndpointVolume, IAudioMeterInformation}, *},
         System::Com::*,
     },
     core::{Interface, Result},
@@ -39,6 +39,13 @@ pub struct Channel {
     pub path: Option<PathBuf>,
     /// Making sound right now.
     pub active: bool,
+    /// What tells how loud it is. An app can have several streams.
+    pub meters: Vec<IAudioMeterInformation>,
+}
+
+/// How loud the loudest of them is right now, from 0 to 1.
+pub fn level(meters: &[IAudioMeterInformation]) -> f32 {
+    meters.iter().filter_map(|m| unsafe { m.GetPeakValue() }.ok()).fold(0.0, f32::max)
 }
 
 /// The speakers come first.
@@ -46,12 +53,16 @@ pub fn list() -> Result<Vec<Channel>> {
     unsafe {
         let device = speakers()?;
         let main: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
-        let mut out = vec![Channel { name: "Master".into(), volume: main.GetMasterVolumeLevelScalar()? * 100.0, path: None, active: true }];
+        let mut out = vec![Channel { name: "Master".into(), volume: main.GetMasterVolumeLevelScalar()? * 100.0, path: None, active: true, meters: device.Activate(CLSCTX_ALL, None).into_iter().collect() }];
         each(&device, |name, session, volume| {
             let active = session.GetState()? == AudioSessionStateActive;
+            let meter = session.cast::<IAudioMeterInformation>().ok();
             match out.iter_mut().find(|c| c.name == name) {
-                Some(known) => known.active |= active,
-                None => out.push(Channel { name: name.into(), volume: volume.GetMasterVolume()? * 100.0, path: shell::app_path(session.GetProcessId()?), active }),
+                Some(known) => {
+                    known.active |= active;
+                    known.meters.extend(meter);
+                }
+                None => out.push(Channel { name: name.into(), volume: volume.GetMasterVolume()? * 100.0, path: shell::app_path(session.GetProcessId()?), active, meters: meter.into_iter().collect() }),
             }
             Ok(())
         })?;
