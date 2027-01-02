@@ -101,6 +101,18 @@ enum End {
     Gone,
 }
 
+/// Why Discord didn't give permission, in words for the person.
+fn refusal(why: &str) -> String {
+    if why.contains("access_denied") || why.is_empty() {
+        "You can connect whenever you like".into()
+    } else if why.contains("invalid_scope") {
+        // What everyone gets who isn't on the application's list of testers, until Discord has approved it.
+        "Only invited testers can connect for now".into()
+    } else {
+        format!("Discord said: {why}")
+    }
+}
+
 /// Gets a token from Discord's website.
 fn buy(fields: &str) -> Result<Token, Trouble> {
     let ask = || -> windows::core::Result<(bool, String)> {
@@ -307,7 +319,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                     Step::Refused(why) => { self.note(&why); continue }
                     Step::Denied(why) => {
                         self.note(&format!("AUTHORIZE: {why}"));
-                        return End::Denied(if why.contains("access_denied") || why.is_empty() { "You can connect whenever you like".into() } else { format!("Discord said: {why}") });
+                        return End::Denied(refusal(&why));
                     }
                     Step::Exchange(code) => self.buy(&[("grant_type", "authorization_code"), ("code", &code), ("code_verifier", &verifier), ("redirect_uri", REDIRECT)]),
                     Step::Expired => match self.token() {
@@ -478,6 +490,13 @@ mod tests {
             }
             came.extend_from_slice(&part[..size as usize]);
         }
+    }
+
+    #[test]
+    fn a_refusal_is_put_in_plain_words() {
+        assert_eq!(refusal("OAuth2 Error: invalid_scope: The requested scope is invalid"), "Only invited testers can connect for now");
+        assert_eq!(refusal("OAuth2 Error: access_denied"), "You can connect whenever you like");
+        assert_eq!(refusal("odd"), "Discord said: odd");
     }
 
     #[test]
