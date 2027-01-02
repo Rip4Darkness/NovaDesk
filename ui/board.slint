@@ -324,14 +324,31 @@ component PcBox inherits Body {
 
 component BatteryBox inherits Body {
     title: "Batteries";
-    for device[i] in App.batteries: Rectangle {
+    // Small: a ring around each icon with the level under it. One or two are side by side, more are in rows of two.
+    property <int> count: min(4, App.batteries.length);
+    property <length> ring: count == 1 ? 66px : count == 2 ? 46px : 32px;
+    if root.across == 1: Rectangle {
+        y: 30px; height: parent.height - 38px;
+        for device[i] in App.batteries: Rectangle {
+            property <int> beside: root.count == 1 || (root.count == 3 && i == 2) ? 1 : 2;
+            visible: i < 4; width: 54px; height: root.ring + 17px;
+            x: parent.width / 2 + (beside == 1 ? 0px : mod(i, 2) == 0 ? -29px : 29px) - self.width / 2;
+            y: root.count < 3 ? (parent.height - self.height) / 2 : floor(i / 2) * 51px;
+            Ring {
+                x: (parent.width - self.width) / 2; y: 0; size: root.ring; thick: root.ring * 0.1; part: device.level / 100; ink: Theme.charge(device.level); glyph: 0px;
+                DeviceIcon { device: device; size: round(root.ring / 4px) * 2px; box: root.ring; ink: Theme.ink; }
+            }
+            Txt { y: root.ring + 2px; width: 100%; height: 15px; horizontal-alignment: center; text: device.level + "%"; color: Theme.charge(device.level); font-size: 12px; font-weight: 600; }
+        }
+    }
+    if root.across > 1: Rectangle { for device[i] in App.batteries: Rectangle {
         visible: i < root.rows; x: 16px; y: 30px + i * 34px; width: parent.width - 32px; height: 33px;
         property <color> ink: Theme.charge(device.level);
         DeviceIcon { x: 0; device: device; size: 18px; ink: parent.ink; }
-        if root.across > 1: Txt { x: 28px; height: 100%; width: parent.width - 160px; text: device.name; font-size: 14px; overflow: elide; }
-        Rectangle { x: root.across > 1 ? parent.width - 122px : 26px; width: root.across > 1 ? 70px : parent.width - 68px; height: 5px; border-radius: 2.5px; background: parent.ink.with-alpha(0.22); Rectangle { x: 0; width: parent.width * device.level / 100; border-radius: 2.5px; background: Theme.charge(device.level); } }
+        Txt { x: 28px; height: 100%; width: parent.width - 160px; text: device.name; font-size: 14px; overflow: elide; }
+        Rectangle { x: parent.width - 122px; width: 70px; height: 5px; border-radius: 2.5px; background: parent.ink.with-alpha(0.22); Rectangle { x: 0; width: parent.width * device.level / 100; border-radius: 2.5px; background: Theme.charge(device.level); } }
         Txt { x: parent.width - self.width; width: 42px; height: 100%; horizontal-alignment: right; text: device.level + "%"; color: parent.ink; font-size: 13px; font-weight: 600; }
-    }
+    } }
     if App.batteries.length == 0: Nothing { text: "No wireless devices found yet"; }
 }
 

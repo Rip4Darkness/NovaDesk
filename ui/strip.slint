@@ -57,15 +57,17 @@ component Pinned inherits Press {
         }
     }
     if state.id == "battery": Rectangle {
-        // Each icon sits close to its own number, with more room before the next one.
+        // The ring is the battery. How full it is exactly is in the card.
         HorizontalLayout {
-            x: (parent.width - self.width) / 2; width: self.preferred-width; height: 100%; spacing: 14px;
+            x: (parent.width - self.width) / 2; width: self.preferred-width; height: 100%; spacing: Settings.battery-names ? 14px : 9px;
             for device[i] in App.batteries: HorizontalLayout {
-                property <color> ink: Theme.charge(device.level);
-                spacing: 6px;
-                VerticalLayout { alignment: center; DeviceIcon { device: device; size: 18px; ink: Theme.charge(device.level); } }
+                spacing: 7px;
+                VerticalLayout {
+                    alignment: center;
+                    // The same ring as in the pop-up about a device.
+                    Ring { size: 26px; part: device.level / 100; ink: Theme.charge(device.level); DeviceIcon { device: device; size: 14px; box: 26px; ink: Theme.ink; } }
+                }
                 if Settings.battery-names: Txt { max-width: 76px; overflow: elide; text: device.name; font-size: 13px; }
-                Txt { text: device.level + "%"; color: parent.ink; font-size: 13px; font-weight: 600; }
             }
         }
         if App.batteries.length == 0: Icon { source: @image-url("icons/battery.svg"); size: 17px; ink: Theme.sub; }

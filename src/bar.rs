@@ -25,7 +25,7 @@ pub fn width(id: &str, batteries: usize, named: bool) -> f32 {
         "disk" => 138.0,
         "timer" => 92.0,
         "battery" if batteries == 0 => 40.0,
-        "battery" => 8.0 + batteries.min(DEVICES) as f32 * if named { 158.0 } else { 72.0 },
+        "battery" => 10.0 + batteries.min(DEVICES) as f32 * if named { 123.0 } else { 35.0 },
         _ => 88.0,
     }
 }

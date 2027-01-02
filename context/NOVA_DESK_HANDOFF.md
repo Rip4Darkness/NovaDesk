@@ -22,6 +22,7 @@ Add new entries directly below this template.
 - The app window and the taskbar card only exist while they are needed, and unused memory goes back to Windows once the small notch is alone. Details in the archive.
 - To change something shown in the app window: set it on `self.app()` and call `tell_desk()`, or use `each()`. A new property in `App` goes in the list in `src/strip.rs`; a test checks it.
 - `SLINT_DESTROY_WINDOW_ON_HIDE` is no shortcut: the recreated window loses its attributes (bare frame, rounded corners, smallest size).
+- Also battery rings in the taskbar widget (no number) and the smallest dashboard box (number under it). The owner checks them, then **Discord is next** (owner, 23:38): it needs an application only the owner can create.
 - Next: measure on the owner's PC. If it is still too much, look at the graphics memory of the notch's 1040x620 window and the taskbar strip.
 
 ### 2027-01-01 · Claude (cloud) · Device pop-ups at once, icons in the middle

@@ -91,7 +91,6 @@ fn fill(app: &App) {
     app.set_pills(list(pills::ALL.iter().map(|(id, name, detail)| PillSwitch { id: (*id).into(), name: (*name).into(), detail: (*detail).into(), on: *id != "num" }).collect()));
     app.set_widgets(list(bar::ALL.iter().map(|(id, name, detail)| PillSwitch { id: (*id).into(), name: (*name).into(), detail: (*detail).into(), on: *id != "todo" }).collect()));
     app.set_drives(list(vec![Drive { name: "C:".into(), free: "296 GB".into(), detail: "296 GB free of 931 GB".into(), part: 0.68 }, Drive { name: "D:".into(), free: "88 GB".into(), detail: "88 GB free of 1.8 TB".into(), part: 0.95 }]));
-    let battery = |name: &str, kind: &str, level, charging| Battery { name: name.into(), kind: kind.into(), level, charging };
     app.set_batteries(list(vec![battery("Wireless Mouse", "mouse", 95, false), battery("Headset", "head", 41, true), battery("Controller", "pad", 14, false)]));
     app.set_timer_left("18:42".into());
     app.set_timer_part(0.75);
@@ -101,6 +100,10 @@ fn fill(app: &App) {
     app.set_notes(plain(NOTES).into());
     app.set_update_text("Nova Desk is up to date".into());
     app.set_installed_in("Documents\\Nova-Desk".into());
+}
+
+fn battery(name: &str, kind: &str, level: i32, charging: bool) -> Battery {
+    Battery { name: name.into(), kind: kind.into(), level, charging }
 }
 
 fn show_board(app: &App, boxes: &[board::Spot]) {
@@ -196,6 +199,11 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_rec_what(number("what").unwrap_or(0));
             app.set_rec_time("1:24".into());
             app.set_rec_size(if has("size") || number("rec") >= Some(3) { "1280 × 720" } else { "" }.into());
+            // `devices=2`: how many batteries there are.
+            if let Some(count) = extras.split(',').find_map(|e| e.strip_prefix("devices=")?.parse::<usize>().ok()) {
+                let four = [battery("Headset", "head", 34, false), battery("Keyboard", "keys", 100, false), battery("Wireless Mouse", "mouse", 66, false), battery("Controller", "pad", 14, false)];
+                app.set_batteries(list(four.into_iter().take(count).collect()));
+            }
             app.set_mic_off(has("micoff"));
             app.set_timer_on(has("timer"));
             app.set_lyrics_found(!has("nowords"));
