@@ -965,8 +965,8 @@ export component NotchWindow inherits Window {
         property <length> most: root.h / 2;
         commands: outline(root.w / 1px, root.h / 1px, min(root.top-left, most) / 1px, min(root.top-right, most) / 1px, min(root.low-left, most) / 1px, min(root.low-right, most) / 1px, true, true) + " Z";
         property <float> part: root.h / self.height; // the flares below carry on in the last colour
-        // Glass gets darker while the notch is open, or what is behind gets in the way of the words.
-        property <float> clear: 1 - (root.resting ? 0 : 0.55) * Theme.glass;
+        // Glass gets darker while the notch is open, and less so with the blur, or what is behind gets in the way of the words.
+        property <float> clear: 1 - (root.resting ? 0 : Theme.frosted ? 0.15 : 0.55) * Theme.glass;
         animate clear { duration: 300ms; easing: Theme.settle; }
         fill: @linear-gradient(180deg, Theme.top.mix(Theme.solid, clear) 0%, Theme.mid.mix(Theme.solid, clear) 30% * part, Theme.bot.mix(Theme.solid, clear) 100% * part);
     }

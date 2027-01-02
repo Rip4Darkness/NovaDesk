@@ -11,6 +11,9 @@ pub struct Glass {
     sheets: [Option<Frost>; 2],
 }
 
+/// How much of the blur is laid over what is behind. Windows only has one strength, and all of it hides too much (owner).
+const SOFT: f32 = 0.5;
+
 pub const NOTCH: usize = 0;
 pub const CARD: usize = 1;
 
@@ -37,7 +40,7 @@ impl Nova {
         let scale = if which == NOTCH { self.notch.window().scale_factor() } else { self.card().map_or(1.0, |c| c.window().scale_factor()) };
         // A hair inside the edge, so that it never shows around the glass.
         let (edge, s) = (0.5, shape);
-        sheet.draw(Shape { left: s.left * scale + edge, top: s.top * scale + edge, wide: (s.wide * scale - 2.0 * edge).max(0.0), tall: (s.tall * scale - 2.0 * edge).max(0.0), high: s.high * scale, low: s.low * scale, part: s.part });
+        sheet.draw(Shape { left: s.left * scale + edge, top: s.top * scale + edge, wide: (s.wide * scale - 2.0 * edge).max(0.0), tall: (s.tall * scale - 2.0 * edge).max(0.0), high: s.high * scale, low: s.low * scale, part: s.part * SOFT });
     }
 
     /// Puts the blur right behind its window, or takes it away when nothing needs it.
@@ -73,6 +76,7 @@ impl Nova {
                 }
                 if let Some(sheet) = &glass.sheets[i] {
                     sheet.under(window);
+                    if i == NOTCH { self.notch.global::<Theme>().set_frosted(true) } else if let Some(card) = self.card() { card.global::<Theme>().set_frosted(true) }
                 }
             }
         }

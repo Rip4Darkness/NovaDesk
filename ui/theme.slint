@@ -40,6 +40,7 @@ export global Theme {
     // The same colour for the few places that must not be seen through, such as a dialog.
     out property <color> solid: mid.with-alpha(100%);
     out property <float> glass: now.glass ? (was.glass ? 1 : blend) : (was.glass ? 1 - blend : 0);
+    in property <bool> frosted; // Windows blurs what is behind the glass
     out property <color> ink: now.ink.mix(was.ink, blend);
     out property <color> sub: now.sub.mix(was.sub, blend);
     out property <color> accent: now.accent.mix(was.accent, blend);
