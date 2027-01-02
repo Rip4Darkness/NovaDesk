@@ -70,7 +70,7 @@ fn main() -> Result<(), slint::PlatformError> {
             // The installer, which an update also uses. Then it starts by itself.
             // Writes down what every device says, to find out why one is missing.
             Some("--batteries") => {
-                return std::fs::write(args.next().unwrap_or_else(|| "batteries.txt".into()), win::battery::report()).map_err(|e| e.to_string().into());
+                return std::fs::write(args.next().unwrap_or_else(|| "batteries.txt".into()), format!("{}\n{}", win::battery::report(), win::devices::report())).map_err(|e| e.to_string().into());
             }
             // Records the main display for eight seconds and writes down how it went beside the video.
             Some("--record") => {

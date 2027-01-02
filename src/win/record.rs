@@ -9,7 +9,7 @@ use windows::{
         Foundation::{HMODULE, HWND},
         Graphics::{Direct3D::*, Direct3D11::*, Dxgi::{Common::DXGI_SAMPLE_DESC, IDXGIDevice}, Gdi::HMONITOR},
         Media::{Audio::*, MediaFoundation::*},
-        System::{Com::*, WinRT::{Direct3D11::*, Graphics::Capture::IGraphicsCaptureItemInterop, RO_INIT_MULTITHREADED, RoInitialize}},
+        System::{Com::*, Variant::VARIANT, WinRT::{Direct3D11::*, Graphics::Capture::IGraphicsCaptureItemInterop, RO_INIT_MULTITHREADED, RoInitialize}},
     },
     core::*,
 };
@@ -39,12 +39,12 @@ enum Order {
     End(bool),
 }
 
-pub struct Recorder(Sender<Order>);
+pub struct Recorder(Sender<Order>, std::thread::JoinHandle<()>);
 
 impl Recorder {
     pub fn start(what: What, sound: bool, mic: bool, file: PathBuf, went: impl Fn(Went) + Send + 'static) -> Recorder {
         let (send, orders) = channel();
-        std::thread::spawn(move || {
+        let work = std::thread::spawn(move || {
             unsafe {
                 let _ = RoInitialize(RO_INIT_MULTITHREADED);
                 let _ = MFStartup(MF_VERSION, MFSTARTUP_FULL);
@@ -59,7 +59,7 @@ impl Recorder {
                 let _ = MFShutdown();
             }
         });
-        Recorder(send)
+        Recorder(send, work)
     }
 
     pub fn pause(&self, on: bool) {
@@ -73,6 +73,12 @@ impl Recorder {
     /// Finishes the file, or throws it away.
     pub fn end(&self, keep: bool) {
         let _ = self.0.send(Order::End(keep));
+    }
+
+    /// Saves it, and waits until that is done.
+    pub fn finish(self) {
+        self.end(true);
+        let _ = self.1.join();
     }
 }
 
@@ -270,7 +276,9 @@ impl Film {
             // H.264 plays everywhere, but ends at 4096 across.
             let big = w.max(h) > 4096;
             let out = picture(if big { &MFVideoFormat_HEVC } else { &MFVideoFormat_H264 })?;
-            out.SetUINT32(&MF_MT_AVG_BITRATE, ((w * h) as u64 * FPS as u64 / 10).clamp(3_000_000, 45_000_000) as u32)?;
+            let rate = (w as u64 * h as u64 * FPS as u64 / 10).clamp(3_000_000, 45_000_000) as u32;
+            out.SetUINT32(&MF_MT_AVG_BITRATE, rate)?;
+            out.SetUINT32(&MF_MT_MAX_KEYFRAME_SPACING, FPS * 2)?;
             if !big {
                 out.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32)?;
             }
@@ -279,6 +287,19 @@ impl Film {
             let video = writer.AddStream(&out)?;
             let given = picture(&MFVideoFormat_ARGB32)?;
             writer.SetInputMediaType(video, &given, None)?;
+
+            // Encoders differ in which of these they know, and work without them too. The whole pictures every two
+            // seconds are what makes jumping around in the video quick.
+            let mut inner = std::ptr::null_mut();
+            if writer.GetServiceForStream(video, &GUID::zeroed(), &ICodecAPI::IID, &mut inner).is_ok() {
+                let codec = ICodecAPI::from_raw(inner);
+                for (what, value) in [
+                    (CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_PeakConstrainedVBR.0 as u32), (CODECAPI_AVEncCommonMeanBitRate, rate),
+                    (CODECAPI_AVEncCommonMaxBitRate, rate * 3 / 2), (CODECAPI_AVEncMPVGOPSize, FPS * 2),
+                ] {
+                    let _ = codec.SetValue(&what, &VARIANT::from(value));
+                }
+            }
 
             let sound = |kind: &GUID| -> Result<IMFMediaType> {
                 let t = MFCreateMediaType()?;

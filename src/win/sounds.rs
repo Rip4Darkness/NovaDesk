@@ -1,15 +1,16 @@
 //! Hears from Windows when the volume, the microphone or the headphones change. Nothing is polled.
-use crate::pills::{Seen, headphones};
+use crate::pills::{Device, Seen};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use windows::{
     Win32::{
-        Devices::FunctionDiscovery::PKEY_DeviceInterface_FriendlyName,
         Foundation::PROPERTYKEY,
         Media::Audio::{Endpoints::*, *},
         System::Com::{StructuredStorage::*, *},
     },
     core::{PCWSTR, Result, implement},
 };
+
+const HOME: PROPERTYKEY = PROPERTYKEY { fmtid: windows::core::GUID::from_u128(0x8C7ED206_3F8A_4827_B3AB_AE9E1FAEFC6C), pid: 2 };
 
 enum Told {
     Want(Want),
@@ -119,17 +120,18 @@ impl Drop for Ear {
     }
 }
 
-/// The name, if the device is something worn on the head.
-fn worn(all: &IMMDeviceEnumerator, id: &str) -> Result<Option<String>> {
+/// True if this is a pair that was plugged into the PC's own sound card. Every other kind is a device that `devices` sees.
+fn jack(all: &IMMDeviceEnumerator, id: &str) -> Result<bool> {
     unsafe {
         let facts = all.GetDevice(&windows::core::HSTRING::from(id))?.OpenPropertyStore(STGM_READ)?;
         let shape = PropVariantToUInt32WithDefault(&facts.GetValue(&PKEY_AudioEndpoint_FormFactor)?, 0) as i32;
         // Headset microphones come with the same shape, but playing sound is what "{0.0.0" stands for in the id.
         if !(shape == Headphones.0 || shape == Headset.0) || !id.starts_with("{0.0.0") {
-            return Ok(None);
+            return Ok(false);
         }
-        let name = PropVariantToStringAlloc(&facts.GetValue(&PKEY_DeviceInterface_FriendlyName)?).map(super::take).unwrap_or_default();
-        Ok(Some(headphones(&name)))
+        // Windows' number for "this PC", which its own sound card belongs to.
+        const OURS: &str = "{00000000-0000-0000-FFFF-FFFFFFFFFFFF}";
+        Ok(PropVariantToStringAlloc(&facts.GetValue(&HOME)?).map(super::take).unwrap_or_default().eq_ignore_ascii_case(OURS))
     }
 }
 
@@ -178,8 +180,8 @@ fn run(told: Receiver<Told>, tell: Sender<Told>, seen: impl Fn(Seen)) {
                 }
             }
             Told::Device(id, here) => {
-                if want.headphones && let Ok(Some(name)) = worn(&all, &id) {
-                    seen(Seen::Head(name, here));
+                if want.headphones && jack(&all, &id).unwrap_or(false) {
+                    seen(Seen::Device(Device { name: "Headphones".into(), kind: "head", on: here, ..Default::default() }));
                 }
             }
         }

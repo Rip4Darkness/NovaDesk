@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icon, Txt, Press, Scrollbar, PanMark, Toggle, Segment, Skeleton, Swap, TextButton, RoundButton, CrossButton, MorphIcon, Slide, Field, Enter } from "controls.slint";
 import { App, Settings, Person, Task, ClipItem, AppItem, ShelfFile, Game, Mix, Reading } from "state.slint";
-import { BareButton, Seek, TileChoices, ClockFace, DayClock, Board } from "board.slint";
+import { Ring, DeviceIcon, BareButton, Seek, TileChoices, ClockFace, DayClock, Board } from "board.slint";
 
 // A small red circle on someone's picture while they are muted or deafened.
 component Sign inherits Rectangle {
@@ -152,21 +152,63 @@ component Rest inherits Press {
     }
 }
 
+// The dot that says something is being recorded: red, and grey while paused. Still, because a redraw costs a game frames.
+component Dot inherits Rectangle {
+    width: 10px; height: 10px; border-radius: 5px;
+    background: App.rec-step == 3 ? Theme.leave : Theme.sub;
+    animate background { duration: Theme.fade; easing: Theme.settle; }
+}
+
+// The small notch while the screen is being recorded.
+component RecRest inherits Press {
+    label: "Open the recorder";
+    sinks: false; glows: false; radius: 0px;
+    clicked => { App.open-view("record"); }
+    Dot { x: 18px; }
+    Txt { x: 37px; width: 62px; height: 100%; text: App.rec-step == 5 ? "Saving" : App.rec-time; font-size: 14px; font-weight: 600; quiet: App.rec-step != 3; }
+    if App.rec-step < 5: Press {
+        x: parent.width - 74px; y: 4px; width: 28px; height: 28px; label: App.rec-step == 4 ? "Go on recording" : "Pause";
+        clicked => { App.rec-pause(); }
+        MorphIcon { on: App.rec-step == 4; off-icon: @image-url("icons/pause.svg"); on-icon: @image-url("icons/play.svg"); ink: Theme.ink; size: 16px; }
+    }
+    if App.rec-step < 5: Press {
+        x: parent.width - 40px; y: 4px; width: 28px; height: 28px; label: "Stop and save"; background: Theme.leave; tint: Theme.leave-ink;
+        clicked => { App.rec-end(true); }
+        Rectangle { width: 10px; height: 10px; border-radius: 2.5px; background: Theme.leave-ink; }
+    }
+}
+
+// While something on the screen is picked, and for the three seconds after that.
+component AimBar inherits Rectangle {
+    Icon { x: 20px; source: App.rec-what == 0 ? @image-url("icons/area.svg") : App.rec-what == 1 ? @image-url("icons/window.svg") : @image-url("icons/pc.svg"); size: 20px; }
+    Txt { x: 52px; height: 100%; width: parent.width - 176px; overflow: elide; font-weight: 600; text: App.rec-step == 2 ? "Recording starts in" : App.rec-what == 0 ? "Drag over what to record" : App.rec-what == 1 ? "Click a window to record it" : "Click a display to record it"; }
+    Txt { x: parent.width - 124px; width: 104px; height: 100%; horizontal-alignment: right; text: App.rec-step == 2 ? "" : App.rec-size == "" ? "Esc to cancel" : App.rec-size; font-size: 14px; quiet: true; }
+    for n in [3, 2, 1]: Txt {
+        x: parent.width - 60px; width: 40px; height: 100%; horizontal-alignment: center; text: n; font-size: 24px; font-weight: 600;
+        property <bool> now: App.rec-step == 2 && App.rec-count == n;
+        opacity: now ? 1 : 0; transform-scale: now ? 1 : App.rec-count < n ? 0.5 : 1.5;
+        animate opacity, transform-scale { duration: 260ms; easing: Theme.settle; }
+    }
+}
+
 // Something that just changed, in place of the time for a moment: what it is on the left, how it stands on the right.
 component Popped inherits Rectangle {
     property <bool> bar: App.pill.id == "volume";
-    property <bool> words: App.pill.id == "head" || App.pill.id == "power" || App.pill.id == "copied";
+    property <bool> words: App.pill.id == "device" || App.pill.id == "power" || App.pill.id == "copied";
     property <bool> crossed: !App.pill.on && (App.pill.id == "sound" || App.pill.id == "mic");
     HorizontalLayout {
-        padding-left: 16px; padding-right: 14px; spacing: 9px;
+        padding-left: App.pill.id == "device" ? 10px : 16px; padding-right: 14px; spacing: 9px;
         VerticalLayout {
             alignment: center;
             Rectangle {
-                width: 17px; height: 17px;
-                Icon {
+                width: App.pill.id == "device" ? 28px : 17px; height: self.width;
+                // The ring is the battery. It turns grey when the device is gone.
+                if App.pill.id == "device": Ring { size: 28px; thick: App.pill.part < 0 ? 0px : 2.6px; part: max(0, App.pill.part); ink: !App.pill.on ? Theme.sub : Theme.charge(round(App.pill.part * 100)); }
+                if App.pill.id == "device": DeviceIcon { kind: App.pill.kind; size: App.pill.part < 0 ? 19px : 15px; ink: App.pill.on ? Theme.ink : Theme.sub; }
+                if App.pill.id != "device": Icon {
                     size: 17px; ink: root.crossed ? Theme.bad : Theme.ink;
                     source: App.pill.id == "mic" ? @image-url("icons/mic.svg") : App.pill.id == "caps" ? @image-url("icons/caps.svg") : App.pill.id == "num" ? @image-url("icons/num.svg") :
-                        App.pill.id == "head" ? @image-url("icons/head.svg") : App.pill.id == "power" ? @image-url("icons/plug.svg") : App.pill.id == "copied" ? @image-url("icons/file.svg") : @image-url("icons/vol.svg");
+                        App.pill.id == "power" ? @image-url("icons/plug.svg") : App.pill.id == "copied" ? @image-url("icons/file.svg") : @image-url("icons/vol.svg");
                 }
                 if root.crossed: Icon { source: @image-url("icons/slash.svg"); size: 17px; ink: Theme.bad; }
             }
@@ -244,7 +286,8 @@ component NoticeCard inherits Rectangle {
     Rectangle {
         x: 22px; y: 20px; width: 48px; height: 48px;
         if App.notice.has-icon: Image { width: 40px; height: 40px; source: App.notice.icon; image-fit: contain; }
-        if !App.notice.has-icon: Rectangle { border-radius: 24px; background: Theme.fill; Icon { source: @image-url("icons/bell.svg"); size: 22px; } }
+        if App.notice.ours: Image { width: 40px; height: 40px; source: @image-url("icons/nova.svg"); }
+        if !App.notice.ours && !App.notice.has-icon: Rectangle { width: 40px; height: 40px; border-radius: 11px; background: App.notice.tint; Text { text: App.notice.initial; color: #14161a; font-size: 20px; font-weight: 600; } }
     }
     Txt { x: 86px; y: 14px; width: parent.width - 140px; text: App.notice.app; font-size: 12px; font-weight: 500; quiet: true; overflow: elide; }
     Txt { x: 86px; y: 31px; width: parent.width - 110px; text: App.notice.title; font-size: 15px; font-weight: 600; overflow: elide; }
@@ -711,11 +754,49 @@ component QuickButton inherits Press {
 }
 
 component QuickPage inherits Enter {
-    QuickButton { x: 0; y: 0; name: "Screenshot"; icon: @image-url("icons/shot.svg"); clicked => { App.quick("shot"); } }
-    QuickButton { x: 119.5px; y: 0; name: App.mic-off ? "Unmute mic" : "Mute mic"; on: App.mic-off; icon: @image-url("icons/mic.svg"); clicked => { App.quick("mic"); } }
-    QuickButton { x: 239px; y: 0; name: "Show desktop"; icon: @image-url("icons/pc.svg"); clicked => { App.quick("desktop"); } }
-    QuickButton { x: 358.5px; y: 0; name: "Next theme"; icon: @image-url("icons/palette.svg"); clicked => { App.quick("theme"); } }
-    QuickButton { x: 478px; y: 0; name: "Lock PC"; icon: @image-url("icons/lock.svg"); clicked => { App.quick("lock"); } }
+    property <length> step: 99.6px;
+    QuickButton { x: 0; y: 0; width: 92px; name: "Screenshot"; icon: @image-url("icons/shot.svg"); clicked => { App.quick("shot"); } }
+    QuickButton { x: root.step; y: 0; width: 92px; name: "Record"; icon: @image-url("icons/record.svg"); clicked => { App.open-view("record"); } }
+    QuickButton { x: 2 * root.step; y: 0; width: 92px; name: App.mic-off ? "Unmute mic" : "Mute mic"; on: App.mic-off; icon: @image-url("icons/mic.svg"); clicked => { App.quick("mic"); } }
+    QuickButton { x: 3 * root.step; y: 0; width: 92px; name: "Desktop"; label: "Show desktop"; icon: @image-url("icons/pc.svg"); clicked => { App.quick("desktop"); } }
+    QuickButton { x: 4 * root.step; y: 0; width: 92px; name: "Next theme"; icon: @image-url("icons/palette.svg"); clicked => { App.quick("theme"); } }
+    QuickButton { x: 5 * root.step; y: 0; width: 92px; name: "Lock PC"; icon: @image-url("icons/lock.svg"); clicked => { App.quick("lock"); } }
+}
+
+component RecSwitch inherits Press {
+    in property <string> name;
+    in property <image> icon;
+    in property <bool> on;
+    width: 222px; height: 42px; radius: 14px; label: name; checkable: true; checked: on; background: Theme.fill;
+    Icon { x: 14px; source: root.icon; size: 18px; }
+    Txt { x: 42px; height: 100%; text: root.name; font-size: 14px; font-weight: 500; }
+    Toggle { x: parent.width - self.width - 10px; on: root.on; lit: root.has-hover; }
+}
+
+component RecordPage inherits Enter {
+    if !App.rec-on: Enter {
+        QuickButton { x: 0; y: 0; name: "Area"; icon: @image-url("icons/area.svg"); clicked => { App.rec-pick(0); } }
+        QuickButton { x: 119.5px; y: 0; name: "Window"; icon: @image-url("icons/window.svg"); clicked => { App.rec-pick(1); } }
+        QuickButton { x: 239px; y: 0; name: "Display"; icon: @image-url("icons/pc.svg"); clicked => { App.rec-pick(2); } }
+        RecSwitch { x: parent.width - self.width; y: 0; name: "PC sound"; icon: @image-url("icons/vol.svg"); on: App.rec-sound; clicked => { App.rec-switch("sound"); } }
+        RecSwitch { x: parent.width - self.width; y: 50px; name: "Microphone"; icon: @image-url("icons/mic.svg"); on: App.rec-mic; clicked => { App.rec-switch("mic"); } }
+        Txt { x: 0; y: 104px; height: 24px; text: "Starts after 3 seconds. Recordings go to Videos, Nova Desk, and the notch is never in them."; font-size: 13px; quiet: true; }
+    }
+    if App.rec-on: Enter {
+        Dot { x: 2px; y: 23px; width: 14px; height: 14px; border-radius: 7px; }
+        Txt { x: 30px; y: 0; height: 60px; text: App.rec-time; font-size: 44px; font-weight: 300; }
+        Txt { x: 0; y: 66px; height: 24px; text: App.rec-step == 5 ? "Saving the video" : App.rec-step == 4 ? "Paused. Nothing is recorded until you go on." : App.rec-size; font-size: 14px; quiet: true; }
+        if App.rec-step < 5: HorizontalLayout {
+            x: parent.width - self.preferred-width; y: 8px; width: self.preferred-width; height: 44px; spacing: 8px;
+            RoundButton { label: "Throw away"; icon: @image-url("icons/bin.svg"); clicked => { App.rec-end(false); } }
+            CrossButton { label: App.rec-mic ? "Microphone off" : "Microphone on"; icon: @image-url("icons/mic.svg"); on: !App.rec-mic; clicked => { App.rec-switch("mic"); } }
+            Press {
+                width: 44px; background: Theme.fill; label: App.rec-step == 4 ? "Go on recording" : "Pause"; clicked => { App.rec-pause(); }
+                MorphIcon { on: App.rec-step == 4; off-icon: @image-url("icons/pause.svg"); on-icon: @image-url("icons/play.svg"); ink: Theme.ink; }
+            }
+            TextButton { text: "Stop"; primary: true; clicked => { App.rec-end(true); } }
+        }
+    }
 }
 
 component SteamPage inherits Enter {
@@ -761,7 +842,7 @@ export component NotchWindow inherits Window {
     changed turning => { Theme.blend = clamp(1 - (Theme.turn - turning), 0, 1); }
 
     property <bool> resting: App.view == "rest";
-    property <bool> banner: App.view == "ring" || App.view == "note" || App.view == "due";
+    property <bool> banner: App.view == "aim" || App.view == "ring" || App.view == "note" || App.view == "due";
     property <bool> open: !resting && !banner && App.view != "drop";
     property <float> scale: (resting ? Settings.small : Settings.big) / 100;
     property <bool> floats: Settings.shape == 1 || (Settings.shape == 2 && (!resting || App.near));
@@ -769,8 +850,8 @@ export component NotchWindow inherits Window {
     // Only measures how many lines the notification needs. Never drawn.
     notice-lines := Txt { width: 330px; visible: false; text: App.notice.text; wrap: word-wrap; }
     property <bool> popped: resting && App.popped;
-    property <length> pill-width: App.pill.id == "volume" ? 258px : App.pill.id == "head" || App.pill.id == "copied" ? 300px : App.pill.id == "power" ? 190px : App.pill.id == "mic" ? 222px : 206px;
-    property <length> idle-width: 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
+    property <length> pill-width: App.pill.id == "volume" ? 258px : App.pill.id == "device" ? 340px : App.pill.id == "copied" ? 300px : App.pill.id == "power" ? 190px : App.pill.id == "mic" ? 222px : 206px;
+    property <length> idle-width: App.rec-on ? 190px : 126px + (App.singing ? 240px : 0px) + (App.timer-on ? 72px : 0px) + (App.in-call ? App.people.length * 25px + 3px : 0px) + (App.muted || App.deafened ? 26px : 0px) + (App.deafened ? 26px : 0px);
     property <length> rest-width: popped ? pill-width : idle-width;
     pure function page-height(view: string) -> length {
         if (view == "rest") { return 36px; }
@@ -786,6 +867,8 @@ export component NotchWindow inherits Window {
         if (view == "vol") { return 158px + max(1, App.mix.length - 1) * 44px; }
         if (view == "focus") { return 200px; }
         if (view == "quick") { return 190px; }
+        if (view == "aim") { return 52px; }
+        if (view == "record") { return App.rec-on ? 194px : 228px; }
         if (view == "todo") { return 296px; }
         if (view == "clip") { return 300px; }
         if (view == "files") { return App.files.length > 5 ? 352px : 242px; }
@@ -794,7 +877,7 @@ export component NotchWindow inherits Window {
         if (view == "pc") { return App.gauges.length > 2 ? 342px : 214px; }
         return 262px;
     }
-    out property <length> body-width: (resting ? rest-width : App.view == "ring" ? (App.playing-game ? 500px : 440px) : App.view == "note" ? 440px : App.view == "due" ? 500px : 638px) * scale;
+    out property <length> body-width: (resting ? rest-width : App.view == "ring" ? (App.playing-game ? 500px : 440px) : App.view == "note" ? 440px : App.view == "aim" ? 400px : App.view == "due" ? 500px : 638px) * scale;
     out property <length> body-height: page-height(App.view) * scale;
     out property <length> body-top: App.tucked ? -body-height - 60px : floats ? 12px : 0px;
 
@@ -860,12 +943,13 @@ export component NotchWindow inherits Window {
 
             // The time and the pill keep their own width and trade places while the notch grows or shrinks around them.
             if root.resting: Enter {
-                Rest {
+                if !App.rec-on: Rest {
                     x: (parent.width - self.width) / 2; width: root.idle-width; height: 100%;
                     opacity: root.popped ? 0 : 1; transform-scale: root.popped ? 0.9 : 1;
                     animate opacity { duration: root.popped ? 110ms : 240ms; delay: root.popped ? 0ms : 70ms; easing: Theme.settle; }
                     animate transform-scale { duration: 300ms; easing: Theme.settle; }
                 }
+                if App.rec-on: Enter { RecRest { x: (parent.width - self.width) / 2; width: root.idle-width; height: 100%; } }
                 // Still opens the notch when clicked.
                 if root.popped: TouchArea { clicked => { App.open-view(""); } }
                 Rectangle {
@@ -881,6 +965,7 @@ export component NotchWindow inherits Window {
             if App.view == "note" && App.notice-turn: Enter { NoticeCard { } }
             if App.view == "note" && !App.notice-turn: Enter { NoticeCard { } }
             if App.view == "due": Enter { Banner { kind: "due"; title: App.reminder; detail: App.reminder-at == "" ? "Reminder" : "Reminder, " + App.reminder-at; } }
+            if App.view == "aim": Enter { AimBar { width: 100%; height: 100%; } }
             if App.view == "drop": Enter { DropPage { width: 100%; height: 100%; } }
             if root.open: pages := Enter {
                 // Every page has to fit beside the settings button, also while Jarvis is open.
@@ -889,7 +974,7 @@ export component NotchWindow inherits Window {
                 property <int> shown: before + (Settings.discord ? 1 : 0);
                 property <int> spot:
                     App.view == "home" || App.view == "clock" ? 0 : App.view == "jarvis" ? 1 : App.view == "discord" ? before : App.view == "music" ? shown : App.view == "vol" ? shown + 1 : App.view == "focus" ? shown + 2 :
-                    App.view == "todo" ? shown + 3 : App.view == "clip" ? shown + 4 : App.view == "files" ? shown + 5 : App.view == "apps" ? shown + 6 : App.view == "pc" ? shown + 7 : App.view == "quick" ? shown + 8 : shown + 9;
+                    App.view == "todo" ? shown + 3 : App.view == "clip" ? shown + 4 : App.view == "files" ? shown + 5 : App.view == "apps" ? shown + 6 : App.view == "pc" ? shown + 7 : App.view == "quick" || App.view == "record" ? shown + 8 : shown + 9;
                 Rectangle {
                     x: 20px + parent.spot * parent.pitch; y: 14px; width: parent.pitch - 1px; height: 44px; border-radius: 22px; background: Theme.fill;
                     animate x { duration: 380ms; easing: Theme.glide; }
@@ -945,6 +1030,7 @@ export component NotchWindow inherits Window {
                     if App.view == "apps": AppsPage { }
                     if App.view == "pc": PcPage { }
                     if App.view == "quick": QuickPage { }
+                    if App.view == "record": RecordPage { }
                     if App.view == "steam": SteamPage { }
                 }
             }

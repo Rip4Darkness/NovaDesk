@@ -34,7 +34,7 @@ impl Nova {
         let (s, size) = (self.s.borrow(), self.dots(24.0, 24.0));
         let rows = s.notifiers.iter().map(|app| {
             let (has_icon, icon) = sharp(&app.icon, size, false);
-            NoticeApp { id: app.id.as_str().into(), name: app.name.as_str().into(), has_icon, icon, on: s.data.notice_apps.contains(&app.id) }
+            NoticeApp { initial: initial(&app.name), tint: tint(&app.name), id: app.id.as_str().into(), name: app.name.as_str().into(), has_icon, icon, on: s.data.notice_apps.contains(&app.id) }
         });
         self.desk.global::<App>().set_notice_apps(list(rows.collect::<Vec<_>>()));
     }
@@ -62,14 +62,14 @@ impl Nova {
         true
     }
 
-    fn show_notice(&self, came: Came) {
+    pub(super) fn show_notice(&self, came: Came) {
         let app = self.app();
         // The next one takes the place of the last one softly, without the notch closing in between.
         if app.get_view() == "note" {
             app.set_notice_turn(!app.get_notice_turn());
         }
         let (has_icon, icon) = sharp(&came.icon, self.dots(40.0, 40.0), false);
-        app.set_notice(Notice { app: came.app.into(), title: came.title.into(), text: came.text.into(), has_icon, icon });
+        app.set_notice(Notice { ours: came.app_id.is_empty(), initial: initial(&came.app), tint: tint(&came.app), app: came.app.into(), title: came.title.into(), text: came.text.into(), has_icon, icon });
         self.go("note");
         self.s.borrow_mut().notice = Some((came.id, came.app_id));
     }
@@ -87,6 +87,7 @@ impl Nova {
                 let _ = self.ask.send(Ask::OpenApp(app));
             }
         }
+        self.watch_film(open);
         if open || !self.next_notice() {
             self.go("rest");
         }

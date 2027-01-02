@@ -5,6 +5,8 @@
 use super::{Pixels, shell::{self, Found}, text};
 use std::{cell::RefCell, collections::{BTreeSet, HashMap, HashSet}, sync::mpsc::{Receiver, Sender, channel}, time::{Duration, Instant}};
 use windows::{
+    Foundation::Size,
+    Storage::Streams::DataReader,
     UI::Notifications::{KnownNotificationBindings, Management::{UserNotificationListener, UserNotificationListenerAccessStatus}, NotificationKinds, UserNotification},
     Win32::{
         Foundation::*,
@@ -270,7 +272,33 @@ fn notice(one: &UserNotification, app_id: String) -> Notice {
     };
     let mut words = words().unwrap_or_default().into_iter();
     let app = name(one);
-    Notice { id: one.Id().unwrap_or_default(), title: words.next().unwrap_or_else(|| app.clone()), text: words.collect::<Vec<_>>().join(" "), icon: shell::app_icon(&app_id), app, app_id }
+    Notice { id: one.Id().unwrap_or_default(), title: words.next().unwrap_or_else(|| app.clone()), text: words.collect::<Vec<_>>().join(" "), icon: icon(&app_id).or_else(|| logo(one).ok()).or_else(|| family(&app_id)), app, app_id }
+}
+
+/// The app's own icon in colour: from the Start menu, or the one it gave Windows for its notifications.
+fn icon(id: &str) -> Option<Pixels> {
+    shell::app_icon(id).or_else(|| [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|root| {
+        let (mut path, mut size) = ([0u16; 1024], 2048);
+        let key = HSTRING::from(format!(r"Software\Classes\AppUserModelId\{id}"));
+        unsafe { RegGetValueW(root, &key, w!("IconUri"), RRF_RT_REG_SZ, None, Some(path.as_mut_ptr() as _), Some(&mut size)) }.ok().ok()?;
+        shell::icon_in(&text(&path))
+    }))
+}
+
+/// The main app of the package that it is from, such as Phone Link for everything on a phone.
+fn family(id: &str) -> Option<Pixels> {
+    shell::app_icon(&format!("{}!App", id.split_once('!')?.0))
+}
+
+/// What Windows itself would draw beside it.
+fn logo(one: &UserNotification) -> Result<Pixels> {
+    let stream = one.AppInfo()?.DisplayInfo()?.GetLogo(Size { Width: 64.0, Height: 64.0 })?.OpenReadAsync()?.join()?;
+    let size = stream.Size()? as u32;
+    let reader = DataReader::CreateDataReader(&stream)?;
+    reader.LoadAsync(size)?.join()?;
+    let mut bytes = vec![0; size as usize];
+    reader.ReadBytes(&mut bytes)?;
+    shell::drawing(&bytes).ok_or_else(Error::empty)
 }
 
 fn name(one: &UserNotification) -> String {
@@ -284,7 +312,7 @@ fn senders(list: &UserNotificationListener) -> Vec<Found> {
     let mut out: Vec<(u64, Found)> = names.into_iter().filter_map(|(id, name)| Some((last_sent(&id)?, Found { icon: None, name, id }))).collect();
     out.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
     out.truncate(40);
-    out.into_iter().map(|(_, app)| Found { icon: shell::app_icon(&app.id), ..app }).collect()
+    out.into_iter().map(|(_, app)| Found { icon: icon(&app.id).or_else(|| family(&app.id)), ..app }).collect()
 }
 
 /// When Windows last got one from this app, if it ever did.

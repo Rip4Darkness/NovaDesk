@@ -3003,6 +3003,7 @@ dependencies = [
  "slint",
  "slint-build",
  "windows",
+ "windows-collections",
  "windows-core",
  "windows-future",
  "winresource",

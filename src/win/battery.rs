@@ -23,42 +23,49 @@ pub struct Battery {
     pub charging: bool,
     /// Switched on and connected. One that isn't shows its last level.
     pub here: bool,
+    /// Windows' number for the whole device, or for the receiver it speaks through. 0 when it isn't known.
+    pub home: u128,
 }
 
 /// How many looks in a row a device may miss, one a minute, before it counts as switched off. A sleeping mouse doesn't
 /// answer, and G HUB talking to it at the same time can get in the way.
 const MISSES: u32 = 30;
+/// A headset doesn't sleep without saying so. One that made itself heard and then doesn't answer was switched off.
+const SILENT: u32 = 2;
 
 /// Takes what was heard now together with what is known from before.
-fn remember(known: &mut Vec<(Battery, u32)>, heard: Vec<Battery>) -> Vec<Battery> {
+fn remember(known: &mut Vec<(Battery, u32)>, heard: Vec<Battery>, stirred: bool) -> Vec<Battery> {
     known.iter_mut().for_each(|k| k.1 += 1);
     for one in heard {
         known.retain(|k| k.0.name != one.name);
         known.push((one, 0));
     }
+    for (b, missed) in known.iter_mut().filter(|k| stirred && k.0.kind == "head" && k.1 == SILENT) {
+        (b.here, *missed) = (false, MISSES);
+    }
     known.iter().map(|(b, missed)| Battery { here: b.here && *missed < MISSES, charging: b.charging && *missed == 0, ..b.clone() }).collect()
 }
 
-/// Every device that says how full it is, or did before. Takes up to a second or so.
-pub fn list() -> Vec<Battery> {
+/// Every device that says how full it is, or did before. Takes up to a second or so. `stirred`: something was just
+/// switched on or off, so they are all asked again.
+pub fn list(stirred: bool) -> Vec<Battery> {
     // Held until the end, because two looks at once would take each other's answers.
     static KNOWN: Mutex<Vec<(Battery, u32)>> = Mutex::new(Vec::new());
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let mut out = bluetooth();
     let mut heard = Vec::new();
     for (path, spot) in spots() {
-        // The long messages of Logitech's protocol, which are always 20 bytes.
-        if spot.maker == 0x046d && spot.page >= 0xff00 && spot.usage & 2 != 0 && spot.says == 20 && spot.hears == 20 {
-            heard.extend(Line::open(&path, &spot).map(|l| l.logitech()).unwrap_or_default());
-        } else {
-            heard.extend(others(&path, &spot));
+        let found = if logitech(&spot) { Line::open(&path, &spot).map(|l| l.logitech()).unwrap_or_default() } else { others(&path, &spot, stirred) };
+        if !found.is_empty() {
+            let home = home(&path);
+            heard.extend(found.into_iter().map(|b| Battery { home, ..b }));
         }
     }
     // A controller that is also connected over Bluetooth has told Windows more exactly.
     if !out.iter().any(|b| b.here && b.name.to_lowercase().contains("xbox")) {
         heard.extend(xbox());
     }
-    out.extend(remember(&mut known, heard));
+    out.extend(remember(&mut known, heard, stirred));
     // The one that is connected first, when Windows lists a device twice.
     out.sort_by(|a, b| a.name.cmp(&b.name).then(b.here.cmp(&a.here)));
     out.dedup_by(|a, b| a.name == b.name);
@@ -67,7 +74,7 @@ pub fn list() -> Vec<Battery> {
 
 /// Everything `list` finds, and every spot it looked at. Device names and numbers only, no serial numbers.
 pub fn report() -> String {
-    let heard = list().iter().map(|b| format!("{b:?}\n")).collect::<String>();
+    let heard = list(true).iter().map(|b| format!("{b:?}\n")).collect::<String>();
     let seen = spots().iter().map(|(_, s)| {
         format!("{:04x}:{:04x} side {:?} page {:04x}:{:04x} hears {} says {} feature {} asked {} \"{}\"\n", s.maker, s.model, s.side, s.page, s.usage, s.hears, s.says, s.feature, brands::rows(s).count(), s.name)
     }).collect::<String>();
@@ -77,6 +84,8 @@ pub fn report() -> String {
 const LEVEL: DEVPROPKEY = DEVPROPKEY { fmtid: GUID::from_u128(0x104EA319_6EE2_4701_BD47_8DDBF425BBE5), pid: 2 };
 /// Windows keeps the last level of a device that is gone, so this is asked too.
 const CONNECTED: DEVPROPKEY = DEVPROPKEY { fmtid: GUID::from_u128(0x83DA6326_97A6_4088_9453_A1923F573B29), pid: 15 };
+const HOME: DEVPROPKEY = DEVPROPKEY { fmtid: GUID::from_u128(0x8C7ED206_3F8A_4827_B3AB_AE9E1FAEFC6C), pid: 2 };
+const INSTANCE: DEVPROPKEY = DEVPROPKEY { fmtid: GUID::from_u128(0x78C34FC8_104A_4ACA_9EA4_524D52996E57), pid: 256 };
 const NAME: DEVPROPKEY = DEVPROPKEY { fmtid: GUID::from_u128(0xA45C254E_DF1C_4EFD_8020_67D146A850E0), pid: 14 };
 
 fn bluetooth() -> Vec<Battery> {
@@ -102,7 +111,8 @@ fn bluetooth() -> Vec<Battery> {
             let name = about(device, &NAME)?;
             let name = text(&name.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect::<Vec<_>>());
             let name = [" Hands-Free HF", " Hands-Free AG", " Hands-Free", " Avrcp Transport"].iter().fold(name.as_str(), |n, end| n.strip_suffix(end).unwrap_or(n)).to_string();
-            Some(Battery { kind: bar::kind(&name), name, level, charging: false, here })
+            let home = about(device, &HOME).map_or(0, |b| number(&b));
+            Some(Battery { kind: bar::kind(&name), name, level, charging: false, here, home })
         }).collect()
     }).collect()
 }
@@ -138,6 +148,55 @@ fn spots() -> Vec<(String, Spot)> {
     }
 }
 
+/// The long messages of Logitech's protocol, which are always 20 bytes.
+fn logitech(spot: &Spot) -> bool {
+    spot.maker == 0x046d && spot.page >= 0xff00 && spot.usage & 2 != 0 && spot.says == 20 && spot.hears == 20
+}
+
+/// A GUID as Windows stores it, as one number.
+fn number(bytes: &[u8]) -> u128 {
+    bytes.first_chunk::<16>().map_or(0, |b| {
+        let [a, b2, c] = [u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as u128, u16::from_le_bytes([b[4], b[5]]) as u128, u16::from_le_bytes([b[6], b[7]]) as u128];
+        a << 96 | b2 << 80 | c << 64 | u64::from_be_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]) as u128
+    })
+}
+
+/// The whole device that this spot belongs to.
+fn home(path: &str) -> u128 {
+    unsafe {
+        let (mut kind, mut id, mut size) = (DEVPROPTYPE::default(), [0u8; 1024], 1024);
+        if CM_Get_Device_Interface_PropertyW(&wide(path), &INSTANCE, &mut kind, Some(id.as_mut_ptr()), &mut size, 0) != CR_SUCCESS {
+            return 0;
+        }
+        let id: Vec<u16> = id[..size as usize].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+        let mut device = 0;
+        if CM_Locate_DevNodeW(&mut device, &HSTRING::from(text(&id)), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS {
+            return 0;
+        }
+        about(device, &HOME).map_or(0, |b| number(&b))
+    }
+}
+
+/// Waits until a device whose battery can be asked says something by itself, such as a headset that is switched on or
+/// off. Costs nothing while it waits. `stop` ends it early, such as when other devices are connected. True if one spoke.
+pub fn stir(stop: HANDLE) -> bool {
+    let lines: Vec<Line> = spots().iter().filter(|(_, s)| s.hears > 0 && (logitech(s) || brands::rows(s).next().is_some())).filter_map(|(path, spot)| Line::open(path, spot)).take(60).collect();
+    // Windows writes into these for as long as it waits, so they may not move.
+    let mut heard: Vec<(Vec<u8>, Box<OVERLAPPED>)> = lines.iter().map(|l| (vec![0; l.spot.hears as usize], Box::new(OVERLAPPED { hEvent: l.ready, ..Default::default() }))).collect();
+    unsafe {
+        let going: Vec<bool> = lines.iter().zip(&mut heard).map(|(line, (data, wait))| ReadFile(line.handle, Some(data), None, Some(&mut **wait)).is_ok() || GetLastError() == ERROR_IO_PENDING).collect();
+        let mut events = vec![stop];
+        events.extend(lines.iter().zip(&going).filter(|(_, on)| **on).map(|(l, _)| l.ready));
+        let first = WaitForMultipleObjects(&events, false, INFINITE);
+        for ((line, (_, wait)), _) in lines.iter().zip(&heard).zip(&going).filter(|(_, on)| **on) {
+            let _ = CancelIoEx(line.handle, Some(&**wait));
+            let mut size = 0;
+            let _ = GetOverlappedResult(line.handle, &**wait, &mut size, true);
+        }
+        first != WAIT_OBJECT_0
+    }
+}
+
 fn look(path: &str) -> Option<Spot> {
     unsafe {
         // Without asking for reading or writing, this can't get in anyone's way.
@@ -157,17 +216,17 @@ fn look(path: &str) -> Option<Spot> {
 }
 
 /// Everyone but Logitech.
-fn others(path: &str, spot: &Spot) -> Vec<Battery> {
+fn others(path: &str, spot: &Spot, stirred: bool) -> Vec<Battery> {
     /// What each spot said last and when, because some makers' devices shouldn't be asked every minute.
     static SAID: Mutex<Option<HashMap<String, (Instant, Vec<Battery>)>>> = Mutex::new(None);
     brands::rows(spot).flat_map(|row| {
         let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
         let said = said.get_or_insert_default();
-        if let Some((at, before)) = said.get(path) && at.elapsed() < Duration::from_secs(row.rest()) {
+        if let Some((at, before)) = said.get(path) && at.elapsed() < Duration::from_secs(row.rest()) && (!stirred || row.rest() > 60) {
             return before.clone();
         }
         let Some(line) = Line::open(path, spot) else { return Vec::new() };
-        let heard: Vec<_> = row.ask(&line).into_iter().map(|(name, kind, level, charging)| Battery { name, kind, level, charging, here: true }).collect();
+        let heard: Vec<_> = row.ask(&line).into_iter().map(|(name, kind, level, charging)| Battery { name, kind, level, charging, here: true, home: 0 }).collect();
         // One that didn't answer is asked again next time.
         if heard.is_empty() { said.remove(path) } else { said.insert(path.into(), (Instant::now(), heard.clone())) };
         heard
@@ -181,7 +240,7 @@ fn xbox() -> Vec<Battery> {
         let found = XInputGetBatteryInformation(n, BATTERY_DEVTYPE_GAMEPAD, &mut about) == 0;
         let level = match about.BatteryLevel { BATTERY_LEVEL_FULL => 100, BATTERY_LEVEL_MEDIUM => 60, BATTERY_LEVEL_LOW => 25, _ => 5 };
         let name = if n == 0 { "Xbox controller".into() } else { format!("Xbox controller {}", n + 1) };
-        (found && matches!(about.BatteryType, BATTERY_TYPE_ALKALINE | BATTERY_TYPE_NIMH)).then_some(Battery { name, kind: "pad", level, charging: false, here: true })
+        (found && matches!(about.BatteryType, BATTERY_TYPE_ALKALINE | BATTERY_TYPE_NIMH)).then_some(Battery { name, kind: "pad", level, charging: false, here: true, home: 0 })
     }).collect()
 }
 
@@ -308,7 +367,7 @@ impl Line {
             Some(11 | 12) => "pad",
             _ => bar::kind(&name),
         };
-        Some(Battery { name, kind, level, charging, here: true })
+        Some(Battery { name, kind, level, charging, here: true, home: 0 })
     }
 
     /// Newer devices say how full they are. Some older ones only in steps.
@@ -377,12 +436,23 @@ mod tests {
 
     #[test]
     fn a_missed_answer_keeps_the_last_level() {
-        let mouse = || Battery { name: "Mouse".into(), kind: "mouse", level: 68, charging: true, here: true };
+        let mouse = || Battery { name: "Mouse".into(), kind: "mouse", level: 68, charging: true, here: true, home: 0 };
         let mut known = Vec::new();
-        assert_eq!(remember(&mut known, vec![mouse()]), [mouse()]);
-        assert_eq!(remember(&mut known, Vec::new()), [Battery { charging: false, ..mouse() }]);
-        (0..MISSES).for_each(|_| { remember(&mut known, Vec::new()); });
-        assert!(!remember(&mut known, Vec::new())[0].here);
-        assert_eq!(remember(&mut known, vec![mouse()]), [mouse()]);
+        assert_eq!(remember(&mut known, vec![mouse()], false), [mouse()]);
+        assert_eq!(remember(&mut known, Vec::new(), false), [Battery { charging: false, ..mouse() }]);
+        (0..MISSES).for_each(|_| { remember(&mut known, Vec::new(), false); });
+        assert!(!remember(&mut known, Vec::new(), false)[0].here);
+        assert_eq!(remember(&mut known, vec![mouse()], false), [mouse()]);
+    }
+
+    #[test]
+    fn a_headset_that_goes_silent_is_off_but_a_mouse_only_sleeps() {
+        let one = |kind| Battery { name: kind.into(), kind, level: 50, charging: false, here: true, home: 0 };
+        let mut known = Vec::new();
+        remember(&mut known, vec![one("head"), one("mouse")], true);
+        assert!(remember(&mut known, Vec::new(), true).iter().all(|b| b.here));
+        let now = remember(&mut known, Vec::new(), true);
+        assert_eq!(now.iter().map(|b| b.here).collect::<Vec<_>>(), [false, true]);
+        assert!(remember(&mut known, vec![one("head")], true).iter().all(|b| b.here));
     }
 }

@@ -8,8 +8,8 @@ export struct ShelfFile { name: string, tint: color, has-icon: bool, icon: image
 export struct Game { name: string, detail: string, tint: color, has-cover: bool, cover: image, starting: bool, id: int, hidden: bool }
 export struct Display { name: string, size: string, wide: float, tall: float }
 export struct Reading { id: string, title: string, detail: string, value: int, line: string, area: string }
-// A small pop-up in the resting notch. `part`: how full its bar is, 0 to 1.
-export struct Pill { id: string, name: string, state: string, on: bool, part: float }
+// A small pop-up in the resting notch. `part`: how full its bar or battery is, 0 to 1, or below 0 for not known. `kind`: a device's icon.
+export struct Pill { id: string, name: string, state: string, on: bool, part: float, kind: string }
 export struct PillSwitch { id: string, name: string, detail: string, on: bool }
 // A widget on the taskbar. `held`: it is being dragged, so it follows the mouse exactly.
 export struct Capsule { id: string, x: float, wide: float, held: bool }
@@ -20,9 +20,10 @@ export struct Battery { name: string, kind: string, level: int, charging: bool }
 export struct BoardBox { id: string, name: string, x: int, y: int, w: int, h: int, from-x: int, from-y: int }
 // A city on the clock page. `seconds` is its time of day.
 export struct City { name: string, detail: string, time: string, seconds: float, day: bool, zone: string }
-// A Windows notification on its way through the notch, and an app that sends them.
-export struct Notice { app: string, title: string, text: string, has-icon: bool, icon: image }
-export struct NoticeApp { id: string, name: string, has-icon: bool, icon: image, on: bool }
+// A Windows notification on its way through the notch, and an app that sends them. Without an icon, its first letter stands on `tint`.
+// `ours`: it is from Nova Desk.
+export struct Notice { app: string, initial: string, tint: color, ours: bool, title: string, text: string, has-icon: bool, icon: image }
+export struct NoticeApp { id: string, name: string, initial: string, tint: color, has-icon: bool, icon: image, on: bool }
 export struct Bind { id: string, name: string, keys: string, caps: [string], changed: bool, on: bool }
 
 export global Settings {
@@ -131,6 +132,19 @@ export global App {
     in property <float> lyric-part: 0;
     in property <bool> lyric-turn: false;
     out property <bool> singing: Settings.lyrics && has-song && playing;
+    // The screen recorder. Step 0: nothing, 1: picking what to record, 2: counting down, 3: recording, 4: paused, 5: saving.
+    in property <int> rec-step: 0;
+    in property <int> rec-what: 0; // 0 an area, 1 a window, 2 a display
+    in property <int> rec-count: 3;
+    in property <string> rec-time: "0:00";
+    in property <string> rec-size: "";
+    in property <bool> rec-sound: true;
+    in property <bool> rec-mic: false;
+    out property <bool> rec-on: rec-step >= 3;
+    callback rec-pick(int);
+    callback rec-pause;
+    callback rec-end(bool); // true saves it, false throws it away
+    callback rec-switch(string);
     // Quick buttons
     in property <bool> mic-off: false;
     callback quick(string);

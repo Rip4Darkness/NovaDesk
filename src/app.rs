@@ -5,6 +5,8 @@ mod strip;
 mod home;
 #[path = "alerts.rs"]
 mod alerts;
+#[path = "film.rs"]
+mod film;
 use crate::{convert, gauge, shrink, pills::{self, Seen}, spot,
     focus::Focus,
     lyrics::{self, Line},
@@ -12,7 +14,7 @@ use crate::{convert, gauge, shrink, pills::{self, Seen}, spot,
     keys, looks::{self, Job, LOOKS, Now, PIECES}, settings::{self, Data},
     tasks::{self, Item},
     update::{self, Update},
-    win::{Pixels, desktop, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
+    win::{Pixels, desktop, devices::{self, Devices}, convert::convert as transform, keys::{self as listener, Heard, Keys, Wanted}, looks as windhawk, media::{self, Order, Song}, notices::{self, Notices}, overlay, screens::{self, Screen}, shell::{self, Found}, sounds::{self, Sounds}, system, worker::{self, Ask, News}},
     *,
 };
 use chrono::{Local, TimeDelta, Timelike};
@@ -45,10 +47,13 @@ struct Nova {
     keys: Option<Keys>,
     sounds: Sounds,
     notices: Notices,
+    devices: Devices,
     mover: Timer,
     panner: Timer,
     /// Moves the lyrics along. It only runs while they can be seen.
     singer: Timer,
+    /// Counts down to a recording.
+    filmer: Timer,
     s: RefCell<State>,
 }
 
@@ -113,6 +118,10 @@ struct State {
     notices: VecDeque<(Instant, notices::Notice)>,
     notice: Option<(u32, String)>,
     notifiers: Vec<Found>,
+    film: film::Film,
+    /// Devices that wait for the pop-up before them, and the number of the one on show.
+    arrived: VecDeque<pills::Device>,
+    arrival: u32,
 }
 
 /// The Windows look panel: what Windhawk has now, and what the person picked but hasn't applied.
@@ -210,7 +219,7 @@ fn tint(name: &str) -> Color {
 
 /// False for what comes and goes by itself.
 fn is_page(view: &str) -> bool {
-    !matches!(view, "rest" | "ring" | "note" | "due" | "drop")
+    !matches!(view, "rest" | "ring" | "note" | "due" | "drop" | "aim")
 }
 
 fn initial(name: &str) -> SharedString {
@@ -295,14 +304,19 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
         keys: Some(Keys::listen(|heard| on_ui(|n| n.pressed(heard)))),
         sounds: Sounds::listen(|seen| on_ui(|n| n.saw(seen))),
         notices: Notices::listen(|heard| on_ui(|n| n.heard_notice(heard))),
+        devices: Devices::listen(|heard| on_ui(|n| match heard {
+            devices::Heard::Device(device) => n.saw(Seen::Device(device)),
+            devices::Heard::Batteries(found) => if n.strip.get().is_some() { n.show_batteries(found) },
+        })),
         singer: Timer::default(),
+        filmer: Timer::default(),
         mover: Timer::default(),
         panner: Timer::default(),
         s: RefCell::new(State {
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             inside: false, escapes: false, down: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None, notices: VecDeque::new(), notice: None, notifiers: Vec::new(),
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None, notices: VecDeque::new(), notice: None, notifiers: Vec::new(), film: Default::default(), arrived: VecDeque::new(), arrival: 0,
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -351,6 +365,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
         timer.set_interval(Duration::from_millis(if n.tick() { 30 } else { 120 }));
     });
     slint::run_event_loop_until_quit()?;
+    n.save_film();
     n.save_now();
     NOVA.with(|slot| slot.borrow_mut().take());
     Ok(())
@@ -405,6 +420,8 @@ impl Nova {
         self.watch_notices();
         self.show_widgets();
         self.show_board();
+        self.app().set_rec_sound(data.rec_sound);
+        self.app().set_rec_mic(data.rec_mic);
     }
 
     // ---- Small pop-ups ----
@@ -416,13 +433,35 @@ impl Nova {
         if let Some(keys) = &self.keys {
             keys.watch(on("caps") || on("num"), on("power"));
         }
-        self.sounds.set(sounds::Want { speakers: on("volume") || on("sound"), mic: on("mic"), headphones: on("head") });
+        self.sounds.set(sounds::Want { speakers: on("volume") || on("sound"), mic: on("mic"), headphones: on("device") });
+        self.devices.set(on("device"));
         // Charging means nothing on a PC without a battery.
         let listed = pills::ALL.iter().filter(|p| p.0 != "power" || listener::battery().is_some());
         self.desk.global::<App>().set_pills(list(listed.map(|(id, name, detail)| PillSwitch { id: (*id).into(), name: (*name).into(), detail: (*detail).into(), on: !s.data.pills_off.contains(*id) })));
     }
 
     fn saw(&self, seen: Seen) {
+        if let Seen::Device(device) = &seen {
+            let app = self.app();
+            let showing = app.get_popped() && app.get_pill().id == "device";
+            let s = &mut *self.s.borrow_mut();
+            // More about one that waits, or about the one that showed a moment ago.
+            if let Some(one) = s.arrived.iter_mut().find(|d| d.turn != 0 && d.turn == device.turn) {
+                *one = device.clone();
+                return;
+            }
+            if device.turn != 0 && device.turn == s.arrival && !showing {
+                return;
+            }
+            if showing && (device.turn == 0 || device.turn != s.arrival) {
+                s.arrived.push_back(device.clone());
+                s.arrived.truncate(4);
+                // The one on show makes way a little sooner.
+                s.pill_ends = s.pill_ends.map(|end| end.min(Instant::now() + Duration::from_millis(1200)));
+                return;
+            }
+            s.arrival = device.turn;
+        }
         let wanted = { let s = self.s.borrow(); s.data.show && !s.data.pills_off.contains(seen.id()) };
         if wanted && self.app().get_view() == "rest" {
             self.show_pill(&seen);
@@ -431,16 +470,24 @@ impl Nova {
 
     fn show_pill(&self, seen: &Seen) {
         // A name takes longer to read than a switch.
-        self.pop(seen.id(), seen.words(), if matches!(seen, Seen::Head(..) | Seen::Power(..)) { 2500 } else { 1500 });
+        self.pop(seen.id(), seen.words(), match seen { Seen::Device(_) => 3500, Seen::Power(..) => 2500, _ => 1500 });
+        if let Seen::Device(device) = seen {
+            let pill = self.app().get_pill();
+            self.app().set_pill(Pill { kind: device.kind.into(), ..pill });
+        }
     }
 
     fn pop(&self, id: &str, words: pills::Words, stay: u64) {
+        // Never in place of the button that stops a recording.
+        if self.filming() != film::IDLE {
+            return;
+        }
         // A different one comes in softly, the same one only changes its state.
         if self.app().get_popped() && self.app().get_pill().id != id {
             self.app().set_pill_turn(!self.app().get_pill_turn());
         }
         self.app().set_popped(true);
-        self.app().set_pill(Pill { id: id.into(), name: words.name.into(), state: words.state.into(), on: words.on, part: words.part });
+        self.app().set_pill(Pill { id: id.into(), name: words.name.into(), state: words.state.into(), on: words.on, part: words.part, kind: "".into() });
         self.s.borrow_mut().pill_ends = Some(Instant::now() + Duration::from_millis(stay));
     }
 
@@ -448,6 +495,11 @@ impl Nova {
         if self.s.borrow_mut().pill_ends.take().is_some() {
             // What it says stays, because it is still seen while it fades.
             self.app().set_popped(false);
+            let next = self.s.borrow_mut().arrived.pop_front();
+            if let Some(next) = next {
+                // After the last one is out of sight.
+                Timer::single_shot(Duration::from_millis(250), move || if let Some(n) = nova() { n.saw(Seen::Device(next)) });
+            }
         }
     }
 
@@ -464,7 +516,7 @@ impl Nova {
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
                 spot: s.data.spot, display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
                 welcomed: !self.desk.global::<App>().get_welcome(),
-                theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(), pills_off: s.data.pills_off.clone(),
+                theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, rec_sound: s.data.rec_sound, rec_mic: s.data.rec_mic, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(), pills_off: s.data.pills_off.clone(),
                 widgets: s.data.widgets.clone(), widgets_at: s.data.widgets_at.clone(), widgets_locked: set.get_widgets_locked(), battery_names: set.get_battery_names(),
                 board: s.data.board.clone(), zones: s.data.zones.clone(),
             }.tidy();
@@ -595,7 +647,7 @@ impl Nova {
             let bottom = (self.notch.get_body_top() + self.notch.get_body_height()) * scale;
             let (dx, dy) = ((x as f32 - middle).abs(), y as f32 - spot.y as f32);
             // The gap above an island belongs to it, so reaching for the screen edge can't make it flicker.
-            let on = held || !playing && !tucked && dx <= half && (-1.0..=bottom + if app.get_near() { EDGE * scale } else { 0.0 }).contains(&dy);
+            let on = held || !playing && !tucked && view != "aim" && dx <= half && (-1.0..=bottom + if app.get_near() { EDGE * scale } else { 0.0 }).contains(&dy);
             near = dx <= half + 300.0 * scale && (-1.0..=bottom + 200.0 * scale).contains(&dy);
             if app.get_near() != on {
                 app.set_near(on);
@@ -626,11 +678,11 @@ impl Nova {
                 self.s.borrow_mut().touched = now;
             }
         }
-        let open = !matches!(view.as_str(), "rest" | "ring" | "note" | "due");
+        let open = !matches!(view.as_str(), "rest" | "ring" | "note" | "due" | "aim");
         let inside = (open && app.get_near()) || [self.desk.window(), self.notch.window()].into_iter().any(|w| overlay::handle(w) == Some(front));
         let shown = open && view != "drop";
         // Escape stays with the other apps unless there is something here for it to close.
-        let escapes = (shown && !playing) || self.strip.get().is_some_and(|w| !w.global::<App>().get_card().is_empty());
+        let escapes = ((shown || view == "aim") && !playing) || self.strip.get().is_some_and(|w| !w.global::<App>().get_card().is_empty());
         let (changed, pressed) = {
             let (s, down) = (&mut *self.s.borrow_mut(), overlay::pressing());
             let changed = (s.inside, s.escapes) != (inside, escapes);
@@ -645,7 +697,7 @@ impl Nova {
             self.go("rest");
         }
         let idle = now.duration_since(self.s.borrow().touched);
-        let waits = matches!(view.as_str(), "rest" | "ring") || (view == "due" && !self.s.borrow().sample);
+        let waits = matches!(view.as_str(), "rest" | "ring" | "aim") || (view == "due" && !self.s.borrow().sample);
         if !waits && idle > Duration::from_secs_f32(stay) || (view == "ring" && self.s.borrow().sample && idle > Duration::from_secs_f32(stay.max(4.0))) {
             if view != "note" || !self.next_notice() {
                 self.go("rest");
@@ -670,6 +722,7 @@ impl Nova {
         if view == "drop" && app.get_drop_step() == 0 {
             app.set_drop_over(self.target());
         }
+        self.film_time();
         self.run_timer(now);
         if slow {
             self.remind();
@@ -901,7 +954,7 @@ impl Nova {
         let now = Local::now().naive_local();
         let found = {
             let s = self.s.borrow();
-            if !s.data.reminders || s.reminding.is_some() || self.app().get_view() == "ring" {
+            if !s.data.reminders || s.reminding.is_some() || matches!(self.app().get_view().as_str(), "ring" | "aim") {
                 return;
             }
             tasks::due(&s.tasks, now).map(|i| (i, s.tasks[i].text.clone(), s.tasks[i].when(now)))
@@ -1262,6 +1315,8 @@ impl Nova {
                 Some("open") if self.app().get_view() == "rest" => self.open(),
                 Some("open") => self.go("rest"),
                 Some("restart") => self.restart(),
+                Some("record") => self.film_key(self.app().get_playing_game()),
+                None if self.app().get_view() == "aim" => self.end_film(false),
                 None => { self.open_card(""); self.go("rest"); }
                 _ => {}
             },
@@ -1520,6 +1575,7 @@ impl Nova {
             return;
         }
         self.stop_recording();
+        self.save_film();
         self.save_now();
         let window = self.desk.window();
         let shown = window.is_visible() && !overlay::handle(window).is_some_and(overlay::minimized);
@@ -1720,6 +1776,10 @@ impl Nova {
                     });
                 }
             };
+            on_rec_pick => |n, kind| n.aim(kind);
+            on_rec_pause => |n| n.pause_film();
+            on_rec_end => |n, keep| n.end_film(keep);
+            on_rec_switch => |n, which| n.switch_film(&which);
             on_toggle_lyrics => |n| {
                 let on = { let data = &mut n.s.borrow_mut().data; data.lyrics = !data.lyrics; data.lyrics };
                 for set in [n.notch.global::<Settings>(), n.desk.global::<Settings>()] { set.set_lyrics(on); }

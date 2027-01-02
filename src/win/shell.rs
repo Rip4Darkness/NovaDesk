@@ -183,6 +183,22 @@ unsafe fn pixels(bitmap: HBITMAP) -> Option<Pixels> {
     }
 }
 
+/// The icon in this picture, icon or program file.
+pub fn icon_in(path: &str) -> Option<Pixels> {
+    let path = path.strip_prefix("file:///").unwrap_or(path);
+    std::fs::read(path).ok().and_then(|bytes| drawing(&bytes)).or_else(|| icon(path, 64, SIIGBF_BIGGERSIZEOK))
+}
+
+/// A PNG with see-through parts.
+pub fn drawing(bytes: &[u8]) -> Option<Pixels> {
+    let mut all = image::load_from_memory(bytes).ok()?.thumbnail(96, 96).to_rgba8();
+    for p in all.pixels_mut() {
+        let a = p.0[3] as u32;
+        p.0[..3].iter_mut().for_each(|c| *c = (*c as u32 * a / 255) as u8);
+    }
+    Some(Pixels::clone_from_slice(all.as_raw(), all.width(), all.height()))
+}
+
 /// A PNG or JPEG, shrunk so it takes little memory. Solid, so premultiplying makes no difference.
 pub fn picture(bytes: &[u8], most: u32) -> Option<Pixels> {
     let shrunk = image::load_from_memory(bytes).ok()?.thumbnail(most, most).to_rgba8();

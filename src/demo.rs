@@ -32,8 +32,8 @@ fn fill(app: &App) {
     app.set_call_ready(true);
     app.set_caller("Maya".into());
     app.set_caller_initial("M".into());
-    app.set_notice(Notice { app: "Chat".into(), title: "Maya".into(), text: "you on tonight? we need one more for the squad and Leo is asleep again".into(), ..Default::default() });
-    app.set_notice_apps(list(["Browser", "Chat", "Mail", "Phone"].iter().enumerate().map(|(i, name)| NoticeApp { id: (*name).into(), name: (*name).into(), on: i % 2 == 1, ..Default::default() }).collect()));
+    app.set_notice(Notice { initial: "C".into(), tint: Color::from_argb_encoded(0xff58b57a), app: "Chat".into(), title: "Maya".into(), text: "you on tonight? we need one more for the squad and Leo is asleep again".into(), ..Default::default() });
+    app.set_notice_apps(list(["Browser", "Chat", "Mail", "Phone"].iter().enumerate().map(|(i, name)| NoticeApp { initial: name[..1].into(), tint: Color::from_argb_encoded([0xff5b8def, 0xff58b57a, 0xffe08a4f, 0xffb18de6][i]), id: (*name).into(), name: (*name).into(), on: i % 2 == 1, ..Default::default() }).collect()));
     app.set_reminder("Call Mum".into());
     app.set_reminder_at("8:00 PM".into());
     app.set_jarvis_ready(true);
@@ -171,13 +171,14 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             show_board(&app, &asked.unwrap_or_else(board::usual));
             if has("noplaces") { app.set_places(list(Vec::new())); }
             app.set_notices_blocked(has("blocked"));
+            if has("ours") { app.set_notice(Notice { app: "Screen recorder".into(), title: "Recording saved".into(), text: "Recording 2027-01-01 21.30.12. Click to watch it.".into(), ours: true, ..app.get_notice() }); }
             if has("short") { app.set_notice(Notice { text: "you on tonight?".into(), ..app.get_notice() }); }
             app.set_drop_step(number("step").unwrap_or(0));
             app.set_drop_over(number("over").unwrap_or(-1));
             app.set_drop_name("holiday.mov".into());
             app.set_drop_kinds(list(if has("zip") { Vec::new() } else { vec!["MP4".into(), "MP3".into()] }));
             app.set_drop_part(0.4);
-            let pill = extras.split(',').find_map(|e| pills::Seen::sample(e.strip_prefix("pill=")?)).map(|seen| { let w = seen.words(); Pill { id: seen.id().into(), name: w.name.into(), state: w.state.into(), on: w.on, part: w.part } });
+            let pill = extras.split(',').find_map(|e| pills::Seen::sample(e.strip_prefix("pill=")?)).map(|seen| { let w = seen.words(); Pill { id: seen.id().into(), name: w.name.into(), state: w.state.into(), on: w.on && !has("gone"), part: number("part").map_or(w.part, |p| p as f32 / 100.0), kind: "mouse".into() } });
             app.set_popped(pill.is_some());
             app.set_pill(pill.unwrap_or_default());
             let (corner, half) = (number("corner").unwrap_or(0), 3.19 * number("big").unwrap_or(100) as f32 + if number("shape").unwrap_or(0) > 0 { 12.0 } else { 0.0 });
@@ -189,6 +190,10 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             if has("fresh") { app.set_look_note("This also installs Windhawk, the free app that does the restyling. Some games with anti-cheat may not like it.".into()); }
             app.set_jarvis_open(has("jarvis"));
             app.set_in_call(has("call"));
+            app.set_rec_step(number("rec").unwrap_or(0));
+            app.set_rec_what(number("what").unwrap_or(0));
+            app.set_rec_time("1:24".into());
+            app.set_rec_size(if has("size") || number("rec") >= Some(3) { "1280 × 720" } else { "" }.into());
             app.set_mic_off(has("micoff"));
             app.set_timer_on(has("timer"));
             app.set_lyrics_found(!has("nowords"));
