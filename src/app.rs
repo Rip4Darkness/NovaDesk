@@ -724,6 +724,10 @@ impl Nova {
                 let s = &mut *self.s.borrow_mut();
                 s.rested = (on && s.data.hover).then_some(now);
             }
+            // Whoever drags a window along the top edge isn't reaching for the notch, and after letting go has to come back to it.
+            if overlay::pressing() {
+                self.s.borrow_mut().rested = None;
+            }
             // A short wait, so that passing by on the way to something else doesn't open it.
             let rested = self.s.borrow().rested;
             if view == "rest" && rested.is_some_and(|r| now.duration_since(r) > Duration::from_millis(150)) {
