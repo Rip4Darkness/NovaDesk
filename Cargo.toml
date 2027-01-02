@@ -6,7 +6,7 @@ description = "A quality-of-life notch for Windows"
 publish = false
 
 [dependencies]
-slint = { version = "1.19.1", default-features = false, features = ["std", "compat-1-18", "backend-winit", "renderer-femtovg", "system-tray", "accessibility", "image-default-formats", "unstable-winit-030", "unstable-fontique-012", "raw-window-handle-06"] }
+slint = { version = "1.19.1", default-features = false, features = ["std", "compat-1-18", "backend-winit", "renderer-software", "system-tray", "accessibility", "image-default-formats", "unstable-winit-030", "unstable-fontique-012", "raw-window-handle-06"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde"] }
@@ -38,3 +38,7 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Slint's own renderer with transform-scale added. What changed is in its README.
+[patch.crates-io]
+i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }

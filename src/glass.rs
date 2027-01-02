@@ -19,14 +19,7 @@ pub const NOTCH: usize = 0;
 pub const CARD: usize = 1;
 
 impl Nova {
-    /// Has the blur drawn along with everything that window draws.
-    pub(super) fn glaze(&self, which: usize, window: &slint::Window) {
-        let _ = window.set_rendering_notifier(move |state, _| if matches!(state, slint::RenderingState::AfterRendering) && let Some(n) = nova() {
-            n.draw_glass(which);
-        });
-    }
-
-    /// Draws the blur where the glass is now. Runs with every picture that is drawn of the window.
+    /// Draws the blur where the glass is now. Runs before every picture that is drawn of the window.
     pub(super) fn draw_glass(&self, which: usize) {
         let Ok(mut glass) = self.glass.try_borrow_mut() else { return };
         let Some(sheet) = &mut glass.sheets[which] else { return };

@@ -16,14 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
-### 2027-01-02 · Claude (cloud) · Feedback on 1.1.0.050, and the memory split is decided
+### 2027-01-02 · Claude (cloud) · Nova Desk without the graphics card, fixes of 1.1.0.051
 
-- The owner's PC runs 1.1.0.050 (ca2431b): app spots, ask box, Spotify. Spotify's sign-in, like, queue and devices work there.
-- On `dev/v1.0.0`, **not built yet** (owner says "build it"): Spotify's lists as dropdowns, the notch staying out of screenshots, the call timer through restarts, and picking Claude in the ask box. 82 + 1 tests pass on Linux, 97 under Wine.
+- The owner's PC runs 1.1.0.051 (45a516c): Spotify's lists as dropdowns, the notch staying out of screenshots, the call timer through restarts, picking Claude in the ask box. Spotify's sign-in, like, queue and devices work there.
+- On `dev/v1.0.0`: every window is drawn by Slint's software renderer. **No split into two processes any more**, which the owner had approved only to save memory: this saves more and stays one process. Numbers in the archive.
+- Tried before and dropped: a second process for everything large (its own 127 MB while open, 0.3 s to open), and DirectX 12 (44 MB open, but a full second to open once its memory is given back).
+- `transform-rotation` does nothing any more. Use a `Path`, like the clock's `Hand`.
+- **To check on the owner's PC before they get it:** memory at rest, open, with the taskbar widgets and after an hour; blur in both glass themes; the 125% display; emoji in colour; screen recording hiding the notch; a window hidden and shown again.
 - **Before the push to `beta`:** the live privacy page has to cover messages and the chat apps' pictures. `call.json` holds a channel's number and two times, only on the PC and only during a call.
-- **The owner wants the split:** one `Nova Desk.exe`, one entry in Task Manager that holds both, one tray icon, and quitting closes both. The small notch is drawn on the processor in the process that stays. The open notch, the app window and the taskbar cards come from a second one with OpenGL, which ends a minute or two after they close.
-- Why not one process, measured on the owner's PC with windows that were really closed (own memory in use / reserved): OpenGL keeps 319 MB reserved after closing. DirectX 12 (`renderer-femtovg-wgpu`) uses 44 / 110 open and gives all of it back (5.9 reserved), but then takes a full second to open every time. With its device kept it opens in 0.13 s and keeps about 115 reserved. Worth another look for the open state later.
-- **Next:** write the split. Afterwards measure both states on the owner's PC and look at Task Manager.
+- **Next:** those checks, then a build for the owner.
 
 ### 2027-01-02 · Claude (cloud) · Chat apps, call timer, memory trial
 

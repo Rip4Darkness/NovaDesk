@@ -119,24 +119,26 @@ export component Widget inherits Part {
     clicked => { if (root.page != "") { App.view = root.page; App.open-view(root.page); } }
 }
 
-component Hand inherits Rectangle {
+// A line from `from` to `to` away from the middle. Drawn instead of turned, because the processor can't turn things.
+component Hand inherits Path {
     in property <float> turn; // in degrees
     in property <length> long;
+    in property <length> from: 0px;
     in property <length> thick: 3px;
-    in property <color> ink: Theme.ink;
-    width: 100%; height: 100%;
-    transform-rotation: root.turn * 1deg;
-    Rectangle { width: root.thick; height: root.long; y: parent.height / 2 - root.long; border-radius: root.thick / 2; background: root.ink; }
+    in property <brush> ink: Theme.ink;
+    width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+    stroke: root.ink; stroke-width: root.thick; stroke-line-cap: round;
+    property <float> x-way: sin(root.turn * 1deg);
+    property <float> y-way: -cos(root.turn * 1deg);
+    MoveTo { x: root.width / 2px + root.x-way * (root.from / 1px); y: root.height / 2px + root.y-way * (root.from / 1px); }
+    LineTo { x: root.width / 2px + root.x-way * (root.long / 1px); y: root.height / 2px + root.y-way * (root.long / 1px); }
 }
 
 export component ClockFace inherits Rectangle {
     in property <float> seconds: App.seconds;
-    for i in 12: Rectangle {
-        width: 100%; height: 100%; transform-rotation: i * 30deg;
-        Rectangle { width: mod(i, 3) == 0 ? 3px : 2px; height: mod(i, 3) == 0 ? 9px : 5px; y: 0; border-radius: 1px; background: mod(i, 3) == 0 ? Theme.ink : Theme.sub; }
-    }
-    Hand { turn: root.seconds / 120; long: root.height * 0.27; thick: 4px; }
-    Hand { turn: root.seconds / 10; long: root.height * 0.39; }
+    for i in 12: Hand { turn: i * 30; from: root.height / 2 - (mod(i, 3) == 0 ? 7.5px : 4px); long: root.height / 2 - 1.5px; thick: mod(i, 3) == 0 ? 3px : 2px; ink: mod(i, 3) == 0 ? Theme.ink : Theme.sub; }
+    Hand { turn: root.seconds / 120; long: root.height * 0.27 - 2px; thick: 4px; }
+    Hand { turn: root.seconds / 10; long: root.height * 0.39 - 1.5px; }
     Hand { turn: root.seconds * 6; long: root.height * 0.42; thick: 1.5px; ink: Theme.accent; animate turn { duration: 180ms; easing: Theme.settle; } }
     Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.accent; }
 }

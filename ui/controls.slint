@@ -204,7 +204,7 @@ export component CrossButton inherits Press {
     }
 }
 
-// Two icons in one spot: one shrinks and turns away as the other arrives.
+// Two icons in one spot: one shrinks away as the other arrives.
 export component MorphIcon inherits Rectangle {
     in property <bool> on;
     in property <image> off-icon;
@@ -215,8 +215,8 @@ export component MorphIcon inherits Rectangle {
     height: size;
     property <float> t: on ? 1 : 0;
     animate t { duration: Theme.release; easing: Theme.settle; }
-    Icon { source: root.off-icon; size: root.size; ink: root.ink; opacity: 1 - root.t; transform-scale: 1 - 0.55 * root.t; transform-rotation: root.t * 50deg; }
-    Icon { source: root.on-icon; size: root.size; ink: root.ink; opacity: root.t; transform-scale: 0.45 + 0.55 * root.t; transform-rotation: (root.t - 1) * 50deg; }
+    Icon { source: root.off-icon; size: root.size; ink: root.ink; opacity: 1 - root.t; transform-scale: 1 - 0.55 * root.t; }
+    Icon { source: root.on-icon; size: root.size; ink: root.ink; opacity: root.t; transform-scale: 0.45 + 0.55 * root.t; }
 }
 
 export component Toggle inherits Rectangle {

@@ -309,7 +309,12 @@ impl Nova {
         if self.card().is_none() {
             let Ok(card) = CardWindow::new() else { return };
             card.window().on_close_requested(|| CloseRequestResponse::KeepWindowShown);
-            self.glaze(glass::CARD, card.window());
+            card.window().on_winit_window_event(|_, event| {
+                if matches!(event, WindowEvent::RedrawRequested) && let Some(n) = nova() {
+                    n.draw_glass(glass::CARD);
+                }
+                EventResult::Propagate
+            });
             self.fill(card.global(), card.global());
             *self.card.borrow_mut() = Some(Rc::new(card));
             self.apply();

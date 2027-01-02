@@ -129,7 +129,7 @@ fn save(window: &slint::Window, path: PathBuf) {
     // A flat backdrop, so the transparent part of the notch window is easy to judge.
     let mut out = Vec::with_capacity((shot.width() * shot.height() * 4) as usize);
     for p in shot.as_slice() {
-        let under = |c: u8, back: u32| (c as u32 + back * (255 - p.a as u32) / 255).min(255) as u8;
+        let under = |c: u8, back: u32| ((c as u32 * p.a as u32 + back * (255 - p.a as u32)) / 255) as u8;
         out.extend([under(p.r, 0x9a), under(p.g, 0xa6), under(p.b, 0xb4), 255]);
     }
     let size = (shot.width(), shot.height());
@@ -228,6 +228,19 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             if let Some(count) = extras.split(',').find_map(|e| e.strip_prefix("devices=")?.parse::<usize>().ok()) {
                 let four = [battery("Headset", "head", 34, false), battery("Keyboard", "keys", 100, false), battery("Wireless Mouse", "mouse", 66, false), battery("Controller", "pad", 14, false)];
                 app.set_batteries(list(four.into_iter().take(count).collect()));
+            }
+            // `cover`: a picture with fine lines, to see if scaling skips any. `emoji`: a message with some.
+            app.set_has_cover(has("cover"));
+            if has("cover") {
+                let mut lines = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(300, 300);
+                for (i, p) in lines.make_mut_slice().iter_mut().enumerate() {
+                    let (x, y) = (i % 300, i / 300);
+                    *p = if (x + y) % 12 < 3 { slint::Rgb8Pixel::new(255, 255, 255) } else { slint::Rgb8Pixel::new(40, (x * 255 / 300) as u8, (y * 255 / 300) as u8) };
+                }
+                app.set_cover(Image::from_rgb8(lines));
+            }
+            if has("emoji") {
+                app.set_notice(Notice { text: "ok 😂🔥 see you ❤️ 日本語 مرحبا".into(), ..app.get_notice() });
             }
             app.set_mic_off(has("micoff"));
             app.set_timer_on(has("timer"));

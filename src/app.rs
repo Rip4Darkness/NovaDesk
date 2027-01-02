@@ -2375,13 +2375,13 @@ let fresh = call.as_ref().filter(|_| since.is_none()).map(|c| keep_call(&c.id, N
     }
 
     fn connect_windows(self: &Rc<Self>) {
-        self.glaze(glass::NOTCH, self.notch.window());
         // Closing the notch from outside, such as with Alt+F4, must not end it.
         self.notch.window().on_close_requested(|| CloseRequestResponse::KeepWindowShown);
         let weak = Rc::downgrade(self);
         self.notch.window().on_winit_window_event(move |_, event| {
             let Some(n) = weak.upgrade() else { return EventResult::Propagate };
             match event {
+                WindowEvent::RedrawRequested => n.draw_glass(glass::NOTCH),
                 WindowEvent::HoveredFile(path) => n.file_over(path),
                 WindowEvent::HoveredFileCancelled => n.files_gone(),
                 WindowEvent::DroppedFile(path) => n.file_dropped(path),
