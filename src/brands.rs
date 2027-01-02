@@ -175,8 +175,9 @@ static ROWS: &[Row] = &[
 
     row("AULA keyboard", "keys", 0x3554, &[0xfa09], TWENTY, aula),
     row("AULA F75 Max", "keys", 0x3554, &[0xfb40], TWENTY, aula),
-    row("AULA keyboard", "keys", 0x05ac, &[0x024f], TWENTY, aula),
-    row("AULA keyboard", "keys", 0x05ac, &[0x024f], |s| s.side == Some(3) && s.page == 0xff60 && s.usage == 0x61 && s.hears == 33 && s.says == 33, sonix),
+    // AULA, Ajazz, Epomaker and others all use this receiver, and it doesn't say whose keyboard it is.
+    row("Wireless keyboard", "keys", 0x05ac, &[0x024f], TWENTY, aula),
+    row("Wireless keyboard", "keys", 0x05ac, &[0x024f], |s| s.side == Some(3) && s.page == 0xff60 && s.usage == 0x61 && s.hears == 33 && s.says == 33, sonix),
     row("Ajazz keyboard", "keys", 0x0c45, &[0xfefe, 0xfdfd], |s| s.page == 0xff60 && s.usage == 0x61 && s.hears == 33 && s.says == 33, sonix),
     row("Ajazz keyboard", "keys", 0x0c45, &[0xfefc], |s| s.page == 0xff80 && s.hears == 33 && s.says == 33, sonix),
     row("MCHOSE keyboard", "keys", 0x41e4, &[0x2001], TWENTY, aula),

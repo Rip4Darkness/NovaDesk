@@ -16,6 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Batteries of every brand
+
+- On `dev/v1.0.0` and `beta`. About 50 brands in `src/brands.rs`, one row each. The HyperX headset and the AULA keyboard of the owner answer for real. Nothing else could be tried.
+- To find out why a device is missing: `"Nova Desk.exe" --batteries <file>` lists what was heard and every spot on every device, without serial numbers. Add a row from that.
+- The receiver `05ac:024f` is shared by several keyboard brands, so it is only called "Wireless keyboard".
+- Look for sources with a free licence only. The biggest projects are GPL, and this repository has no licence yet, which is the owner's choice to make.
+- Checks: 49 and 1 tests on Linux, 58 under Wine, and the real run above.
+- Next: the owner restarts Nova Desk and looks at the batteries card. Then Discord, which needs an application made by the owner, then Spotify.
+
 ### 2027-01-01 · Claude (cloud) · Windhawk in one button
 
 - The owner wants the Windows look to set itself up: no website, no mod names to copy. The Windows permission prompt is enough notice, so there is no extra question.

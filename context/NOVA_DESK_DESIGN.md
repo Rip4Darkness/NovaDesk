@@ -48,7 +48,7 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 ## Taskbar widgets
 
 - The owner wants the app to be more than a notch. Small capsules lie over the free part of the main taskbar, each switched on by choice in the Widgets panel. None are on at first. They are in beta and wait for the "Beta builds" switch, which the Widgets panel repeats at its top.
-- Each has a colour of its own, because the owner doesn't want everything black and white. Batteries are green, yellow or red by charge, compact or with the device's name.
+- Each has a colour of its own, because the owner doesn't want everything black and white. Batteries are green, yellow or red by charge, compact or with the device's name. A device that can't say is left out, never shown as empty or guessed.
 - They can be dragged along the taskbar and then locked in the app window. A widget never covers a button: it moves to the nearest free place, or hides and the Widgets panel says so.
 - They are a window of our own, never part of Explorer, so auto-hide, Windhawk and other taskbar apps keep working. They rise and sink together with the taskbar and never float or fade in on their own (owner), and every click beside a widget reaches the taskbar. Their places stay still while the taskbar's icons slide.
 - A click opens a card above the widget, a right click opens the Widgets panel. Escape or a click outside closes the card, and a taskbar that hides itself stays up until then. Devices that are off come last in the batteries card, grey, with their last level.
