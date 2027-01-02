@@ -170,7 +170,7 @@ component NotchPanel inherits VerticalLayout {
         }
     }
     Card {
-        SlideLine { first: true; title: "Stay open for"; shown: Settings.stay == 1 ? "1 second" : Settings.stay + " seconds"; min: 0.25; max: 30; step: 0.25; value: Settings.stay; moved(v) => { Settings.stay = v; App.settings-changed(); } }
+        SlideLine { first: true; title: "Close after"; shown: Settings.stay == 1 ? "1 second" : Settings.stay + " seconds"; min: 0.25; max: 30; step: 0.25; value: Settings.stay; moved(v) => { Settings.stay = v; App.settings-changed(); } }
         SlideLine { title: "Small size"; shown: Settings.small + "%"; min: 80; max: 150; step: 5; value: Settings.small; moved(v) => { Settings.small = v; App.size-changed(false); App.settings-changed(); } }
         SlideLine { title: "Open size"; shown: Settings.big + "%"; min: 60; max: 150; step: 5; value: Settings.big; moved(v) => { Settings.big = v; App.size-changed(true); App.settings-changed(); } }
     }
@@ -236,6 +236,7 @@ component AlertsPanel inherits VerticalLayout {
                 height: 64px; room: 130px; title: "Windows is blocking this"; detail: "Let desktop apps access your notifications";
                 SmallButton { x: parent.width - self.width - 16px; y: 16px; text: "Settings"; label: "Open Windows' notification access settings"; clicked => { App.allow-notices(); } }
             }
+            if Settings.notices > 0 && !App.notices-blocked: SlideLine { title: "Show each for"; shown: Settings.note-stay == 1 ? "1 second" : Settings.note-stay + " seconds"; min: 1; max: 30; step: 0.5; value: Settings.note-stay; moved(v) => { Settings.note-stay = v; App.settings-changed(); } }
             if Settings.notices > 0 && !App.notices-blocked: Row {
                 height: 56px; title: "Try it"; detail: "Click one to open its app";
                 SmallButton { x: parent.width - self.width - 16px; y: 12px; text: "Preview"; label: "Preview a notification"; clicked => { App.preview("note"); } }

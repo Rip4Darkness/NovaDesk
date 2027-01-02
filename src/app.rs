@@ -418,6 +418,7 @@ impl Nova {
             set.set_hover(data.hover);
             set.set_shape(data.shape);
             set.set_stay(data.stay);
+            set.set_note_stay(data.note_stay);
             set.set_small(data.small);
             set.set_big(data.big);
             set.set_calls(data.calls);
@@ -543,7 +544,7 @@ impl Nova {
             let s = &mut *self.s.borrow_mut();
             let (boot, beta) = (s.data.boot, s.data.beta);
             s.data = Data {
-                show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), small: set.get_small(), big: set.get_big(),
+                show: set.get_show(), games: set.get_games(), hover: set.get_hover(), shape: set.get_shape(), stay: set.get_stay(), note_stay: set.get_note_stay(), small: set.get_small(), big: set.get_big(),
                 calls: set.get_calls(), notices: set.get_notices(), notice_apps: s.data.notice_apps.clone(), reminders: set.get_reminders(), boot: set.get_boot(), tray: set.get_tray(),
                 sounds: set.get_sounds(), beta: set.get_beta(), jarvis: set.get_jarvis(), discord: set.get_discord(), steam: set.get_steam(),
                 spot: s.data.spot, display: s.screens.get(set.get_display() as usize).map_or_else(|| s.data.display.clone(), |d| d.id.clone()),
@@ -648,7 +649,7 @@ impl Nova {
     fn tick(self: &Rc<Self>) -> bool {
         let app = self.app();
         let now = Instant::now();
-        let (typing, stay, games, woke, slow) = {
+        let (typing, stay, note_stay, games, woke, slow) = {
             let s = &mut *self.s.borrow_mut();
             // The PC slept if the wall clock moved on much further than this timer did.
             let wall = std::time::SystemTime::now();
@@ -658,7 +659,7 @@ impl Nova {
             if slow {
                 s.last_slow = now;
             }
-            (s.typing, s.data.stay, s.data.games, gap > Duration::from_secs(10), slow)
+            (s.typing, s.data.stay, s.data.note_stay, s.data.games, gap > Duration::from_secs(10), slow)
         };
         if woke {
             self.set_keys();
@@ -757,6 +758,13 @@ impl Nova {
         }
         let idle = now.duration_since(self.s.borrow().touched);
         let waits = matches!(view.as_str(), "rest" | "ring" | "aim") || (view == "due" && !self.s.borrow().sample);
+        // What comes by itself has its own time, so the open notch can close fast.
+        let stay = match view.as_str() {
+            // Others are waiting for their turn.
+            "note" if !self.s.borrow().notices.is_empty() => note_stay.min(3.0),
+            "note" | "due" => note_stay,
+            _ => stay,
+        };
         if !waits && idle > Duration::from_secs_f32(stay) || (view == "ring" && self.s.borrow().sample && idle > Duration::from_secs_f32(stay.max(4.0))) {
             if view != "note" || !self.next_notice() {
                 self.go("rest");

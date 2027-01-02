@@ -18,6 +18,8 @@ pub struct Data {
     /// Where the notch sits along the top edge, from the left corner (0) to the right one (1).
     pub spot: f32,
     pub stay: f32,
+    /// How long a Windows notification is there, in seconds.
+    pub note_stay: f32,
     pub small: f32,
     pub big: f32,
     pub calls: bool,
@@ -70,7 +72,7 @@ pub struct Data {
 impl Default for Data {
     fn default() -> Self {
         Data {
-            show: true, games: true, hover: false, shape: 0, display: String::new(), spot: 0.5, stay: 5.0, small: 100.0, big: 100.0,
+            show: true, games: true, hover: false, shape: 0, display: String::new(), spot: 0.5, stay: 5.0, note_stay: 7.0, small: 100.0, big: 100.0,
             calls: true, notices: 0, notice_apps: BTreeSet::new(), reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, lyrics: false, rec_sound: true, rec_mic: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
             game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(), pills_off: BTreeSet::new(),
@@ -85,6 +87,7 @@ impl Data {
         let fit = |v: f32, low: f32, high: f32, usual: f32| if v.is_finite() { v.clamp(low, high) } else { usual };
         self.focus = self.focus.clamp(1, 99);
         self.stay = fit(self.stay, 0.25, 30.0, 5.0);
+        self.note_stay = fit(self.note_stay, 1.0, 30.0, 7.0);
         self.spot = fit(self.spot, 0.0, 1.0, 0.5);
         self.small = fit(self.small, 80.0, 150.0, 100.0);
         self.big = fit(self.big, 60.0, 150.0, 100.0);
@@ -163,7 +166,7 @@ mod tests {
 
     #[test]
     fn silly_numbers_are_pulled_back() {
-        let data = Data { big: 5.0, small: f32::NAN, stay: 900.0, theme: 99, ..Data::default() }.tidy();
-        assert_eq!((data.big, data.small, data.stay, data.theme), (60.0, 100.0, 30.0, THEMES));
+        let data = Data { big: 5.0, small: f32::NAN, stay: 900.0, note_stay: 0.0, theme: 99, ..Data::default() }.tidy();
+        assert_eq!((data.big, data.small, data.stay, data.note_stay, data.theme), (60.0, 100.0, 30.0, 1.0, THEMES));
     }
 }
