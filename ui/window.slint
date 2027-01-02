@@ -1,6 +1,7 @@
 import { Theme, Palette } from "theme.slint";
 import { Scrollbar, PanMark, Icon, Txt, Press, Swap, TextButton, Toggle, Slide, Segment, Skeleton } from "controls.slint";
 import { App, Settings, Display, Bind } from "state.slint";
+import { Board, BoxIcon } from "board.slint";
 
 component Rail inherits Press {
     in property <string> id;
@@ -28,6 +29,8 @@ component Panel inherits Rectangle {
     property <length> lift: here ? 0px : 6px;
     animate opacity { duration: here ? 200ms : 120ms; easing: Theme.settle; }
     animate lift { duration: 280ms; easing: Theme.settle; }
+    // Scrolls along with what is above the mouse, so that a switch stays under it.
+    public function follow(by: length) { view.content-y = min(0px, max(view.height - view.content-height, view.content-y - by)); }
     Txt { x: 0; y: 0; height: 28px; text: root.name; font-size: 22px; font-weight: 600; accessible-role: text; }
     view := Flickable {
         // A little larger than what is in it, because the ring around a chosen theme reaches past its edge.
@@ -171,6 +174,37 @@ component NotchPanel inherits VerticalLayout {
         SlideLine { title: "Small size"; shown: Settings.small + "%"; min: 80; max: 150; step: 5; value: Settings.small; moved(v) => { Settings.small = v; App.size-changed(false); App.settings-changed(); } }
         SlideLine { title: "Open size"; shown: Settings.big + "%"; min: 60; max: 150; step: 5; value: Settings.big; moved(v) => { Settings.big = v; App.size-changed(true); App.settings-changed(); } }
     }
+}
+
+// The home page as a small plan. What is moved here moves in the notch too.
+component BoardPanel inherits VerticalLayout {
+    // The plan above the switches got taller or shorter by this much.
+    callback grew(length);
+    property <length> was;
+    alignment: start; spacing: 16px;
+    VerticalLayout {
+        spacing: 8px;
+        Txt { text: "Drag to move, pull a corner to resize"; font-size: 13px; font-weight: 600; quiet: true; }
+        Card {
+            Rectangle { height: plan.height + 24px; plan := Board { x: 12px; y: 12px; width: parent.width - 24px; plan: true; gap: 8px; tall: 58px; } }
+        }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        Txt { text: "What's on it"; font-size: 13px; font-weight: 600; quiet: true; }
+        Card {
+            for kind[i] in App.box-kinds: FlipRow {
+                first: i == 0; lead: 50px; title: kind.name; detail: kind.detail; on: kind.on;
+                clicked => {
+                    was = plan.height;
+                    App.switch-box(kind.id);
+                    root.grew(plan.height - was);
+                }
+                BoxIcon { x: 16px; id: kind.id; size: 20px; }
+            }
+        }
+    }
+    Card { Row { first: true; title: "Start over"; detail: "Put back the widgets it came with"; SmallButton { x: parent.width - self.width - 16px; y: 12px; text: "Reset"; label: "Reset the dashboard"; clicked => { App.reset-board(); } } } }
 }
 
 component AlertRow inherits FlipRow {
@@ -514,18 +548,19 @@ export component DeskWindow inherits Window {
         Txt { x: 46px; height: 100%; text: "Nova Desk"; font-size: 13px; }
     }
     Rectangle {
-        x: 12px; y: 50px; width: 172px; height: 392px;
-        property <int> spot: App.panel == "notch" ? 0 : App.panel == "widgets" ? 1 : App.panel == "alerts" ? 2 : App.panel == "keys" ? 3 : App.panel == "theme" ? 4 : App.panel == "looks" ? 5 : App.panel == "links" ? 6 : App.panel == "general" ? 7 : 8;
+        x: 12px; y: 50px; width: 172px; height: 436px;
+        property <int> spot: App.panel == "notch" ? 0 : App.panel == "board" ? 1 : App.panel == "widgets" ? 2 : App.panel == "alerts" ? 3 : App.panel == "keys" ? 4 : App.panel == "theme" ? 5 : App.panel == "looks" ? 6 : App.panel == "links" ? 7 : App.panel == "general" ? 8 : 9;
         Rectangle { y: parent.spot * 44px; height: 40px; border-radius: 20px; background: Theme.fill; animate y { duration: 380ms; easing: Theme.glide; } }
-        Rail { y: 0; id: "notch"; name: "Notch"; icon: @image-url("icons/notch.svg"); }
-        Rail { y: 44px; id: "widgets"; name: "Widgets"; icon: @image-url("icons/strip.svg"); }
-        Rail { y: 88px; id: "alerts"; name: "Alerts"; icon: @image-url("icons/bell.svg"); }
-        Rail { y: 132px; id: "keys"; name: "Keybinds"; icon: @image-url("icons/keys.svg"); }
-        Rail { y: 176px; id: "theme"; name: "Themes"; icon: @image-url("icons/palette.svg"); }
-        Rail { y: 220px; id: "looks"; name: "Windows look"; icon: @image-url("icons/glass.svg"); }
-        Rail { y: 264px; id: "links"; name: "Connections"; icon: @image-url("icons/link.svg"); }
-        Rail { y: 308px; id: "general"; name: "General"; icon: @image-url("icons/general.svg"); }
-        Rail { y: 352px; id: "updates"; name: "Updates"; icon: @image-url("icons/update.svg"); }
+        Rail { y: 0px; id: "notch"; name: "Notch"; icon: @image-url("icons/notch.svg"); }
+        Rail { y: 44px; id: "board"; name: "Dashboard"; icon: @image-url("icons/board.svg"); }
+        Rail { y: 88px; id: "widgets"; name: "Widgets"; icon: @image-url("icons/strip.svg"); }
+        Rail { y: 132px; id: "alerts"; name: "Alerts"; icon: @image-url("icons/bell.svg"); }
+        Rail { y: 176px; id: "keys"; name: "Keybinds"; icon: @image-url("icons/keys.svg"); }
+        Rail { y: 220px; id: "theme"; name: "Themes"; icon: @image-url("icons/palette.svg"); }
+        Rail { y: 264px; id: "looks"; name: "Windows look"; icon: @image-url("icons/glass.svg"); }
+        Rail { y: 308px; id: "links"; name: "Connections"; icon: @image-url("icons/link.svg"); }
+        Rail { y: 352px; id: "general"; name: "General"; icon: @image-url("icons/general.svg"); }
+        Rail { y: 396px; id: "updates"; name: "Updates"; icon: @image-url("icons/update.svg"); }
     }
     Press {
         x: 26px; y: parent.height - 42px; width: made.preferred-width; height: 30px; glows: false;
@@ -546,6 +581,7 @@ export component DeskWindow inherits Window {
         opacity: App.loading ? 0 : 1;
         animate opacity { duration: Theme.fade; easing: Theme.settle; }
         Panel { id: "notch"; name: "Notch"; NotchPanel { } }
+        boards := Panel { id: "board"; name: "Dashboard"; BoardPanel { grew(by) => { boards.follow(by); } } }
         Panel { id: "widgets"; name: "Taskbar widgets"; WidgetsPanel { } }
         Panel { id: "alerts"; name: "Alerts"; AlertsPanel { } }
         Panel { id: "keys"; name: "Keybinds"; KeysPanel { } }

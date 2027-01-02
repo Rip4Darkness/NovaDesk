@@ -4,6 +4,9 @@ Detail for finished work, by version. Search with grep.
 
 ## After v1.1.0 (beta)
 
+- **Your own dashboard** (owner): the boxes of the home page can be dragged, resized, added and removed, in the notch and in a new Dashboard section of the app window. 12 kinds: music, clock, calendar, apps, to-do, Steam games, this PC, batteries, storage, focus timer, clipboard and quick buttons. Checked under Wine with a real mouse, in the notch and the window, with scrolling. Steam, covers and batteries need the owner's PC.
+- **Clock page with time zones** (owner): a click on the clock opens it, and cities are added by typing a city or country. Daylight saving comes from the `chrono-tz` crate. Checked under Wine and tested.
+- **Settings icon** is a toothed cog. It looked like a sun.
 - **Widgets move with the taskbar:** they rise and sink with it, keep their last settled places while its icons slide in, and only move once two looks at the taskbar agree. Checked frame by frame under Wine with a stand-in taskbar that slides, and tested. The owner's PC remains.
 - **The taskbar stays while a card is open:** opening a card puts a self-hiding taskbar in front, closing it gives the front back. Under Wine only the first half could be seen. The owner's PC remains.
 - **Batteries keep their last level:** a device that misses answers keeps its level for half an hour, then counts as off. Devices that are off are listed last in the card, grey. Tested for the remembering. Real devices remain.

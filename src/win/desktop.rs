@@ -90,3 +90,9 @@ pub fn show_desktop() {
         SendInput(&[key(VK_LWIN, Default::default()), key(VK_D, Default::default()), key(VK_D, up), key(VK_LWIN, up)], size_of::<INPUT>() as i32);
     }
 }
+
+/// The first day of the week the person has set in Windows, counted from Sunday.
+pub fn week_starts() -> usize {
+    // Windows counts from Monday.
+    read("Control Panel\\International", "iFirstDayOfWeek").and_then(|d| d.trim().parse::<usize>().ok()).map_or(0, |d| (d + 1) % 7)
+}

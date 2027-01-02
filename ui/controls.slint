@@ -37,6 +37,9 @@ export component Press inherits Rectangle {
     // Something that can be dragged out tells when the mouse starts pulling it, and then it isn't a click.
     in property <bool> drags: false;
     callback pulled;
+    // After that: how far the mouse is from where it went down, and when it is let go.
+    callback dragged(length, length);
+    callback dropped;
 
     border-radius: radius;
     accessible-role: button;
@@ -78,6 +81,7 @@ export component Press inherits Rectangle {
         property <bool> gone;
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) { self.gone = false; }
+            if (self.gone && (e.kind == PointerEventKind.cancel || (e.kind == PointerEventKind.up && e.button == PointerEventButton.left))) { root.dropped(); }
             if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) { root.menu(); }
         }
         moved => {
@@ -85,6 +89,7 @@ export component Press inherits Rectangle {
                 self.gone = true;
                 root.pulled();
             }
+            if (self.gone && self.pressed) { root.dragged(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
         }
         clicked => { if (!self.gone) { App.tap(); root.clicked(); } }
     }

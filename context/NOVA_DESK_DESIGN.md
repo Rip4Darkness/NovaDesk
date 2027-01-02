@@ -43,7 +43,13 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 
 ## Home page
 
-- The notch always opens here: music, a clock, the date, apps and the next to-dos, each in its own box. A click on a box opens its page, and the buttons inside work right there.
+A dashboard the person arranges (`src/board.rs`, `ui/board.slint`). The notch opens on it, and its tab shows the app icon, not a house.
+
+- **Grid:** 4 columns of boxes of 1x1, 2x1, 2x2 and a few other sizes. Each kind lists the sizes it can take, and shows more when it is larger instead of only stretching. Empty rows close up. Up to 600 px tall, then it scrolls.
+- **Moving:** drag any box at any time, no edit mode. The box lifts and follows the mouse, the others make room, and an outline shows where it lands. A curved handle in the corner resizes. Right click gives Customize and Remove.
+- **In the app window:** the Dashboard section has the same grid as a small plan, and a switch for each kind. When a switch makes the plan taller, the page scrolls with it so the switch stays under the mouse.
+- **Clock page:** a click on the clock opens it: a large clock, and cities found by city or country. Each city shows a small clock face, yellow by day and blue by night, and how far ahead or behind it is.
+- Boxes that need readings (processor, drives, batteries, Steam) are only read while they can be seen.
 
 ## Taskbar widgets
 
@@ -85,6 +91,10 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 
 - A section of the app window, never a page in the notch. The first card is **Custom**, the person's own Windhawk settings, and it is the one chosen until Nova Desk has changed something. It is called **Original** if they had none. Translucent is set up the way the owner has it, sizes and colours included. They can pick one look (Translucent, Liquid Glass, Mac Glass or Tinted Glass), sees in plain words what each part does, and presses Apply. They never see a mod's settings.
 - It works through Windhawk. Nova Desk installs it and every mod itself, because normal people won't visit websites or copy mod names (owner). The button then says "Install and apply", and the Windows permission prompt is the only question. Nothing changes until Apply, Windows asks for permission once, and picking **Custom** again restores every mod to how it was. A theme that isn't one of ours is always kept as their own, also if they changed it later.
+
+## Settings icon
+
+Settings is always a toothed cog. A circle with thin rays reads as a sun (the owner has corrected this in several apps). Look at it at its real size.
 
 ## Icon
 

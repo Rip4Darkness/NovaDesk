@@ -13,7 +13,7 @@ Updated January 1, 2027 (Toronto). Short current state, loaded into every chat. 
 
 - A quality-of-life app for Windows, made to share with other people: a notch at the top of the screen with calls, music, volume, a focus timer, to-dos, clipboard, files, apps, PC usage and Steam, widgets on the taskbar, plus one settings window.
 - Rust with [Slint](https://slint.dev) 1.19. Native, no browser engine.
-- `ui/`: the interface. `theme.slint` (colours and timings), `controls.slint` (buttons, switches, sliders), `state.slint` (everything shared with Rust), `notch.slint`, `strip.slint` (taskbar widgets), `window.slint`, `app.slint` (tray and exports).
+- `ui/`: the interface. `theme.slint` (colours and timings), `controls.slint` (buttons, switches, sliders), `board.slint` (the dashboard and what is in its boxes), `state.slint` (everything shared with Rust), `notch.slint`, `strip.slint` (taskbar widgets), `window.slint`, `app.slint` (tray and exports).
 - `src/`: the logic. `demo.rs` draws every page with made-up data.
 - Jarvis is a separate app. It counts as open when its local pipe exists. Its chat, clips and reminders will come through a Nova Desk plugin for Jarvis, which is not built yet.
 

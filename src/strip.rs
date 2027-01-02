@@ -54,13 +54,10 @@ impl Nova {
         app.set_cover(from.get_cover());
         app.set_small_cover(from.get_small_cover());
         app.set_song_part(from.get_song_part());
-        if let Some(strip) = self.strip.get() {
-            let from = strip.global::<App>();
-            app.set_gauges(from.get_gauges());
-            app.set_drives(from.get_drives());
-            app.set_batteries(from.get_batteries());
-            app.set_batteries_off(from.get_batteries_off());
-        }
+        app.set_gauges(from.get_gauges());
+        app.set_drives(from.get_drives());
+        app.set_batteries(from.get_batteries());
+        app.set_batteries_off(from.get_batteries_off());
         self.connect(&[app]);
     }
 
@@ -355,7 +352,7 @@ impl Nova {
         let rows = list(drives.iter().map(|(name, free, all)| Drive {
             name: name.as_str().into(), free: bar::size(*free).into(), detail: format!("{} free of {}", bar::size(*free), bar::size(*all)).into(), part: 1.0 - *free as f32 / *all as f32,
         }));
-        self.strip_apps().for_each(|a| a.set_drives(rows.clone()));
+        self.strip_apps().chain([self.app()]).for_each(|a| a.set_drives(rows.clone()));
     }
 
     pub(super) fn show_batteries(&self, found: Vec<Charge>) {
@@ -363,7 +360,7 @@ impl Nova {
         self.s.borrow_mut().strip.batteries = on.len();
         let rows = |found: Vec<Charge>| list(found.into_iter().map(|b| Battery { name: b.name.into(), kind: b.kind.into(), level: b.level as i32, charging: b.charging }));
         let (on, off) = (rows(on), rows(off));
-        for app in self.strip_apps() {
+        for app in self.strip_apps().chain([self.app()]) {
             app.set_batteries(on.clone());
             app.set_batteries_off(off.clone());
         }

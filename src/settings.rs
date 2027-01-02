@@ -1,4 +1,5 @@
 //! What the person chose, kept in one small JSON file.
+use crate::{board, zones};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{collections::{BTreeMap, BTreeSet}, fs, io, path::{Path, PathBuf}};
 
@@ -51,6 +52,10 @@ pub struct Data {
     pub widgets_locked: bool,
     /// Names beside the batteries, and not only icons.
     pub battery_names: bool,
+    /// The boxes on the home page.
+    pub board: Vec<board::Spot>,
+    /// The places on the clock page.
+    pub zones: Vec<zones::Zone>,
 }
 
 impl Default for Data {
@@ -60,7 +65,7 @@ impl Default for Data {
             calls: true, messages: true, reminders: true, boot: false, tray: true, sounds: false, beta: false,
             jarvis: true, discord: true, steam: true, lyrics: false, theme: 2, welcomed: false, focus: 25, pinned: Vec::new(),
             game_filter: 1, games_hidden: BTreeMap::new(), binds: BTreeMap::new(), binds_off: BTreeSet::new(), pills_off: BTreeSet::new(),
-            widgets: BTreeSet::new(), widgets_at: BTreeMap::new(), widgets_locked: false, battery_names: false,
+            widgets: BTreeSet::new(), widgets_at: BTreeMap::new(), widgets_locked: false, battery_names: false, board: board::usual(), zones: Vec::new(),
         }
     }
 }
@@ -78,6 +83,8 @@ impl Data {
         self.game_filter = self.game_filter.clamp(0, 2);
         self.theme = self.theme.clamp(0, 8);
         self.widgets_at.retain(|_, x| x.is_finite());
+        self.board = board::tidy(self.board);
+        self.zones = zones::tidy(self.zones);
         self
     }
 }

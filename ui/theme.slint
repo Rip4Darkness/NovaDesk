@@ -52,7 +52,8 @@ export global Theme {
     out property <color> warn: now.light ? #946200 : #ffc94d;
     // What is being measured keeps its colour everywhere, in every theme.
     public pure function hue(what: string) -> color {
-        return what == "cpu" ? #5aa2ff : what == "ram" ? #ffb938 : what == "gpu" ? #3ed598 : what == "vram" ? #2cc4d8 : what == "disk" ? #b48cff : what == "timer" ? #ff8a5c : what == "todo" ? #ff7aa8 : accent;
+        return what == "cpu" ? #5aa2ff : what == "ram" ? #ffb938 : what == "gpu" ? #3ed598 : what == "vram" ? #2cc4d8 : what == "disk" ? #b48cff : what == "timer" || what == "focus" ? #ff8a5c : what == "todo" ? #ff7aa8 :
+            what == "music" ? #4fd08a : what == "clock" ? #ffc14d : what == "date" ? #ff7a70 : what == "apps" ? #6aa9ff : what == "games" ? #8fb8ff : what == "pc" ? #5aa2ff : what == "clip" ? #3fcbdc : what == "quick" ? #c19bff : what == "battery" ? #5fd48c : accent;
     }
     // How full a battery is: green, yellow, then red.
     public pure function charge(level: int) -> color { return level <= 20 ? bad : level <= 50 ? warn : good; }

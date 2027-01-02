@@ -1,6 +1,8 @@
 //! Joins the interface to Windows: what opens, when it closes, and what each button does.
 #[path = "strip.rs"]
 mod strip;
+#[path = "home.rs"]
+mod home;
 use crate::{convert, gauge, shrink, pills::{self, Seen}, spot,
     focus::Focus,
     lyrics::{self, Line},
@@ -102,6 +104,8 @@ struct State {
     words: Vec<Line>,
     look: Look,
     strip: strip::Strip,
+    /// The home page as it was when a box was picked up, until it is let go.
+    carried: Option<Vec<crate::board::Spot>>,
 }
 
 /// The Windows look panel: what Windhawk has now, and what the person picked but hasn't applied.
@@ -290,7 +294,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
             data, screens: Vec::new(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             inside: false, escapes: false, down: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(),
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None,
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -391,6 +395,7 @@ impl Nova {
         self.show_binds();
         self.show_pills();
         self.show_widgets();
+        self.show_board();
     }
 
     // ---- Small pop-ups ----
@@ -452,6 +457,7 @@ impl Nova {
                 welcomed: !self.desk.global::<App>().get_welcome(),
                 theme: s.data.theme, focus: s.data.focus, lyrics: s.data.lyrics, pinned: s.data.pinned.clone(), game_filter: s.data.game_filter, games_hidden: s.data.games_hidden.clone(), binds: s.data.binds.clone(), binds_off: s.data.binds_off.clone(), pills_off: s.data.pills_off.clone(),
                 widgets: s.data.widgets.clone(), widgets_at: s.data.widgets_at.clone(), widgets_locked: set.get_widgets_locked(), battery_names: set.get_battery_names(),
+                board: s.data.board.clone(), zones: s.data.zones.clone(),
             }.tidy();
             early = s.data.beta && !beta;
             if boot != s.data.boot {
@@ -497,10 +503,11 @@ impl Nova {
         if was != page {
             app.set_view(page.into());
         }
-        if page == "home" {
+        if matches!(page, "home" | "clock") {
             self.show_clock();
+            self.show_places();
         }
-        if page == "clip" {
+        if matches!(page, "clip" | "home") {
             self.show_clips();
         }
         if page == "rest" {
@@ -574,7 +581,7 @@ impl Nova {
             let (x, y) = overlay::cursor();
             let half = self.notch.get_body_width() * scale / 2.0;
             let middle = spot.x as f32 + self.notch.get_body_left() * scale + half;
-            let held = { let s = self.s.borrow(); s.drag.as_ref().is_some_and(|d| d.held) || s.pan.as_ref().is_some_and(|p| !p.desk) };
+            let held = { let s = self.s.borrow(); s.drag.as_ref().is_some_and(|d| d.held) || s.pan.as_ref().is_some_and(|p| !p.desk) || (s.carried.is_some() && overlay::pressing()) };
             let bottom = (self.notch.get_body_top() + self.notch.get_body_height()) * scale;
             let (dx, dy) = ((x as f32 - middle).abs(), y as f32 - spot.y as f32);
             // The gap above an island belongs to it, so reaching for the screen edge can't make it flicker.
@@ -636,8 +643,11 @@ impl Nova {
         let time: SharedString = tasks::clock(Local::now().naive_local()).into();
         if app.get_time() != time {
             self.apps().iter().for_each(|a| a.set_time(time.clone()));
+            if matches!(view.as_str(), "home" | "clock") {
+                self.show_places();
+            }
         }
-        if view == "home" {
+        if matches!(view.as_str(), "home" | "clock") {
             self.show_clock();
         }
         if self.s.borrow().pill_ends.is_some_and(|end| now > end) {
@@ -654,18 +664,6 @@ impl Nova {
             self.save_now();
         }
         self.tend_strip(front, &full) || near || view != "rest"
-    }
-
-    /// The home page's clock and date.
-    fn show_clock(&self) {
-        let (app, now) = (self.app(), Local::now());
-        let seconds = now.num_seconds_from_midnight() as f32;
-        if app.get_seconds() != seconds {
-            app.set_seconds(seconds);
-            app.set_weekday(now.format("%A").to_string().into());
-            app.set_month(now.format("%B").to_string().into());
-            app.set_day(now.format("%-d").to_string().into());
-        }
     }
 
     fn find_screens(&self, place_anyway: bool) {
@@ -881,7 +879,7 @@ impl Nova {
         let row = |t: &Item| Task { text: t.text.as_str().into(), at: t.when(now).into(), done: t.done };
         for app in self.apps() {
             app.set_tasks(list(s.tasks.iter().map(row)));
-            app.set_next_tasks(list(s.tasks.iter().filter(|t| !t.done).take(3).map(row)));
+            app.set_next_tasks(list(s.tasks.iter().filter(|t| !t.done).take(7).map(row)));
         }
     }
 
@@ -940,7 +938,7 @@ impl Nova {
             self.app().set_reminder("Focus time is over".into());
             self.app().set_reminder_at("".into());
         }
-        if over || (matches!(self.app().get_view().as_str(), "focus" | "rest") || self.strip.get().is_some()) && self.s.borrow().focus.on() {
+        if over || (matches!(self.app().get_view().as_str(), "focus" | "rest" | "home") || self.strip.get().is_some()) && self.s.borrow().focus.on() {
             self.show_timer();
         }
     }
@@ -952,6 +950,11 @@ impl Nova {
         let s = self.s.borrow();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let (filter, own) = (s.data.game_filter, &s.data.games_hidden);
+        let tile = self.dots(66.0, 96.0);
+        self.app().set_recent_games(list(s.games.iter().filter(|(g, _)| g.listed(crate::steam::ALL, own, now)).take(8).map(|(g, cover)| {
+            let (has_cover, cover) = sharp(cover, tile, true);
+            Game { name: g.name.as_str().into(), detail: g.detail().into(), tint: tint(&g.name), has_cover, cover, starting: false, id: g.id as i32, hidden: false }
+        })));
         for app in self.apps() {
             app.set_any_games(!s.games.is_empty());
             app.set_game_filter(filter);
@@ -1395,7 +1398,9 @@ impl Nova {
             News::Load(gauges) => app.set_gauges(readings(gauges)),
             News::Small(gauges) => {
                 let gauges = readings(gauges);
-                self.strip_apps().for_each(|a| a.set_gauges(gauges.clone()));
+                // The PC page has its own, which are read more often.
+                let home = (app.get_view() != "pc").then(|| self.app());
+                self.strip_apps().chain(home).for_each(|a| a.set_gauges(gauges.clone()));
             }
             News::Drives(drives) => self.show_drives(&drives),
             News::Batteries(found) => self.show_batteries(found),
@@ -1809,6 +1814,25 @@ impl Nova {
                 n.s.borrow_mut().data.games_hidden.insert(row.id as u32, !row.hidden);
                 n.changed();
                 n.show_games()
+            };
+            on_start_game => |n, id| {
+                let _ = n.ask.send(Ask::Play(id));
+                let rows = n.app().get_recent_games();
+                if let Some((i, row)) = rows.iter().enumerate().find(|(_, g)| g.id == id) { rows.set_row_data(i, Game { starting: true, ..row }); }
+            };
+            on_grab_box => |n, _id| { let board = n.s.borrow().data.board.clone(); n.s.borrow_mut().carried = Some(board) };
+            on_move_box => |n, id, x, y| n.carry_box(&id, |b| crate::board::moved(b, &id, x, y), true);
+            on_size_box => |n, id, w, h| n.carry_box(&id, |b| crate::board::sized(b, &id, w, h), false);
+            on_drop_box => |n| if n.s.borrow_mut().carried.take().is_some() { n.changed(); n.show_board() };
+            on_switch_box => |n, id| { { let board = &mut n.s.borrow_mut().data.board; *board = crate::board::flipped(board, &id); } n.changed(); n.show_board() };
+            on_reset_board => |n| { n.s.borrow_mut().data.board = crate::board::usual(); n.changed(); n.show_board() };
+            on_edit_board => |n| { n.desk.global::<App>().set_panel("board".into()); n.go("rest"); n.open_desk(); };
+            on_find_place => |n, typed| n.find_places(&typed);
+            on_add_place => |n, i| n.add_place(i);
+            on_remove_place => |n, i| {
+                { let zones = &mut n.s.borrow_mut().data.zones; if (i as usize) < zones.len() { zones.remove(i as usize); } }
+                n.changed();
+                n.show_places();
             };
             on_ask => |n, text| if !text.trim().is_empty() { n.app().set_asked(text); n.app().set_answer("I can't hear you from here yet. That needs the Nova Desk plugin in Jarvis.".into()) };
             on_settings_changed => |n| n.settings_changed();

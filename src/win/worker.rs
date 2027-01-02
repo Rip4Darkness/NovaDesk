@@ -21,6 +21,8 @@ pub enum Ask {
     FileIcon(PathBuf),
     /// The widgets on the taskbar that can be seen, by id. None while it is hidden or covered.
     Widgets(Vec<String>),
+    /// The boxes on the home page. They are only read for while that page is open.
+    Board(Vec<String>),
 }
 
 pub enum News {
@@ -56,7 +58,7 @@ pub fn start(tell: impl Fn(News) + Copy + Send + 'static) -> Sender<Ask> {
         unsafe {
             let _ = RoInitialize(RO_INIT_MULTITHREADED);
         }
-        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), covers: HashMap::new(), load: None, gauges: Vec::new(), follow: false, playing: false, widgets: Vec::new(), small: Vec::new(), small_at: None, slow_at: None, slow_for: Vec::new() }.run(asks);
+        Worker { tell, player: None, apps: None, pinned: Vec::new(), heard: HashSet::new(), icons: HashMap::new(), games: Vec::new(), covers: HashMap::new(), load: None, gauges: Vec::new(), follow: false, playing: false, widgets: Vec::new(), board: Vec::new(), home: false, games_at: None, small: Vec::new(), small_at: None, slow_at: None, slow_for: Vec::new() }.run(asks);
     });
     send
 }
@@ -89,6 +91,9 @@ struct Worker<T> {
     follow: bool,
     playing: bool,
     widgets: Vec<String>,
+    board: Vec<String>,
+    home: bool,
+    games_at: Option<Instant>,
     small: Vec<Gauge>,
     /// When the widgets were last read, and the ones that hardly change.
     small_at: Option<Instant>,
@@ -112,7 +117,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
             }
             let live = matches!(page.as_str(), "home" | "music" | "vol" | "pc");
             let music = self.follow || self.pinned_here("music");
-            let pause = match page.as_str() { "pc" => 500, _ if live || (music && self.playing) => 1000, _ if self.widgets.is_empty() => 3000, _ => 2000 };
+            let pause = match page.as_str() { "pc" => 500, _ if live || (music && self.playing) => 1000, _ if self.shown().is_empty() => 3000, _ => 2000 };
             self.tend_widgets();
             match asks.recv_timeout(Duration::from_millis(pause)) {
                 Ok(ask) => self.answer(ask, &mut page),
@@ -132,13 +137,19 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
     fn answer(&mut self, ask: Ask, page: &mut String) {
         match ask {
             Ask::Page(new) => {
+                self.home = new == "home";
                 if new == "pc" {
                     self.gauges.clear();
                     self.ready_load(true);
                 } else if !self.dials() {
                     self.load = None;
+                } else if self.home {
+                    self.ready_load(true);
+                    self.small_at = None;
                 }
-                if new == "steam" {
+                self.ready_slow();
+                // On the home page a game played just now should come first, but it isn't worth reading every time.
+                if new == "steam" || (self.home && self.pinned_here("games") && self.games_at.is_none_or(|g| g.elapsed() > Duration::from_secs(300))) {
                     self.find_games();
                 }
                 self.heard.clear();
@@ -192,13 +203,20 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
                 }
                 if new {
                     self.small_at = None;
-                    // A taskbar that hides itself brings the same ones back every time, and they don't change that fast.
-                    if self.widgets.iter().any(|w| !self.slow_for.contains(w)) {
-                        self.slow_at = None;
-                    }
+                    self.ready_slow();
                     if self.pinned_here("music") {
                         self.refresh("music");
                     }
+                }
+            }
+            Ask::Board(now) => {
+                self.board = now;
+                if self.home {
+                    if self.dials() {
+                        self.ready_load(self.pinned_here("gpu"));
+                    }
+                    self.ready_slow();
+                    self.refresh("home");
                 }
             }
             Ask::FileIcon(path) => {
@@ -209,7 +227,22 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
     }
 
     fn pinned_here(&self, widget: &str) -> bool {
-        self.widgets.iter().any(|w| w == widget)
+        // One box on the home page shows all the dials.
+        let all = matches!(widget, "cpu" | "ram" | "gpu") && self.home && self.board.iter().any(|b| b == "pc");
+        all || self.shown().iter().any(|w| *w == widget)
+    }
+
+    /// Everything that can be seen now, on the taskbar and on the home page.
+    fn shown(&self) -> Vec<&String> {
+        self.widgets.iter().chain(self.board.iter().filter(|_| self.home)).collect()
+    }
+
+    /// Reads what hardly changes as soon as something new needs it. A taskbar that hides itself, or the home page,
+    /// brings the same ones back every time, and they don't change that fast.
+    fn ready_slow(&mut self) {
+        if self.shown().iter().any(|w| !self.slow_for.contains(w)) {
+            self.slow_at = None;
+        }
     }
 
     fn dials(&self) -> bool {
@@ -249,8 +282,8 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
             add(&mut self.small, now);
             (self.tell)(News::Small(self.small.clone()));
         }
-        if !self.widgets.is_empty() && due(self.slow_at, 60_000) {
-            (self.slow_at, self.slow_for) = (Some(Instant::now()), self.widgets.clone());
+        if !self.shown().is_empty() && due(self.slow_at, 60_000) {
+            (self.slow_at, self.slow_for) = (Some(Instant::now()), self.shown().into_iter().cloned().collect());
             (self.tell)(News::Drives(system::drives()));
             if self.pinned_here("battery") {
                 // Devices can take a while to answer.
@@ -276,6 +309,9 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
                         }
                     }
                     _ => (self.tell)(News::Song(None)),
+                }
+                if page == "home" && self.pinned_here("quick") {
+                    self.refresh("quick");
                 }
             }
             "quick" => (self.tell)(News::Mic(audio::mic_muted().unwrap_or(false))),
@@ -343,6 +379,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
     }
 
     fn find_games(&mut self) {
+        self.games_at = Some(Instant::now());
         self.games = desktop::steam().map(|s| steam::games(&s)).unwrap_or_default();
         // The covers in view first, and then the ones that need scrolling to.
         for shown in [3, self.games.len()] {

@@ -71,10 +71,19 @@ fn fill(app: &App) {
         let (line, area) = gauge::graph(&values);
         Reading { id: id.into(), title: title.into(), detail: detail.into(), value: values[values.len() - 1] as i32, line: line.into(), area: area.into() }
     };
+    let boxes = board::usual();
+    show_board(app, &boxes);
+    app.set_box_kinds(list(board::ALL.iter().map(|k| PillSwitch { id: k.id.into(), name: k.name.into(), detail: k.detail.into(), on: boxes.iter().any(|b| b.id == k.id) }).collect()));
+    app.set_week_days(list(["S", "M", "T", "W", "T", "F", "S"].map(Into::into).to_vec()));
+    app.set_month_start(5);
+    let now = chrono::DateTime::parse_from_rfc3339("2027-01-01T21:12:05-05:00").unwrap();
+    let place = |name: &str, zone: &str| { let s = zones::show(zone, now).unwrap(); City { name: name.into(), detail: s.detail.into(), time: s.time.into(), seconds: s.seconds, day: s.day, zone: zone.into() } };
+    app.set_places(list(vec![place("London", "Europe/London"), place("Tokyo", "Asia/Tokyo"), place("Los Angeles", "America/Los_Angeles"), place("Cairo", "Africa/Cairo"), place("Sydney", "Australia/Sydney")]));
     app.set_gauges(list(vec![gauge("cpu", "Processor", "Example Core 7 1234", 30.0, 14.0), gauge("ram", "Memory", "9.8 of 16 GB", 61.0, 2.0), gauge("gpu", "Graphics card", "Example Graphics 4000", 55.0, 22.0), gauge("vram", "Video memory", "3.4 of 8 GB", 42.0, 4.0)]));
     let game = |n: &str, d: &str, tint: u32| Game { name: n.into(), detail: d.into(), tint: Color::from_argb_encoded(tint), has_cover: false, cover: Image::default(), starting: false, id: 0, hidden: false };
     app.set_any_games(true);
     app.set_games(list(vec![game("Example Game", "42 hours", 0xff44617b), game("Other Game", "7 hours", 0xff7b4461), game("Third Game", "63 minutes played", 0xff4b7b44), game("Fourth Game", "Installed", 0xff7b6a44), game("Fifth Game", "Installed", 0xff44757b)]));
+    app.set_recent_games(app.get_games());
     let screen = |n: &str, s: &str, w, t| Display { name: n.into(), size: s.into(), wide: w, tall: t };
     app.set_displays(list(vec![screen("Big screen", "2560 x 1440", 80.0, 45.0), screen("Side screen", "1920 x 1080", 60.0, 34.0), screen("Laptop", "1920 x 1200", 60.0, 38.0)]));
     app.set_binds(list(crate::keys::ALL.iter().enumerate().map(|(i, b)| Bind { id: b.0.into(), name: b.1.into(), keys: b.2.into(), caps: list(b.2.split(" + ").map(Into::into).collect()), changed: i == 1, on: i != 3 }).collect()));
@@ -91,6 +100,14 @@ fn fill(app: &App) {
     app.set_notes(plain(NOTES).into());
     app.set_update_text("Nova Desk is up to date".into());
     app.set_installed_in("Documents\\Nova-Desk".into());
+}
+
+fn show_board(app: &App, boxes: &[board::Spot]) {
+    app.set_board_rows(board::rows(boxes));
+    app.set_boxes(list(boxes.iter().map(|b| {
+        let name = board::ALL.iter().find(|k| k.id == b.id).map_or("", |k| k.name);
+        BoardBox { id: b.id.as_str().into(), name: name.into(), x: b.x, y: b.y, w: b.w, h: b.h, from_x: b.x, from_y: b.y }
+    }).collect()));
 }
 
 fn save(window: &slint::Window, path: PathBuf) {
@@ -121,8 +138,8 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
     notch.show()?;
     desk.show()?;
     let steps: Vec<String> = if steps.is_empty() {
-        let pages = "rest home ring note due jarvis discord music vol focus todo clip files apps pc quick steam";
-        let panels = "notch widgets alerts keys theme looks links general updates";
+        let pages = "rest home clock ring note due jarvis discord music vol focus todo clip files apps pc quick steam";
+        let panels = "notch board widgets alerts keys theme looks links general updates";
         pages.split(' ').map(|p| format!("notch:{p}:jarvis,call")).chain("music cpu gpu disk battery timer todo".split(' ').map(|c| format!("card:{c}"))).chain(["strip:all".into()]).chain(panels.split(' ').map(|p| format!("desk:{p}"))).collect()
     } else {
         steps
@@ -145,6 +162,13 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
         let has = |k: &str| extras.split(',').any(|e| e == k);
         let number = |k: &str| extras.split(',').find_map(|e| e.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
         for app in [n.global::<App>(), d.global::<App>(), st.global(), ca.global()] {
+            // `board=games.2.2+pc.2.1`: only these boxes, in these sizes.
+            let asked = extras.split(',').find_map(|e| e.strip_prefix("board=")).map(|all| all.split('+').fold(Vec::new(), |out, one| {
+                let (id, w, h) = { let mut p = one.split('.'); (p.next().unwrap_or(""), p.next().and_then(|n| n.parse().ok()).unwrap_or(1.0), p.next().and_then(|n| n.parse().ok()).unwrap_or(1.0)) };
+                board::sized(&board::flipped(&out, id), id, w, h)
+            }));
+            show_board(&app, &asked.unwrap_or_else(board::usual));
+            if has("noplaces") { app.set_places(list(Vec::new())); }
             app.set_drop_step(number("step").unwrap_or(0));
             app.set_drop_over(number("over").unwrap_or(-1));
             app.set_drop_name("holiday.mov".into());

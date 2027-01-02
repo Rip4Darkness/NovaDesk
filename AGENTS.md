@@ -21,7 +21,7 @@ Never commit credentials, real names, email addresses, PC names, private message
 
 ## Coding habits
 
-- **Say what you assumed.** Pick the likeliest reading, start, and name the assumption in the reply.
+- **Ask before building something new.** One short round of questions when the owner's idea can be read more than one way, never a guess at the whole feature. Small fixes need no questions: do them and name any assumption in the reply.
 - **Keep it simple.** Build what was described with the least code that does it well. No unrequested options or abstractions.
 - **Small edits.** Every changed line traces back to the request. Match the code around it.
 - **Prove it.** For a bug, first write a test that fails because of it. For anything else, decide what "working" means and check it. Say whether you checked on Linux, under Wine or on real Windows.

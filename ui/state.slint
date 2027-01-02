@@ -16,6 +16,10 @@ export struct Capsule { id: string, x: float, wide: float, held: bool }
 export struct Drive { name: string, free: string, detail: string, part: float }
 // `kind` is the icon: mouse, keys, head, pad, phone, or battery for anything else.
 export struct Battery { name: string, kind: string, level: int, charging: bool }
+// A box on the home page, in cells of a grid that is four wide. While it is dragged, `from` is where it was picked up.
+export struct BoardBox { id: string, name: string, x: int, y: int, w: int, h: int, from-x: int, from-y: int }
+// A city on the clock page. `seconds` is its time of day.
+export struct City { name: string, detail: string, time: string, seconds: float, day: bool, zone: string }
 export struct Bind { id: string, name: string, keys: string, caps: [string], changed: bool, on: bool }
 
 export global Settings {
@@ -133,6 +137,27 @@ export global App {
     in property <string> weekday: "";
     in property <string> month: "";
     in property <string> day: "";
+    in property <int> month-days: 31;
+    in property <int> month-start: 0; // the column of the first day
+    in property <[string]> week-days;
+    in property <[BoardBox]> boxes;
+    in property <int> board-rows: 2;
+    in property <[PillSwitch]> box-kinds; // everything that can be on the home page
+    in property <[Game]> recent-games;
+    callback grab-box(string);
+    callback move-box(string, int, int);
+    callback size-box(string, float, float);
+    callback drop-box;
+    callback switch-box(string);
+    callback reset-board;
+    callback edit-board;
+    callback start-game(int);
+    // The clock page
+    in property <[City]> places;
+    in property <[City]> found-places;
+    callback find-place(string);
+    callback add-place(int);
+    callback remove-place(int);
     in property <[ClipItem]> clips;
     in property <bool> clips-paused: false;
     in property <[ShelfFile]> files;

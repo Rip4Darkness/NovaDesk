@@ -16,6 +16,16 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Dashboard and clock page
+
+- On `dev/v1.0.0` and `beta`. `src/board.rs` holds the rules of the grid, `src/home.rs` connects it, `ui/board.slint` draws every box (also used by the taskbar cards). `src/zones.rs` is the list of places.
+- Decided by the owner: boxes are dragged in the notch at any time, and can be arranged in the app window too. Next come Windows notifications out of the notch (Everything, Apps I pick, or Off), then a screen recorder that uses Windows' own capture with our controls.
+- The owner wants questions before anything new is built, now in AGENTS.md.
+- The owner's taskbar icons slide in because Windows first draws the bar at the scale of the display below it (125%), seen in their recording. Not Nova Desk.
+- Pictures: `cargo run -- --demo <folder> home board=games.2.2+pc.2.1` picks the boxes.
+- Checks: 61 and 1 tests on Linux, and the whole thing by mouse under Wine. Steam covers, batteries and a second display remain for the owner's PC.
+- Next: notifications. First a small trial on the owner's PC: may an app without a package read them?
+
 ### 2027-01-01 · Claude (cloud) · Batteries of every brand
 
 - On `dev/v1.0.0` and `beta`. About 50 brands in `src/brands.rs`, one row each. The HyperX headset and the AULA keyboard of the owner answer for real. Nothing else could be tried.

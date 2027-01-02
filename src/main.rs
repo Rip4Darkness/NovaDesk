@@ -4,6 +4,7 @@ slint::include_modules!();
 mod app;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod bar;
+mod board;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod brands;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -26,6 +27,7 @@ mod setup;
 mod spot;
 mod steam;
 mod tasks;
+mod zones;
 #[cfg(windows)]
 mod update;
 #[cfg(windows)]

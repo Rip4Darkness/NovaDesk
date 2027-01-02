@@ -1,0 +1,510 @@
+// The boxes on the home page, and the board they lie on. The app window shows the same board as a small plan.
+import { Theme } from "theme.slint";
+import { Icon, Txt, Press, MorphIcon, TextButton, Enter } from "controls.slint";
+import { App, Settings, BoardBox, Battery, AppItem, Game, City } from "state.slint";
+
+export // Like Spotify: one filled play button, bare icons around it, and the seek bar underneath.
+component BareButton inherits Press {
+    in property <image> icon;
+    in property <length> glyph: 20px;
+    in property <bool> on;
+    width: 36px;
+    height: 36px;
+    glows: false;
+    property <brush> ink: on ? Theme.accent : Theme.ink;
+    Icon {
+        source: root.icon; size: root.glyph; ink: root.ink;
+        opacity: root.on || root.has-hover ? 1 : 0.72;
+        animate opacity { duration: Theme.fade; easing: Theme.settle; }
+    }
+    Rectangle { y: 33px; width: 4px; height: 4px; border-radius: 2px; background: Theme.accent; opacity: root.on ? 1 : 0; animate opacity { duration: Theme.fade; } }
+}
+
+export component Seek inherits Rectangle {
+    property <float> held: -1;
+    property <float> part: held >= 0 ? held : App.song-part;
+    height: 16px;
+    accessible-role: slider;
+    accessible-label: "Song position";
+    accessible-value: round(part * 100);
+    Rectangle { y: 6px; height: 4px; width: 100%; border-radius: 2px; background: Theme.fill; }
+    Rectangle { x: 0; y: 6px; height: 4px; width: parent.width * root.part; border-radius: 2px; background: ta.has-hover || ta.pressed ? Theme.accent : Theme.ink; animate background { duration: Theme.fade; } }
+    Rectangle {
+        x: clamp(parent.width * root.part - 6px, 0px, parent.width - 12px); y: 2px; width: 12px; height: 12px; border-radius: 6px; background: Theme.ink;
+        opacity: ta.has-hover || ta.pressed ? 1 : 0;
+        animate opacity { duration: Theme.fade; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        enabled: App.has-song;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.held = clamp(self.mouse-x / self.width, 0, 1); }
+            if (e.kind == PointerEventKind.up && root.held >= 0) { App.seek(root.held); root.held = -1; }
+            if (e.kind == PointerEventKind.cancel) { root.held = -1; }
+        }
+        moved => { if (self.pressed) { root.held = clamp(self.mouse-x / self.width, 0, 1); } }
+    }
+}
+
+export component TileChoices inherits Enter {
+    in property <string> first;
+    in property <string> second;
+    callback one;
+    callback two;
+    callback away;
+    Rectangle {
+        border-radius: 16px; background: Theme.solid; border-width: 1px; border-color: Theme.line;
+        TouchArea { clicked => { root.away(); } }
+        TextButton { x: 7px; y: root.second == "" ? (parent.height - self.height) / 2 : parent.height / 2 - 35px; width: parent.width - 14px; height: 32px; size: 13px; weight: 500; text: root.first; clicked => { root.one(); } }
+        if root.second != "": TextButton { x: 7px; y: parent.height / 2 + 3px; width: parent.width - 14px; height: 32px; size: 13px; weight: 500; tint: Theme.bad; text: root.second; clicked => { root.two(); } }
+    }
+}
+
+// A small dial around an icon. It fills clockwise from the top.
+export component Ring inherits Rectangle {
+    in property <length> size: 24px;
+    in property <length> thick: 2.4px;
+    in property <length> glyph: 13px;
+    in property <float> part;
+    in property <color> ink;
+    in property <image> icon;
+    property <float> shown: clamp(part, 0, 0.999);
+    animate shown { duration: 500ms; easing: Theme.settle; }
+    width: size; height: size;
+    Path { viewbox-width: 24; viewbox-height: 24; commands: "M 12 1.5 A 10.5 10.5 0 1 1 11.99 1.5 Z"; stroke: root.ink.with-alpha(0.22); stroke-width: root.thick; }
+    Path {
+        viewbox-width: 24; viewbox-height: 24; stroke: root.ink; stroke-width: root.thick; stroke-line-cap: round; visible: root.shown > 0.005;
+        MoveTo { x: 12; y: 1.5; }
+        ArcTo { radius-x: 10.5; radius-y: 10.5; sweep: true; large-arc: root.shown > 0.5; x: 12 + 10.5 * sin(root.shown * 360deg); y: 12 - 10.5 * cos(root.shown * 360deg); }
+    }
+    Icon { source: root.icon; size: root.glyph; ink: root.ink; }
+}
+
+export component DeviceIcon inherits Icon {
+    in property <Battery> device;
+    source: device.kind == "mouse" ? @image-url("icons/mouse.svg") : device.kind == "keys" ? @image-url("icons/keys.svg") : device.kind == "head" ? @image-url("icons/head.svg") : device.kind == "pad" ? @image-url("icons/pad.svg") : device.kind == "phone" ? @image-url("icons/handset.svg") : @image-url("icons/battery.svg");
+}
+
+// The box that is being dragged, in this window. Anything in a box can be its handle.
+export global Hold {
+    in-out property <string> id;
+    in-out property <bool> on;
+    // Let go, and on its way into place.
+    in-out property <bool> landing;
+    in-out property <length> dx;
+    in-out property <length> dy;
+    // The box that was right-clicked.
+    in-out property <string> picked;
+}
+
+// Something in a box that can be clicked, and also dragged to move the whole box.
+component Part inherits Press {
+    in property <string> box;
+    drags: true;
+    pulled => { Hold.picked = ""; Hold.id = root.box; Hold.dx = 0; Hold.dy = 0; Hold.landing = false; Hold.on = true; App.grab-box(root.box); }
+    dragged(x, y) => { Hold.dx = x; Hold.dy = y; }
+    dropped => { Hold.on = false; Hold.landing = true; App.drop-box(); }
+    menu => { Hold.picked = root.box; }
+}
+
+// One box. A click on it opens the page it belongs to.
+export component Widget inherits Part {
+    in property <string> id;
+    out property <string> page: id == "date" ? "todo" : id == "games" ? (Settings.steam ? "steam" : "") : id == "battery" || id == "disk" ? "" : id;
+    box: id; sinks: false; radius: 20px; glows: page != "";
+    background: Theme.fill;
+    clicked => { if (root.page != "") { App.view = root.page; App.open-view(root.page); } }
+}
+
+component Hand inherits Rectangle {
+    in property <float> turn; // in degrees
+    in property <length> long;
+    in property <length> thick: 3px;
+    in property <color> ink: Theme.ink;
+    width: 100%; height: 100%;
+    transform-rotation: root.turn * 1deg;
+    Rectangle { width: root.thick; height: root.long; y: parent.height / 2 - root.long; border-radius: root.thick / 2; background: root.ink; }
+}
+
+export component ClockFace inherits Rectangle {
+    in property <float> seconds: App.seconds;
+    for i in 12: Rectangle {
+        width: 100%; height: 100%; transform-rotation: i * 30deg;
+        Rectangle { width: mod(i, 3) == 0 ? 3px : 2px; height: mod(i, 3) == 0 ? 9px : 5px; y: 0; border-radius: 1px; background: mod(i, 3) == 0 ? Theme.ink : Theme.sub; }
+    }
+    Hand { turn: root.seconds / 120; long: root.height * 0.27; thick: 4px; }
+    Hand { turn: root.seconds / 10; long: root.height * 0.39; }
+    Hand { turn: root.seconds * 6; long: root.height * 0.42; thick: 1.5px; ink: Theme.accent; animate turn { duration: 180ms; easing: Theme.settle; } }
+    Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.accent; }
+}
+
+// A small clock without numbers, bright by day and dark by night.
+export component DayClock inherits Rectangle {
+    in property <City> place;
+    width: 34px; height: 34px; border-radius: self.width / 2;
+    background: place.day ? #ffd27a : #2b3566;
+    Hand { turn: root.place.seconds / 120; long: root.height * 0.25; thick: 2.5px; ink: root.place.day ? #3b2a08 : #dfe6ff; }
+    Hand { turn: root.place.seconds / 10; long: root.height * 0.37; thick: 2px; ink: root.place.day ? #3b2a08 : #dfe6ff; }
+}
+
+// What is in a box. `across` and `down` are its size on the board.
+component Body inherits Rectangle {
+    in property <int> across: 2;
+    in property <int> down: 1;
+    in property <string> title;
+    // Rows of 34 under the title.
+    out property <int> rows: self.down > 1 ? 7 : 3;
+    if root.title != "": Txt { x: 16px; y: 10px; width: parent.width - 32px; text: root.title; font-size: 12px; font-weight: 600; quiet: true; overflow: elide; }
+}
+
+component Nothing inherits Rectangle {
+    in property <string> text;
+    Txt { x: 12px; y: 30px; width: parent.width - 24px; height: parent.height - 50px; horizontal-alignment: center; wrap: word-wrap; text: root.text; font-size: 14px; quiet: true; }
+}
+
+component PlayButton inherits Press {
+    width: 36px; height: 36px; background: Theme.ink; tint: Theme.top; label: App.playing ? "Pause" : "Play";
+    clicked => { App.play-pause(); }
+    MorphIcon { on: App.playing; off-icon: @image-url("icons/play.svg"); on-icon: @image-url("icons/pause.svg"); ink: Theme.top; size: 18px; }
+}
+
+component Cover inherits Rectangle {
+    border-radius: 12px; background: Theme.fill; clip: true;
+    if App.has-cover: Image { source: App.cover; width: 100%; height: 100%; image-fit: cover; }
+    if !App.has-cover: Icon { source: @image-url("icons/music.svg"); size: 24px; ink: Theme.sub; }
+}
+
+export component MusicBox inherits Body {
+    if root.across > 1: Rectangle {
+        property <bool> tall: root.down > 1;
+        Cover { x: parent.tall ? (parent.width - self.width) / 2 : 14px; y: 14px; width: parent.tall ? 132px : 60px; height: self.width; }
+        Txt { x: parent.tall ? 14px : 88px; y: parent.tall ? 156px : 22px; width: parent.width - self.x - 14px; horizontal-alignment: parent.tall ? center : left; text: App.has-song ? App.song : "Nothing playing"; font-weight: 600; overflow: elide; }
+        Txt { x: parent.tall ? 14px : 88px; y: parent.tall ? 178px : 44px; width: parent.width - self.x - 14px; horizontal-alignment: parent.tall ? center : left; text: App.has-song ? App.artist : "Play something"; font-size: 13px; quiet: true; overflow: elide; }
+        Rectangle {
+            y: parent.tall ? 208px : 82px; width: 140px; height: 36px; opacity: App.has-song ? 1 : 0.5;
+            BareButton { x: 0; label: "Previous"; icon: @image-url("icons/prev.svg"); clicked => { App.previous-song(); } }
+            PlayButton { x: 52px; }
+            BareButton { x: 104px; label: "Next"; icon: @image-url("icons/next.svg"); clicked => { App.next-song(); } }
+        }
+        Seek { x: 14px; y: parent.tall ? 256px : 119px; width: parent.width - 28px - (parent.tall ? 0px : 8px); }
+    }
+    if root.across == 1: Rectangle {
+        Cover { width: 100%; height: 100%; border-radius: 20px; }
+        Rectangle { border-radius: 20px; background: @linear-gradient(180deg, transparent 30%, Theme.bot.with-alpha(0.92) 100%); }
+        Txt { x: 14px; y: parent.height - 48px; width: parent.width - 66px; text: App.has-song ? App.song : "Nothing playing"; font-size: 14px; font-weight: 600; overflow: elide; }
+        Txt { x: 14px; y: parent.height - 28px; width: parent.width - 66px; text: App.has-song ? App.artist : ""; font-size: 12px; quiet: true; overflow: elide; }
+        PlayButton { x: parent.width - 48px; y: parent.height - 54px; }
+    }
+}
+
+component PlaceRow inherits Rectangle {
+    in property <City> place;
+    height: 34px;
+    DayClock { x: 0; width: 24px; height: 24px; place: root.place; }
+    Txt { x: 32px; height: 100%; width: parent.width - 34px - when.preferred-width - 6px; text: root.place.name; font-size: 14px; overflow: elide; }
+    when := Txt { x: parent.width - self.width; height: 100%; text: root.place.time; font-size: 14px; font-weight: 600; }
+}
+
+component ClockBox inherits Body {
+    property <bool> tall: root.down > 1;
+    ClockFace { x: root.across == 1 || root.tall ? (parent.width - self.width) / 2 : 14px; y: root.tall ? 14px : (parent.height - self.height) / 2; width: root.tall && App.places.length == 0 ? 190px : root.tall && App.places.length > 2 ? 104px : root.tall ? 150px : root.across > 1 && App.places.length > 0 ? 88px : 112px; height: self.width; }
+    if root.across > 1 && App.places.length == 0: Rectangle {
+        Txt { x: root.tall ? 14px : 142px; y: root.tall ? 214px : 38px; width: parent.width - self.x - 14px; horizontal-alignment: root.tall ? center : left; text: App.time; font-size: 26px; font-weight: 300; }
+        Txt { x: root.tall ? 14px : 142px; y: root.tall ? 250px : 74px; width: parent.width - self.x - 14px; horizontal-alignment: root.tall ? center : left; text: "Click to add cities"; font-size: 13px; quiet: true; }
+    }
+    if root.across > 1: Rectangle {
+        property <int> most: root.tall ? 4 : 3;
+        property <int> shown: min(most, App.places.length);
+        x: root.tall ? 16px : 116px; width: parent.width - self.x - 16px; height: 34px * shown;
+        y: root.tall ? parent.height - self.height - 12px : (parent.height - self.height) / 2;
+        for place[i] in App.places: PlaceRow { visible: i < parent.most; y: i * 34px; width: parent.width; place: place; }
+    }
+}
+
+component DateBox inherits Body {
+    if root.across == 1: Rectangle {
+        Txt { y: 15px; width: 100%; horizontal-alignment: center; text: App.weekday; font-size: 14px; font-weight: 600; color: Theme.accent; }
+        Txt { y: 35px; width: 100%; height: 62px; horizontal-alignment: center; text: App.day; font-size: 52px; font-weight: 300; }
+        Txt { y: 103px; width: 100%; horizontal-alignment: center; text: App.month; font-size: 14px; quiet: true; }
+    }
+    if root.across > 1: Rectangle {
+        property <length> cell: (parent.width - 28px) / 7;
+        Txt { x: 20px; y: 14px; text: App.month; font-size: 16px; font-weight: 600; }
+        Txt { x: parent.width - self.width - 20px; y: 15px; text: App.weekday; font-size: 14px; color: Theme.accent; font-weight: 600; }
+        for name[i] in App.week-days: Txt { x: 14px + i * parent.cell; y: 46px; width: parent.cell; horizontal-alignment: center; text: name; font-size: 12px; font-weight: 600; quiet: true; }
+        for i in App.month-days: Rectangle {
+            property <int> at: i + App.month-start;
+            property <bool> now: App.day == (i + 1);
+            x: 14px + mod(at, 7) * parent.cell + (parent.cell - self.width) / 2; y: 68px + floor(at / 7) * 35px; width: 30px; height: 30px; border-radius: 15px; background: now ? Theme.accent : transparent;
+            Txt { width: 100%; height: 100%; horizontal-alignment: center; text: i + 1; font-size: 14px; font-weight: parent.now ? 600 : 400; color: parent.now ? Theme.accent-ink : Theme.ink; }
+        }
+    }
+}
+
+component SmallApp inherits Part {
+    in property <AppItem> item;
+    box: "apps";
+    width: 40px; height: 40px; radius: 12px; label: "Open " + item.name; glows: false; sinks: true;
+    background: item.has-icon ? (self.has-hover ? Theme.fill : transparent) : item.tint;
+    clicked => { App.open-app(item.id); }
+    if item.has-icon: Image { source: item.icon; width: 32px; height: 32px; }
+    if !item.has-icon: Text { text: item.initial; font-size: 17px; font-weight: 600; color: #14161a; }
+}
+
+component AppsBox inherits Body {
+    property <bool> both: App.favorites.length > 0;
+    title: root.both ? "Pinned" : "Recent";
+    if root.across > 1: Rectangle {
+        for item[i] in App.favorites: SmallApp { x: 13px + i * 44px; y: 27px; item: item; }
+        if root.both: Txt { x: 16px; y: 74px; text: "Recent"; font-size: 12px; font-weight: 600; quiet: true; }
+        for item[i] in App.apps: SmallApp { visible: i < 6; x: 13px + i * 44px; y: root.both ? 91px : 27px; item: item; }
+        if App.apps.length == 0: Txt { x: 16px; y: root.both ? 100px : 40px; text: App.apps-loading ? "Looking for your apps" : "Apps you open show up here"; font-size: 13px; quiet: true; }
+        if !root.both && App.apps.length > 0: Txt { x: 16px; y: 100px; text: "Right-click an app on its page to pin it"; font-size: 13px; quiet: true; }
+    }
+    if root.across == 1: Rectangle {
+        for item[i] in root.both ? App.favorites : App.apps: SmallApp { visible: i < 4; x: 21px + mod(i, 2) * 56px; y: 32px + floor(i / 2) * 50px; item: item; }
+    }
+}
+
+export component TodoBox inherits Body {
+    title: "To-do";
+    for task[i] in App.next-tasks: Part {
+        box: "todo"; visible: i < root.rows;
+        x: 6px; y: 30px + i * 34px; width: parent.width - 12px; height: 33px; radius: 12px; sinks: false; label: "Done: " + task.text;
+        clicked => { App.finish-next(i); }
+        Rectangle { x: 10px; y: 7px; width: 19px; height: 19px; border-radius: 9.5px; border-width: 2px; border-color: parent.has-hover ? Theme.ink : Theme.sub; }
+        Txt { x: 39px; height: 100%; width: parent.width - 49px - (task.at == "" || root.across == 1 ? 0px : when.width + 8px); text: task.text; font-size: 14px; overflow: elide; }
+        when := Txt { visible: root.across > 1; x: parent.width - self.width - 10px; width: self.preferred-width; height: 100%; text: task.at; font-size: 12px; quiet: true; }
+    }
+    if App.next-tasks.length == 0: Nothing { text: "Nothing to do. Nice."; }
+}
+
+component GamesBox inherits Body {
+    title: "Steam";
+    property <int> columns: root.across * 2;
+    property <length> wide: (self.width - 28px - (root.columns - 1) * 7px) / root.columns;
+    for game[i] in App.recent-games: Part {
+        box: "games"; visible: i < root.columns * root.down; label: "Play " + game.name; radius: 10px; clip: true; sinks: true;
+        x: 14px + mod(i, root.columns) * (root.wide + 7px); y: 32px + floor(i / root.columns) * 126px; width: root.wide; height: 96px; background: game.tint;
+        clicked => { App.start-game(game.id); }
+        if game.has-cover: Image { source: game.cover; width: 100%; height: 100%; image-fit: cover; }
+        if !game.has-cover: Text { x: 6px; width: parent.width - 12px; height: 100%; text: game.name; font-size: 12px; font-weight: 600; color: #ffffff; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+        Rectangle {
+            background: #000000a0; opacity: parent.has-hover || game.starting ? 1 : 0;
+            animate opacity { duration: Theme.fade; easing: Theme.settle; }
+            if !game.starting: Icon { source: @image-url("icons/play.svg"); size: 24px; ink: #ffffff; }
+            if game.starting: Text { text: "Starting"; color: #ffffff; font-size: 12px; font-weight: 600; }
+        }
+    }
+    if root.down > 1: Rectangle { for game[i] in App.recent-games: Txt { visible: i < root.columns * 2; x: 14px + mod(i, root.columns) * (root.wide + 7px); y: 131px + floor(i / root.columns) * 126px; width: root.wide; horizontal-alignment: center; text: game.name; font-size: 11px; quiet: true; overflow: elide; } }
+    if App.recent-games.length == 0: Nothing { text: App.any-games ? "Every game is hidden" : "No Steam games found"; }
+}
+
+// A name, how full it is, and a bar under root.both.
+component Meter inherits Rectangle {
+    in property <string> name;
+    in property <string> value;
+    in property <float> part;
+    in property <color> ink;
+    Txt { x: 0; y: 0; height: 18px; width: parent.width - v.preferred-width - 6px; text: root.name; font-size: 13px; overflow: elide; }
+    v := Txt { x: parent.width - self.width; y: 0; height: 18px; text: root.value; font-size: 13px; font-weight: 600; }
+    Rectangle { y: 22px; height: 5px; border-radius: 2.5px; background: root.ink.with-alpha(0.22); Rectangle { x: 0; width: parent.width * clamp(root.part, 0, 1); border-radius: 2.5px; background: root.ink; animate width { duration: 500ms; easing: Theme.settle; } } }
+}
+
+component PcBox inherits Body {
+    title: "This PC";
+    for gauge[i] in App.gauges: Meter {
+        property <length> half: (parent.width - 48px) / 2;
+        visible: root.across > 1 || i < 3;
+        x: 16px + (root.across > 1 ? mod(i, 2) * (half + 16px) : 0px); y: root.across > 1 ? 40px + floor(i / 2) * 46px : 34px + i * 34px; width: root.across > 1 ? half : parent.width - 32px; height: 30px;
+        name: root.across > 1 || i != 2 ? gauge.title : "Graphics"; value: gauge.value + "%"; part: gauge.value / 100; ink: gauge.value >= 90 ? Theme.bad : Theme.hue(gauge.id);
+    }
+}
+
+component BatteryBox inherits Body {
+    title: "Batteries";
+    for device[i] in App.batteries: Rectangle {
+        visible: i < root.rows; x: 16px; y: 30px + i * 34px; width: parent.width - 32px; height: 33px;
+        property <color> ink: Theme.charge(device.level);
+        DeviceIcon { x: 0; device: device; size: 18px; ink: parent.ink; }
+        if root.across > 1: Txt { x: 28px; height: 100%; width: parent.width - 160px; text: device.name; font-size: 14px; overflow: elide; }
+        Rectangle { x: root.across > 1 ? parent.width - 122px : 26px; width: root.across > 1 ? 70px : parent.width - 68px; height: 5px; border-radius: 2.5px; background: parent.ink.with-alpha(0.22); Rectangle { x: 0; width: parent.width * device.level / 100; border-radius: 2.5px; background: Theme.charge(device.level); } }
+        Txt { x: parent.width - self.width; width: 42px; height: 100%; horizontal-alignment: right; text: device.level + "%"; color: parent.ink; font-size: 13px; font-weight: 600; }
+    }
+    if App.batteries.length == 0: Nothing { text: "No wireless devices found yet"; }
+}
+
+component DiskBox inherits Body {
+    title: "Storage";
+    for drive[i] in App.drives: Part {
+        box: "disk"; visible: i < 3; sinks: false; radius: 12px; label: "Open " + drive.name + ", " + drive.detail; x: 8px; y: 30px + i * 35px; width: parent.width - 16px; height: 34px;
+        clicked => { App.open-drive(drive.name); }
+        Meter { x: 8px; y: 3px; width: parent.width - 16px; height: 28px; name: drive.name; value: root.across > 1 ? drive.free + " free" : drive.free; part: drive.part; ink: drive.part >= 0.9 ? Theme.bad : Theme.hue("disk"); }
+    }
+    if App.drives.length == 0: Nothing { text: "Looking for your drives"; }
+}
+
+component FocusBox inherits Body {
+    Ring { x: root.across > 1 ? 16px : (parent.width - self.width) / 2; y: 14px; size: 112px; thick: 6px; glyph: 0px; part: App.timer-part; ink: Theme.hue("timer"); }
+    Txt { x: root.across > 1 ? 16px : 0px; y: 36px; width: root.across > 1 ? 112px : parent.width; height: 34px; horizontal-alignment: center; text: App.timer-left; font-size: 23px; font-weight: 500; }
+    Press {
+        x: root.across > 1 ? 55px : (parent.width - self.width) / 2; y: 74px; width: 34px; height: 34px; label: App.timer-on ? "Pause" : "Start";
+        clicked => { App.toggle-timer(); }
+        MorphIcon { on: App.timer-on; off-icon: @image-url("icons/play.svg"); on-icon: @image-url("icons/pause.svg"); ink: Theme.ink; size: 20px; }
+    }
+    if root.across > 1: Rectangle {
+        Txt { x: 146px; y: 18px; text: "Focus timer"; font-weight: 600; }
+        for length[i] in [15, 25, 50]: TextButton { x: 146px + i * 43px; y: 48px; width: 39px; height: 32px; size: 13px; pad: 4px; weight: 500; primary: App.timer-minutes == length; text: length; label: length + " minutes"; clicked => { App.set-timer(length); } }
+        TextButton { x: 146px; y: 88px; width: 125px; height: 32px; size: 13px; pad: 10px; weight: 500; text: "Reset"; clicked => { App.reset-timer(); } }
+    }
+}
+
+component ClipBox inherits Body {
+    title: "Clipboard";
+    for item[i] in App.clips: Part {
+        box: "clip"; visible: i < root.rows; sinks: false; radius: 12px; label: "Copy " + item.text;
+        x: 6px; y: 30px + i * 34px; width: parent.width - 12px; height: 33px;
+        clicked => { App.copy-clip(i); }
+        Txt { x: 10px; height: 100%; width: parent.width - 76px; text: item.text; font-size: 14px; overflow: elide; }
+        Txt { x: parent.width - self.width - 10px; height: 100%; text: item.copied ? "Copied" : parent.has-hover ? "Copy" : item.age; font-size: 12px; quiet: true; }
+    }
+    if App.clips.length == 0: Nothing { text: "Copy some text and it shows up here"; }
+}
+
+component QuickOne inherits Part {
+    in property <image> icon;
+    in property <string> name;
+    in property <bool> on;
+    in property <bool> named;
+    box: "quick"; width: 52px; height: root.named ? 74px : 52px; radius: 16px; sinks: true; label: name;
+    background: on ? Theme.ink : Theme.fill; tint: on ? Theme.top : Theme.ink;
+    Icon { y: root.named ? 15px : 15px; source: root.icon; size: 22px; ink: root.tint; }
+    if root.named: Txt { y: 46px; width: 100%; height: 18px; horizontal-alignment: center; text: root.name; font-size: 11px; color: root.tint; }
+}
+
+component QuickBox inherits Body {
+    title: "Quick buttons";
+    property <bool> wide: root.across > 1;
+    property <length> step: root.wide ? (self.width - 28px - 60px) / 3 : 58px;
+    QuickOne { x: root.wide ? 14px : 15px; y: root.wide ? 44px : 28px; width: root.wide ? 60px : 50px; height: root.wide ? 76px : 48px; named: root.wide; name: "Shot"; label: "Screenshot"; icon: @image-url("icons/shot.svg"); clicked => { App.quick("shot"); } }
+    QuickOne { x: (root.wide ? 14px : 15px) + root.step; y: root.wide ? 44px : 28px; width: root.wide ? 60px : 50px; height: root.wide ? 76px : 48px; named: root.wide; name: App.mic-off ? "Mic off" : "Mic"; label: "Mute the microphone"; on: App.mic-off; icon: @image-url("icons/mic.svg"); clicked => { App.quick("mic"); } }
+    QuickOne { x: root.wide ? 14px + 2 * root.step : 15px; y: root.wide ? 44px : 82px; width: root.wide ? 60px : 50px; height: root.wide ? 76px : 48px; named: root.wide; name: "Theme"; label: "Next theme"; icon: @image-url("icons/palette.svg"); clicked => { App.quick("theme"); } }
+    QuickOne { x: root.wide ? 14px + 3 * root.step : 15px + root.step; y: root.wide ? 44px : 82px; width: root.wide ? 60px : 50px; height: root.wide ? 76px : 48px; named: root.wide; name: "Lock"; label: "Lock the PC"; icon: @image-url("icons/lock.svg"); clicked => { App.quick("lock"); } }
+}
+
+component Filled inherits Rectangle {
+    in property <BoardBox> box;
+    if box.id == "music": MusicBox { across: box.w; down: box.h; }
+    if box.id == "clock": ClockBox { across: box.w; down: box.h; }
+    if box.id == "date": DateBox { across: box.w; down: box.h; }
+    if box.id == "apps": AppsBox { across: box.w; down: box.h; }
+    if box.id == "todo": TodoBox { across: box.w; down: box.h; }
+    if box.id == "games": GamesBox { across: box.w; down: box.h; }
+    if box.id == "pc": PcBox { across: box.w; down: box.h; }
+    if box.id == "battery": BatteryBox { across: box.w; down: box.h; }
+    if box.id == "disk": DiskBox { across: box.w; down: box.h; }
+    if box.id == "focus": FocusBox { across: box.w; down: box.h; }
+    if box.id == "clip": ClipBox { across: box.w; down: box.h; }
+    if box.id == "quick": QuickBox { across: box.w; down: box.h; }
+}
+
+export component BoxIcon inherits Icon {
+    in property <string> id;
+    ink: Theme.hue(id);
+    source: id == "music" ? @image-url("icons/music.svg") : id == "clock" ? @image-url("icons/clock.svg") : id == "date" ? @image-url("icons/date.svg") : id == "apps" ? @image-url("icons/apps.svg") : id == "todo" ? @image-url("icons/todo.svg") : id == "games" ? @image-url("icons/steam.svg") : id == "pc" ? @image-url("icons/pc.svg") : id == "battery" ? @image-url("icons/battery.svg") : id == "disk" ? @image-url("icons/disk.svg") : id == "focus" ? @image-url("icons/focus.svg") : id == "clip" ? @image-url("icons/clip.svg") : @image-url("icons/quick.svg");
+}
+
+// The same box in the app window's plan: only its icon and name.
+component Planned inherits Rectangle {
+    in property <BoardBox> box;
+    HorizontalLayout {
+        alignment: center; spacing: 8px; padding-left: 8px; padding-right: 8px;
+        VerticalLayout { alignment: center; BoxIcon { id: root.box.id; size: 18px; } }
+        Txt { text: root.box.name; font-size: 13px; font-weight: 500; overflow: elide; }
+    }
+}
+
+export component Board inherits Rectangle {
+    // In the app window: small, without what is in the boxes.
+    in property <bool> plan;
+    in property <length> gap: 12px;
+    in property <length> tall: 140px;
+    property <length> wide: (self.width - 3 * gap) / 4;
+    pure function left(x: int) -> length { return x * (root.wide + root.gap); }
+    pure function top(y: int) -> length { return y * (root.tall + root.gap); }
+    pure function across(w: int) -> length { return w * (root.wide + root.gap) - root.gap; }
+    pure function down(h: int) -> length { return h * (root.tall + root.gap) - root.gap; }
+    height: max(down(App.board-rows), tall);
+
+    // Where the box would land.
+    for box in App.boxes: Rectangle {
+        if box.id == Hold.id && Hold.on: Rectangle {
+            x: root.left(box.x); y: root.top(box.y); width: root.across(box.w); height: root.down(box.h);
+            border-radius: root.plan ? 12px : 20px; border-width: 2px; border-color: Theme.accent.with-alpha(0.6); background: Theme.accent.with-alpha(0.1);
+            animate x, y { duration: 200ms; easing: Theme.settle; }
+        }
+    }
+    for box in App.boxes: slot := Rectangle {
+        property <bool> away: box.id == Hold.id && (Hold.on || Hold.landing);
+        // The one being dragged stays where it was, out of sight, because it is what holds the mouse.
+        x: root.left(box.from-x); y: root.top(box.from-y); width: root.across(box.w); height: root.down(box.h);
+        opacity: away ? 0 : 1;
+        animate x, y, width, height { duration: away ? 0ms : 280ms; easing: Theme.settle; }
+        face := Widget {
+            width: 100%; height: 100%; radius: root.plan ? 12px : 20px; clip: true; id: box.id; label: box.name;
+            glows: root.plan || self.page != "";
+            if root.plan: Planned { box: box; }
+            if !root.plan: Filled { box: box; }
+        }
+        if root.plan: off := Press {
+            x: parent.width - 28px; y: 5px; width: 23px; height: 23px; label: "Remove " + box.name; background: Theme.solid; glows: false;
+            opacity: face.has-hover || self.has-hover ? 1 : 0;
+            animate opacity { duration: Theme.fade; easing: Theme.settle; }
+            clicked => { App.switch-box(box.id); }
+            Icon { source: @image-url("icons/x.svg"); size: 11px; ink: off.has-hover ? Theme.ink : Theme.sub; }
+        }
+        corner := TouchArea {
+            x: parent.width - 20px; y: parent.height - 20px; width: 20px; height: 20px; mouse-cursor: nwse-resize;
+            accessible-role: button; accessible-label: "Resize " + box.name;
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { Hold.picked = ""; App.grab-box(box.id); }
+                if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { App.drop-box(); }
+            }
+            moved => { if (self.pressed) { App.size-box(box.id, (self.x + self.mouse-x + root.gap) / (root.wide + root.gap), (self.y + self.mouse-y + root.gap) / (root.tall + root.gap)); } }
+            Path {
+                x: root.plan ? 5px : 1px; y: root.plan ? 5px : 1px; width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12; stroke: corner.has-hover || corner.pressed ? Theme.accent : Theme.ink; stroke-width: 3px; stroke-line-cap: round;
+                commands: "M 11 1 A 10 10 0 0 1 1 11";
+                opacity: corner.has-hover || corner.pressed ? 1 : face.has-hover ? 0.45 : 0;
+                animate opacity { duration: Theme.fade; easing: Theme.settle; }
+            }
+        }
+        if !root.plan && Hold.picked == box.id: TileChoices {
+            first: "Customize"; second: "Remove";
+            one => { Hold.picked = ""; App.edit-board(); }
+            two => { Hold.picked = ""; App.switch-box(box.id); }
+            away => { Hold.picked = ""; }
+        }
+    }
+    // The box under the mouse, and then on its way to its place.
+    for box in App.boxes: Rectangle {
+        if box.id == Hold.id && (Hold.on || Hold.landing): Rectangle {
+            property <int> to-x: round((root.left(box.from-x) + Hold.dx) / (root.wide + root.gap));
+            property <int> to-y: round((root.top(box.from-y) + Hold.dy) / (root.tall + root.gap));
+            function ask() { if (Hold.on) { App.move-box(box.id, self.to-x, self.to-y); } }
+            changed to-x => { self.ask(); }
+            changed to-y => { self.ask(); }
+            x: Hold.on ? root.left(box.from-x) + Hold.dx : root.left(box.x); y: Hold.on ? root.top(box.from-y) + Hold.dy : root.top(box.y);
+            width: root.across(box.w); height: root.down(box.h);
+            animate x, y { duration: Hold.on ? 0ms : 240ms; easing: Theme.settle; }
+            border-radius: root.plan ? 12px : 20px; background: Theme.solid; border-width: 1px; border-color: Theme.line;
+            drop-shadow-color: #00000070; drop-shadow-blur: 18px; drop-shadow-offset-y: 6px;
+            Rectangle {
+                border-radius: parent.border-radius; background: Theme.fill; clip: true;
+                if root.plan: Planned { box: box; }
+                if !root.plan: Filled { box: box; }
+            }
+        }
+    }
+    Timer { interval: 250ms; running: Hold.landing; triggered => { Hold.landing = false; } }
+    if App.boxes.length == 0: Txt { width: 100%; height: 100%; horizontal-alignment: center; text: "Nothing here yet"; quiet: true; }
+}

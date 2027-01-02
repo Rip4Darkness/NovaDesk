@@ -2,29 +2,8 @@
 import { Theme } from "theme.slint";
 import { Icon, Txt, Press, MorphIcon, TextButton, Enter } from "controls.slint";
 import { App, Settings, Capsule, Battery } from "state.slint";
-import { Gauge, MusicWidget, TodoWidget } from "notch.slint";
-
-// A small dial around an icon. It fills clockwise from the top.
-component Ring inherits Rectangle {
-    in property <float> part;
-    in property <color> ink;
-    in property <image> icon;
-    property <float> shown: clamp(part, 0, 0.999);
-    animate shown { duration: 500ms; easing: Theme.settle; }
-    width: 24px; height: 24px;
-    Path { viewbox-width: 24; viewbox-height: 24; commands: "M 12 1.5 A 10.5 10.5 0 1 1 11.99 1.5 Z"; stroke: root.ink.with-alpha(0.22); stroke-width: 2.4px; }
-    Path {
-        viewbox-width: 24; viewbox-height: 24; stroke: root.ink; stroke-width: 2.4px; stroke-line-cap: round; visible: root.shown > 0.005;
-        MoveTo { x: 12; y: 1.5; }
-        ArcTo { radius-x: 10.5; radius-y: 10.5; sweep: true; large-arc: root.shown > 0.5; x: 12 + 10.5 * sin(root.shown * 360deg); y: 12 - 10.5 * cos(root.shown * 360deg); }
-    }
-    Icon { source: root.icon; size: 13px; ink: root.ink; }
-}
-
-component DeviceIcon inherits Icon {
-    in property <Battery> device;
-    source: device.kind == "mouse" ? @image-url("icons/mouse.svg") : device.kind == "keys" ? @image-url("icons/keys.svg") : device.kind == "head" ? @image-url("icons/head.svg") : device.kind == "pad" ? @image-url("icons/pad.svg") : device.kind == "phone" ? @image-url("icons/handset.svg") : @image-url("icons/battery.svg");
-}
+import { Gauge } from "notch.slint";
+import { Ring, DeviceIcon, Widget, MusicBox, TodoBox } from "board.slint";
 
 component Dial inherits Rectangle {
     in property <string> id;
@@ -176,7 +155,7 @@ export component CardWindow inherits Window {
                 TextButton { height: 36px; size: 13px; pad: 10px; weight: 500; text: "Reset"; clicked => { App.reset-timer(); } }
             }
         }
-        if App.card == "todo": Enter { TodoWidget { x: 16px; y: 16px; width: parent.width - 32px; height: 144px; } }
-        if App.card == "music": Enter { MusicWidget { x: 16px; y: 16px; width: parent.width - 32px; height: 144px; } }
+        if App.card == "todo": Enter { Widget { x: 16px; y: 16px; width: parent.width - 32px; height: 144px; id: "todo"; label: "To-do"; TodoBox { } } }
+        if App.card == "music": Enter { Widget { x: 16px; y: 16px; width: parent.width - 32px; height: 144px; id: "music"; label: "Music"; MusicBox { } } }
     }
 }
