@@ -71,7 +71,7 @@ impl Discord {
             unsafe {
                 let _ = RoInitialize(RO_INIT_MULTITHREADED);
             }
-            Link { tell, ways, asks, ring: HANDLE(ring as _), on: false, wanted: false, said: None, why: String::new(), last: None, share: None, shared: false, read: false, asked: false, more: false, faces: HashSet::new() }.run();
+            Link { tell, ways, asks, ring: HANDLE(ring as _), on: false, wanted: false, said: None, why: String::new(), last: None, share: None, shared: false, read: false, more: false, faces: HashSet::new() }.run();
         });
         Self { send, ring }
     }
@@ -186,8 +186,6 @@ struct Link<T> {
     shared: bool,
     /// The person wants messages.
     read: bool,
-    /// Discord was asked to let messages through.
-    asked: bool,
     /// There is a key, but it allows less than is needed now.
     more: bool,
     /// Pictures that were already asked for.
@@ -211,7 +209,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                     if self.wanted {
                         continue;
                     }
-                    (self.share, self.more, self.asked) = (None, false, false);
+                    (self.share, self.more) = (None, false);
                     (self.tell)(News::Messages(false));
                     (self.tell)(News::Call(None, [false; 3]));
                     match end {
@@ -301,8 +299,6 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
         }
         let verifier = base64(&secret);
         let challenge = base64(&Sha256::digest(verifier.as_bytes()));
-        // Sharing is asked for too, until Discord says that it can't be.
-        let mut with_share = true;
         let (mut signed, mut told) = (false, None);
         // When a window that was picked should be shared by.
         let mut due = None::<Instant>;
@@ -331,7 +327,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                                 continue;
                             }
                             if on && !talk.can_read {
-                                (self.more, self.asked) = (true, true);
+                                self.more = true;
                                 return End::Again;
                             }
                             if !talk.can_read {
@@ -363,7 +359,8 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                             Some(token) if token.until > now() + 3600 => steps.push(talk.sign_in(&token.access_token)),
                             Some(_) => steps.push(Step::Expired),
                             None => {
-                                steps.push(talk.ask_permission(self.ways.app, &challenge, !self.more || self.shared || self.share.is_some(), self.read));
+                                // Only what the calls need, or a no to the rest would mean a second question right away.
+                                steps.push(talk.ask_permission(self.ways.app, &challenge, self.more && (self.shared || self.share.is_some()), self.more && self.read));
                                 self.say(State::Waiting);
                             }
                         },
@@ -385,11 +382,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                         self.say(State::In);
                         self.shared = talk.can_share;
                         if self.read && !talk.can_read {
-                            if !self.asked {
-                                (self.more, self.asked) = (true, true);
-                                return End::Again;
-                            }
-                            self.no_messages("Discord didn't allow it, so Windows keeps showing them");
+                            self.no_messages("Turn Discord messages on again to let Discord ask you");
                         }
                         let follow = self.read.then(|| talk.follow_messages(true));
                         (self.tell)(News::Messages(self.read));
@@ -434,12 +427,6 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                                 self.no_messages(if unknown { "Discord hasn't given this to Nova Desk yet" } else { "Discord didn't get a yes from you. Try once more" });
                             }
                             if let Step::Send(text) = talk.sign_in(&old.access_token) && !pipe.send(FRAME, &text) {
-                                return End::Gone;
-                            }
-                            continue;
-                        }
-                        if unknown && std::mem::take(&mut with_share) {
-                            if let Step::Send(text) = talk.ask_permission(self.ways.app, &challenge, false, false) && !pipe.send(FRAME, &text) {
                                 return End::Gone;
                             }
                             continue;
