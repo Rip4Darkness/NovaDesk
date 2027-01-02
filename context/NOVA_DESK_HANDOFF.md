@@ -16,15 +16,24 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-02 · Claude (cloud) · For tomorrow: screen picker, Discord messages, blur
+
+- Owner went to sleep at 02:49, "we will continue tmr". On `dev/v1.0.0`, tests pass. Nothing is half-finished. The owner's PC runs beta 1.1.0.031 (5e14d2c).
+- **Nothing is built or pushed to `beta` until the owner says "build it"** (owner, 02:23). **Then build it on the owner's PC, and never make them wait for GitHub** (owner, 02:33): commit to `dev/v1.0.0`, build there with `tools/build.sh` in `Documents\Nova-Desk-source` through Remote Control, swap it in, and push `beta` afterwards for everyone else.
+- The list for the next build:
+  1. Dragging a window past the notch doesn't open it. Done on dev.
+  2. **Pick what to share in the notch** (owner), instead of in Discord's window, which has to be open now. Not known to be possible: find out first whether `TOGGLE_SCREENSHARE` takes a window or display (perhaps a `pid`). The recorder already has a picker for areas, windows and displays. Also find out why Discord refused the permission on the owner's PC when it works for a friend.
+  3. **Real Discord messages** (owner): the sender's own picture and a notification of our own design, instead of Windows' notification with Discord's logo. Discord documents `NOTIFICATION_CREATE` (title, body, `icon_url`, the message) with the scope `rpc.notifications.read`. Before building: show the owner the design, don't show a message twice when Windows notifications are on too, and change the privacy policy first, because it says that Nova Desk doesn't read messages.
+  4. Real blur behind the taskbar cards and the open notch, see below.
+- Still to hear from the owner: whether the square box behind a new taskbar card is gone in 1.1.0.031.
+
 ### 2027-01-02 · Claude (cloud) · Screen share button and policy pages
 
-- **The next version is built on the owner's PC, never waited for on GitHub** (owner, 02:33): commit to `dev/v1.0.0`, build it there with `tools/build.sh` in `Documents\Nova-Desk-source` through Remote Control, swap it in, and only then push `beta` for everyone else. 1.1.0.031 (5e14d2c) was the last one by way of GitHub.
-- **No push to `beta` until the owner says "build it"** (owner, 02:23): builds take long, so wishes are collected for one big build. On the list: hovering while dragging a window doesn't open the notch (done, on `dev/v1.0.0` only), real blur, and whatever turns up in the beta of 5e14d2c.
 - The build on GitHub only installs the 64-bit C compiler now, a quarter of what it fetched before (280 MB from a slow mirror held one up for 15 minutes). If the next beta misses a tool, that is why.
 - **Next: real blur behind the taskbar cards, then behind the open notch** (owner). `overlay::blur` fills the whole window with square corners, and the windows are larger than what shows. To try: a window of its own behind the card that draws a `CreateHostBackdropBrush` (with `DWMWA_USE_HOSTBACKDROPBRUSH`) clipped to a rounded rectangle, which Windows smooths and can animate. `SetWindowRgn` would leave jagged corners. Needs trying on the owner's PC.
-- On `dev/v1.0.0` and `beta`. Stacked faces in the small notch, and a screen share button, which Discord refused, so it is out again on `dev/v1.0.0` (still in beta 1.1.0.031). The owner takes the screen sharing lines off the privacy page.
+- On `dev/v1.0.0` and `beta`. Stacked faces in the small notch, and a screen share button. `%APPDATA%\NovaDesk\discord.log` has what Discord refused last.
 - The owner confirmed that mute, deafen and leave work with the real Discord.
-- The privacy policy and terms are written (contact support@nordstacklabs.com) and live at `apps.nordstacklabs.com/novadesk/privacy` and `/novadesk/terms`. Connections links to both, and the owner put them in Discord's portal. Next: the owner asks Discord's developer support for approval.
+- The privacy policy and terms are written (contact support@nordstacklabs.com) and live at `apps.nordstacklabs.com/novadesk/privacy` and `/novadesk/terms`. Connections links to both, and the owner put them in Discord's portal. Next: the owner asks Discord's developer support for approval, with the screen sharing scopes in the message.
 - The policy promises what the code does: clipboard only in memory, notifications never kept, the Discord key encrypted and deleted with the switch. A change to any of these, or a new place the app goes online, needs the policy changed first.
 
 ### 2027-01-02 · Claude (cloud) · Discord and motion

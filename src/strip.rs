@@ -430,7 +430,7 @@ macro_rules! copy {
 copy! {
     set_time get_time, set_small_cover get_small_cover, set_pills get_pills, set_notice_apps get_notice_apps,
     set_notices_blocked get_notices_blocked, set_in_call get_in_call, set_call_ready get_call_ready, set_call_name get_call_name,
-    set_call_time get_call_time, set_call_hint get_call_hint, set_call_title get_call_title, set_call_ask get_call_ask, set_call_left get_call_left, set_people get_people, set_muted get_muted, set_deafened get_deafened,
+    set_call_time get_call_time, set_call_hint get_call_hint, set_call_title get_call_title, set_call_ask get_call_ask, set_call_left get_call_left, set_people get_people, set_muted get_muted, set_deafened get_deafened, set_sharing get_sharing,
     set_jarvis_open get_jarvis_open, set_jarvis_ready get_jarvis_ready, set_jarvis_installed get_jarvis_installed, set_has_song get_has_song,
     set_song get_song, set_artist get_artist, set_has_cover get_has_cover, set_cover get_cover, set_playing get_playing, set_shuffle get_shuffle,
     set_repeat get_repeat, set_song_part get_song_part, set_song_at get_song_at, set_song_length get_song_length, set_lyrics_found get_lyrics_found,

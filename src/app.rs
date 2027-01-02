@@ -1511,7 +1511,7 @@ impl Nova {
                     a.set_call_left(false);
                 });
             }
-            discord::News::Call(call, muted, deafened) => {
+            discord::News::Call(call, [muted, deafened, sharing]) => {
                 {
                     let s = &mut *self.s.borrow_mut();
                     let since = s.call.take().zip(call.as_ref()).filter(|(old, new)| old.0.id == new.id).map(|(old, _)| old.1);
@@ -1530,8 +1530,13 @@ impl Nova {
                     a.set_in_call(here.is_some());
                     a.set_muted(here.is_some() && muted);
                     a.set_deafened(here.is_some() && deafened);
+                    a.set_sharing(here.is_some() && sharing);
                 });
                 self.show_people();
+            }
+            discord::News::NoShare(why) => {
+                self.s.borrow_mut().notices.push_back((Instant::now(), notices::Notice { app: "Discord".into(), title: "Screen sharing didn't start".into(), text: why.into(), ..Default::default() }));
+                self.next_notice();
             }
             discord::News::Face(id, name, pixels) => {
                 if pixels.is_some() {
@@ -1979,6 +1984,7 @@ impl Nova {
             on_connect_calls => |n| n.discord.ask(discord::Ask::Connect);
             on_toggle_mute => |n| n.discord.ask(discord::Ask::Mute);
             on_toggle_deafen => |n| n.discord.ask(discord::Ask::Deafen);
+            on_toggle_share => |n| n.discord.ask(discord::Ask::Share);
             on_leave_call => |n| n.discord.ask(discord::Ask::Leave);
             on_join_call => |n| n.discord.ask(discord::Ask::Rejoin);
             on_answer_call => |n| n.go("rest");

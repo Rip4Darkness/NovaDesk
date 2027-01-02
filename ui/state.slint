@@ -108,6 +108,7 @@ export global App {
     in property <[Person]> people;
     in property <bool> muted: false;
     in property <bool> deafened: false;
+    in property <bool> sharing: false;
     in property <string> caller: "";
     in property <string> caller-initial: "";
     in property <string> reminder: "";
@@ -258,6 +259,7 @@ export global App {
     callback connect-calls;
     callback toggle-mute;
     callback toggle-deafen;
+    callback toggle-share;
     callback ask(string);
     callback play-pause;
     callback next-song;

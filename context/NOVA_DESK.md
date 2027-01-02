@@ -1,11 +1,11 @@
 # Nova Desk project context
 
-Updated January 1, 2027 (Toronto). Short current state, loaded into every chat. Keep details in the files below.
+Updated January 2, 2027 (Toronto). Short current state, loaded into every chat. Keep details in the files below.
 
 ## Current state
 
 - **Latest release:** v1.1.0, January 1, 2027. Dev work is on `dev/v1.0.0`. Builds are made locally with `tools/build.sh` and the owner's PC runs them.
-- **Branches:** pushing `beta` publishes a beta (taskbar fixes are in it). `main` is the Rust app and holds the latest release. `legacy-nova-desk` keeps the friend's old C# app as it was: never change or delete it.
+- **Branches:** pushing `beta` publishes a beta (Discord calls and taskbar widgets are in it). Only when the owner says so, and after the owner's PC has the build. `main` is the Rust app and holds the latest release. `legacy-nova-desk` keeps the friend's old C# app as it was: never change or delete it.
 - **Repository:** `Rip4Darkness/NovaDesk`, public so that the updater works without signing in.
 - **Next:** see the newest entry in [NOVA_DESK_HANDOFF.md](NOVA_DESK_HANDOFF.md).
 
