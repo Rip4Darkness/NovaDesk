@@ -116,6 +116,18 @@ pub fn blur(hwnd: HWND, on: bool) {
     accent(hwnd, if on { [4, 0, 0x0100_0000, 0] } else { [0; 4] });
 }
 
+/// Keeps Windows from drawing its own minimise, maximise and close buttons behind ours, where glass would show them.
+/// The window library puts this flag back now and then, so this is called often and only acts on a difference.
+pub fn own_buttons(hwnd: HWND) {
+    unsafe {
+        let old = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if old as u32 & WS_SYSMENU.0 != 0 {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, old & !(WS_SYSMENU.0 as isize));
+            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+    }
+}
+
 /// Takes off any blur, frame or rounding that another app put on the notch's window as it was made.
 /// Most of that window is empty, so it would show as a big blurred box. Windhawk's Translucent Windows does this.
 pub fn clear_effects(hwnd: HWND) {

@@ -619,6 +619,7 @@ impl Nova {
         if let Some(hwnd) = overlay::handle(self.desk.window()) {
             let s = &mut *self.s.borrow_mut();
             let glass = s.data.theme >= GLASS;
+            overlay::own_buttons(hwnd);
             // Left alone unless it was ours, because other apps restyle windows too.
             if s.glass != (glass, hwnd) && (glass || s.glass.0) {
                 overlay::blur(hwnd, glass);
