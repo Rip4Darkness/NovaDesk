@@ -21,3 +21,7 @@ Names follow Jarvis:
 
 - **v1.0.0, January 1, 2027:** the first release of the Rust app. `main` moved from the old C# app to it, and the old one stays on `legacy-nova-desk`.
 - **v1.1.0, January 1, 2027:** home page, pop-ups, movable notch, file drop, draggable scrollbars, graphics card fix. Taskbar widgets behind the beta switch. The `beta` branch starts here.
+
+## Discord's application
+
+It belongs to a team since January 2, 2027. Discord lets a personal owner connect without being a tester, but not the members of a team: until Discord approves the application, everyone, the owner included, has to be under App Testers in its portal (50 at most). Otherwise Connect ends in `invalid_scope`.
