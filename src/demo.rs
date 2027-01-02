@@ -228,7 +228,6 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_bind_error(if has("error") { "Alt + N is already used for Open or close the notch." } else { "" }.into());
             app.set_muted(has("muted") || has("deafened"));
             app.set_deafened(has("deafened"));
-            app.set_sharing(has("sharing"));
         }
         for settings in [n.global::<Settings>(), d.global::<Settings>(), st.global(), ca.global()] {
             settings.set_beta(has("beta"));

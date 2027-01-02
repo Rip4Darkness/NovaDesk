@@ -391,7 +391,6 @@ component CallPage inherits Enter {
         Txt { x: parent.width - self.width; y: 60px; width: min(self.preferred-width, parent.width - App.people.length * root.pitch - 8px); text: App.call-name; font-size: 14px; quiet: true; overflow: elide; }
         CrossButton { x: 0; y: 120px; icon: @image-url("icons/mic.svg"); on: App.muted || App.deafened; label: self.on ? "Unmute" : "Mute"; clicked => { App.toggle-mute(); } }
         CrossButton { x: 56px; y: 120px; icon: @image-url("icons/head.svg"); on: App.deafened; label: self.on ? "Undeafen" : "Deafen"; clicked => { App.toggle-deafen(); } }
-        RoundButton { x: 112px; y: 120px; icon: @image-url("icons/share.svg"); fill: App.sharing ? Theme.good : Theme.fill; ink: App.sharing ? Theme.top : Theme.ink; label: App.sharing ? "Stop sharing your screen" : "Share your screen"; clicked => { App.toggle-share(); } }
         RoundButton { x: parent.width - 44px; y: 120px; label: "Leave call"; icon: @image-url("icons/hangup.svg"); fill: Theme.leave; ink: Theme.leave-ink; clicked => { App.leave-call(); } }
     }
     if !App.in-call: Enter {
