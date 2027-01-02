@@ -57,13 +57,16 @@ component Pinned inherits Press {
         }
     }
     if state.id == "battery": Rectangle {
-        property <length> each: App.batteries.length == 0 ? 0px : (root.width - 12px) / min(4, App.batteries.length);
-        for device[i] in App.batteries: Rectangle {
-            x: 6px + i * parent.each; width: parent.each; height: 100%;
-            property <color> ink: Theme.charge(device.level);
-            DeviceIcon { x: 7px; device: device; size: 17px; ink: parent.ink; }
-            if Settings.battery-names: Txt { x: 30px; height: 100%; width: parent.width - 74px; overflow: elide; text: device.name; font-size: 13px; }
-            Txt { x: parent.width - self.width - 5px; width: 38px; height: 100%; horizontal-alignment: right; text: device.level + "%"; color: parent.ink; font-size: 13px; font-weight: 600; }
+        // Each icon sits close to its own number, with more room before the next one.
+        HorizontalLayout {
+            x: (parent.width - self.width) / 2; width: self.preferred-width; height: 100%; spacing: 14px;
+            for device[i] in App.batteries: HorizontalLayout {
+                property <color> ink: Theme.charge(device.level);
+                spacing: 6px;
+                VerticalLayout { alignment: center; DeviceIcon { device: device; size: 18px; ink: Theme.charge(device.level); } }
+                if Settings.battery-names: Txt { max-width: 76px; overflow: elide; text: device.name; font-size: 13px; }
+                Txt { text: device.level + "%"; color: parent.ink; font-size: 13px; font-weight: 600; }
+            }
         }
         if App.batteries.length == 0: Icon { source: @image-url("icons/battery.svg"); size: 17px; ink: Theme.sub; }
     }
