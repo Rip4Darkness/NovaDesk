@@ -116,6 +116,24 @@ pub struct Message {
     pub face: Option<String>,
 }
 
+/// A call that is going, written down so that its time survives a restart of Nova Desk.
+#[derive(Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Going {
+    pub id: String,
+    /// Both in seconds since 1970.
+    pub began: i64,
+    pub seen: i64,
+}
+
+impl Going {
+    /// The same call if it was there a moment ago, otherwise a new one.
+    pub fn again(&self, id: &str, now: i64) -> Going {
+        let same = self.id == id && (0..180).contains(&(now - self.seen)) && self.began <= now;
+        Going { id: id.into(), began: if same { self.began } else { now }, seen: now }
+    }
+}
+
 /// Everything known about the call, kept up to date by what Discord says.
 #[derive(Default)]
 pub struct Talk {
@@ -322,6 +340,16 @@ mod tests {
         let steps = talk.hear(&json!({ "cmd": "GET_SELECTED_VOICE_CHANNEL", "data": { "id": "9", "name": "General", "voice_states": [person("1", "Me", false), person("2", "Maya", true)] } }));
         assert_eq!(steps.len(), 5);
         talk
+    }
+
+    #[test]
+    fn a_call_keeps_its_time_through_a_restart() {
+        let old = Going { id: "9".into(), began: 1000, seen: 4000 };
+        assert_eq!(old.again("9", 4020), Going { id: "9".into(), began: 1000, seen: 4020 });
+        // Another call, or the same one joined again much later.
+        assert_eq!(old.again("8", 4020).began, 4020);
+        assert_eq!(old.again("9", 9000).began, 9000);
+        assert_eq!(Going::default().again("9", 50).began, 50);
     }
 
     #[test]

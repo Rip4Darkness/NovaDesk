@@ -195,6 +195,14 @@ pub fn raise(hwnd: HWND) {
     }
 }
 
+/// True for the frozen picture that a screenshot tool lays over everything. Going in front of it shows through what is drawn there.
+pub fn capturing(front: HWND) -> bool {
+    const TOOLS: [&str; 7] = ["snippingtool.exe", "screenclippinghost.exe", "screensketch.exe", "sharex.exe", "greenshot.exe", "lightshot.exe", "flameshot.exe"];
+    let mut process = 0;
+    unsafe { GetWindowThreadProcessId(front, Some(&mut process)) };
+    super::shell::app_path(process).and_then(|p| Some(p.file_name()?.to_string_lossy().to_lowercase())).is_some_and(|n| TOOLS.contains(&n.as_str()))
+}
+
 pub fn cursor() -> (i32, i32) {
     let mut at = POINT::default();
     unsafe {

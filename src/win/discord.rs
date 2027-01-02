@@ -40,6 +40,8 @@ pub enum News {
     State(State),
     /// The call, and whether the person is muted, deafened and sharing their screen.
     Call(Option<Call>, [bool; 3]),
+    /// Discord says there is no call, which is not the same as Discord being gone.
+    Left,
     /// Sharing the screen didn't work, and why.
     NoShare(&'static str),
     /// Discord's own window asks what to share.
@@ -471,6 +473,9 @@ impl<T: Fn(News) + Copy + Send + 'static> Link<T> {
                 }
                 let now = (talk.call.clone(), [talk.muted, talk.deafened, talk.sharing]);
                 if told.as_ref() != Some(&now) {
+                    if now.0.is_none() {
+                        (self.tell)(News::Left);
+                    }
                     (self.tell)(News::Call(now.0.clone(), now.1));
                     told = Some(now);
                 }
@@ -678,6 +683,7 @@ mod tests {
         };
         let tell = |news| HEARD.lock().unwrap().push(match news {
             News::State(state) => format!("{state:?}"),
+            News::Left => "left".into(),
             News::Call(call, [muted, deafened, sharing]) => format!("{:?} {muted} {deafened} {sharing}", call.map(|c| (c.name, c.members.len()))),
             News::NoShare(why) => why.into(),
             News::Face(..) => "face".into(),

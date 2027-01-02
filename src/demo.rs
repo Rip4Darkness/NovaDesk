@@ -238,6 +238,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_muted(has("muted") || has("deafened"));
             app.set_deafened(has("deafened"));
             app.set_sharing(has("sharing"));
+            app.set_music_list(if has("queue") { "queue" } else if has("speakers") { "devices" } else { "" }.into());
             for set in [App::set_spotify_ready, App::set_song_spotify, App::set_spotify_now, App::set_liked] {
                 set(&app, has("spotify"));
             }

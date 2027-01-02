@@ -468,6 +468,16 @@ component CallPage inherits Enter {
     }
 }
 
+component MusicList inherits Rectangle {
+    in property <bool> open;
+    in property <string> title;
+    property <float> part: open ? 1 : 0;
+    animate part { duration: 280ms; easing: Theme.settle; }
+    y: -6px * (1 - part); height: 100%; opacity: part; visible: part > 0;
+    Txt { x: 12px; y: 0; height: 18px; text: root.title; font-size: 12px; font-weight: 600; quiet: true; }
+    @children
+}
+
 component MusicPage inherits Enter {
     Rectangle {
         x: 0; y: 0; width: 128px; height: 128px; border-radius: 16px; background: Theme.fill; clip: true;
@@ -476,8 +486,8 @@ component MusicPage inherits Enter {
     }
     Rectangle {
         x: 152px; y: 0; width: parent.width - 152px; height: 128px;
-        LongTxt { x: 0; y: 2px; width: parent.width - (App.more-music ? 48px : 0px); text: App.has-song ? App.song : "Nothing playing"; font-size: 18px; font-weight: 600; }
-        LongTxt { x: 0; y: 27px; width: parent.width - (App.more-music ? 48px : 0px); text: App.has-song ? App.artist : "Play something and it shows up here"; font-size: 14px; quiet: true; }
+        LongTxt { x: 0; y: 2px; width: parent.width - (App.more-music ? 128px : 0px); text: App.has-song ? App.song : "Nothing playing"; font-size: 18px; font-weight: 600; }
+        LongTxt { x: 0; y: 27px; width: parent.width - (App.more-music ? 128px : 0px); text: App.has-song ? App.artist : "Play something and it shows up here"; font-size: 14px; quiet: true; }
         Rectangle {
             y: 54px; width: 244px; height: 44px; opacity: App.has-song ? 1 : 0.5;
             BareButton { x: 0; y: 4px; label: "Shuffle"; enabled: App.can-shuffle; icon: @image-url("icons/shuffle.svg"); glyph: 19px; on: App.shuffle; clicked => { App.toggle-shuffle(); } }
@@ -491,9 +501,11 @@ component MusicPage inherits Enter {
             BareButton { x: 158px; y: 4px; label: "Next"; enabled: App.can-next; icon: @image-url("icons/next.svg"); clicked => { App.next-song(); } }
             BareButton { x: 208px; y: 4px; label: "Repeat"; enabled: App.can-repeat; icon: @image-url("icons/repeat.svg"); glyph: 19px; on: App.repeat; clicked => { App.toggle-repeat(); } }
         }
-        if App.more-music && App.spotify-now: Enter {
-            x: parent.width - 36px; y: 4px; width: 36px; height: 36px;
-            BareButton { label: App.liked ? "Remove from your liked songs" : "Like this song"; icon: App.liked ? @image-url("icons/hearted.svg") : @image-url("icons/heart.svg"); glyph: 20px; on: App.liked; dot: false; clicked => { App.like-song(); } }
+        if App.more-music: Enter {
+            x: parent.width - 116px; y: 4px; width: 116px; height: 36px;
+            BareButton { x: 0; label: "Up next"; icon: @image-url("icons/queue.svg"); glyph: 19px; on: App.music-list == "queue"; clicked => { App.music-list = App.music-list == "queue" ? "" : "queue"; } }
+            BareButton { x: 40px; label: "Playing on"; icon: @image-url("icons/speaker.svg"); glyph: 19px; on: App.music-list == "devices"; clicked => { App.music-list = App.music-list == "devices" ? "" : "devices"; } }
+            BareButton { x: 80px; label: App.liked ? "Remove from your liked songs" : "Like this song"; icon: App.liked ? @image-url("icons/hearted.svg") : @image-url("icons/heart.svg"); glyph: 20px; on: App.liked; dot: false; clicked => { App.like-song(); } }
         }
         TextButton { x: parent.width - self.width; y: 58px; height: 36px; size: 14px; pad: 16px; primary: Settings.lyrics; text: "Lyrics"; clicked => { App.toggle-lyrics(); } }
         Txt { x: 0; y: 110px; width: 36px; text: App.song-at; font-size: 12px; quiet: true; }
@@ -507,29 +519,28 @@ component MusicPage inherits Enter {
             text: App.lyrics-found ? App.lyric-next : App.has-song ? "No lyrics for this one" : "Lyrics show up here and in the small notch";
         }
     }
-    // What Spotify adds, for a person who connected it.
-    if App.more-music: Enter {
-        y: Settings.lyrics ? 206px : 146px; width: 100%; height: 112px;
-        Rectangle {
-            x: 0; width: 340px;
-            Txt { x: 0; y: 0; height: 18px; text: "Up next"; font-size: 12px; font-weight: 600; quiet: true; }
+    // What Spotify adds, for a person who connected it. One list at a time drops down from its button.
+    if App.more-music: Rectangle {
+        // Out by what a picked row needs around its words, so that those line up with the page.
+        x: -12px; y: Settings.lyrics ? 206px : 146px; width: parent.width + 24px; height: 118px;
+        MusicList {
+            open: App.music-list == "queue"; title: "Up next";
             for track[i] in App.up-next: Rectangle {
-                y: 24px + i * 28px; height: 26px;
-                name := LongTxt { x: 0; height: 100%; width: min(self.natural, 200px); text: track.title; font-size: 14px; }
-                LongTxt { x: name.width + 10px; height: 100%; width: parent.width - self.x; text: track.artist; font-size: 13px; quiet: true; }
+                y: 26px + i * 30px; height: 30px;
+                LongTxt { x: 12px; height: 100%; width: 330px; text: track.title; font-size: 14px; }
+                LongTxt { x: 364px; height: 100%; width: parent.width - self.x - 12px; text: track.artist; font-size: 13px; quiet: true; }
             }
-            if App.up-next.length == 0: Txt { x: 0; y: 24px; height: 26px; text: App.spotify-now ? "Nothing after this one" : "Asking Spotify"; font-size: 14px; quiet: true; }
+            if App.up-next.length == 0: Txt { x: 12px; y: 26px; height: 30px; text: App.spotify-now ? "Nothing after this one" : "Asking Spotify"; font-size: 14px; quiet: true; }
         }
-        Rectangle {
-            x: 364px; width: parent.width - 364px;
-            Txt { x: 12px; y: 0; height: 18px; text: "Playing on"; font-size: 12px; font-weight: 600; quiet: true; }
+        MusicList {
+            open: App.music-list == "devices"; title: "Playing on";
             for speaker[i] in App.speakers: Press {
-                y: 22px + i * 30px; width: 100%; height: 30px; radius: 15px; sinks: false; label: "Play on " + speaker.name; checked: speaker.active;
+                y: 26px + i * 30px; width: 100%; height: 30px; radius: 15px; sinks: false; label: "Play on " + speaker.name; checked: speaker.active;
                 clicked => { if (!speaker.active) { App.play-on(speaker.id); } }
                 Rectangle { x: 12px; y: 12px; width: 7px; height: 7px; border-radius: 4px; background: speaker.active ? Theme.live : Theme.fill; animate background { duration: Theme.fade; } }
                 Txt { x: 28px; height: 100%; width: parent.width - 40px; text: speaker.name; font-size: 14px; quiet: !speaker.active; overflow: elide; }
             }
-            if App.spotify-now && App.speakers.length == 0: Txt { x: 12px; y: 24px; height: 26px; text: "No device found"; font-size: 14px; quiet: true; }
+            if App.speakers.length == 0: Txt { x: 12px; y: 26px; height: 30px; text: App.spotify-now ? "No device found" : "Asking Spotify"; font-size: 14px; quiet: true; }
         }
     }
 }
@@ -964,7 +975,7 @@ export component NotchWindow inherits Window {
         if (view == "clock") { return 366px; }
         if (view == "share") { return 216px; }
         if (view == "discord") { return App.in-call ? 262px : 194px; }
-        if (view == "music") { return (Settings.lyrics ? 286px : 226px) + (App.more-music ? 130px : 0px); }
+        if (view == "music") { return (Settings.lyrics ? 286px : 226px) + (App.more-music && App.music-list != "" ? 130px : 0px); }
         if (view == "vol") { return 158px + max(1, App.mix.length - 1) * 44px; }
         if (view == "focus") { return 200px; }
         if (view == "quick") { return 190px; }

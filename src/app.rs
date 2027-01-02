@@ -10,7 +10,7 @@ mod alerts;
 mod glass;
 #[path = "film.rs"]
 mod film;
-use crate::{convert, discord::{Call, SHOWN, State as Link}, gauge, shrink, pills::{self, Seen}, spot,
+use crate::{convert, discord::{Call, Going, SHOWN, State as Link}, gauge, shrink, pills::{self, Seen}, spot,
     focus::Focus,
     lyrics::{self, Line},
     steam::Installed,
@@ -117,6 +117,7 @@ struct State {
     unsaved: Option<Instant>,
     /// The Discord call, and since when.
     call: Option<(Call, Instant)>,
+    call_kept: Instant,
     /// Pictures of people in calls by their id, large and small, and the name of each picture.
     faces: HashMap<String, (String, Image, Image)>,
     pill_ends: Option<Instant>,
@@ -264,6 +265,22 @@ fn minutes(d: Duration) -> SharedString {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }.into()
 }
 
+/// Since when the call is going, kept through a restart and through losing Discord for a moment.
+fn call_file() -> PathBuf {
+    settings::folder().join("call.json")
+}
+
+/// Since when the call is going, also writing down that it still is.
+fn keep_call(id: &str, began: Option<Instant>) -> Instant {
+    let (now, file) = (Local::now().timestamp(), call_file());
+    let going = match began {
+        Some(b) => Going { id: id.into(), began: now - b.elapsed().as_secs() as i64, seen: now },
+        None => settings::load::<Going>(&file).again(id, now),
+    };
+    let _ = settings::save(&file, &going);
+    began.or_else(|| Instant::now().checked_sub(Duration::from_secs((now - going.began) as u64))).unwrap_or_else(Instant::now)
+}
+
 fn settings_file() -> PathBuf {
     settings::folder().join("settings.json")
 }
@@ -356,7 +373,7 @@ pub fn run(quiet: bool, back: Option<Place>) -> Result<(), slint::PlatformError>
             data, screens: Vec::new(), size: screens::size(), tasks, clips: VecDeque::new(), clips_paused: false, copied: None, games: Vec::new(), files: files.into_iter().map(|f| (f, None)).collect(), focus,
             inside: false, escapes: false, down: false, touched: now, rested: None, typing: false, before_typing: HWND::default(), front: HWND::default(), cleared: HWND::default(), glass: (false, HWND::default()),
             reminding: None, sample: false, recording: None, taken: Vec::new(), round: 0, update: None, busy: false,
-            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, call: None, faces: HashMap::new(), pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None, notices: VecDeque::new(), notice: None, notifiers: Vec::new(), chats: false, chatted: None, chat: String::new(), twins: Vec::new(), film: Default::default(), arrived: VecDeque::new(), arrival: 0,
+            last_tick: now, last_wall: std::time::SystemTime::now(), last_slow: now - Duration::from_secs(60), unsaved: None, call: None, call_kept: now, faces: HashMap::new(), pill_ends: None, hovering: Vec::new(), dropped: Vec::new(), drag: None, pan: None, song: None, words_for: Default::default(), words: Vec::new(), look: Look::default(), strip: Default::default(), carried: None, notices: VecDeque::new(), notice: None, notifiers: Vec::new(), chats: false, chatted: None, chat: String::new(), twins: Vec::new(), film: Default::default(), arrived: VecDeque::new(), arrival: 0,
         }),
     });
     NOVA.with(|slot| *slot.borrow_mut() = Some(n.clone()));
@@ -630,6 +647,7 @@ impl Nova {
         let was = app.get_view();
         if was != page {
             app.set_view(page.into());
+            app.set_music_list("".into());
         }
         if matches!(page, "home" | "clock") {
             self.show_clock();
@@ -706,6 +724,13 @@ impl Nova {
         // Games change the resolution as they start, and the notch has to be right at once.
         let size = screens::size();
         let resized = std::mem::replace(&mut self.s.borrow_mut().size, size) != size;
+        if slow {
+            let s = &mut *self.s.borrow_mut();
+            if let Some((call, since)) = s.call.as_ref().filter(|_| s.call_kept.elapsed() > Duration::from_secs(60)) {
+                keep_call(&call.id, Some(*since));
+                s.call_kept = now;
+            }
+        }
         if woke || slow || resized {
             self.find_screens(woke || resized);
         }
@@ -772,7 +797,7 @@ impl Nova {
             }
             let moved = self.s.borrow().front != front;
             // A game that starts can put itself in front a moment later, or again with every change of the resolution.
-            if moved || (full.covered && taskbar::in_front_of(front, hwnd)) {
+            if (moved || (full.covered && taskbar::in_front_of(front, hwnd))) && !(full.covered && overlay::capturing(front)) {
                 overlay::raise(hwnd);
             }
             if moved {
@@ -1589,11 +1614,13 @@ impl Nova {
                     a.set_call_left(false);
                 });
             }
+            discord::News::Left => { let _ = fs::remove_file(call_file()); }
             discord::News::Call(call, [muted, deafened, sharing]) => {
                 {
                     let s = &mut *self.s.borrow_mut();
                     let since = s.call.take().zip(call.as_ref()).filter(|(old, new)| old.0.id == new.id).map(|(old, _)| old.1);
-                    s.call = call.map(|c| (c, since.unwrap_or_else(Instant::now)));
+let fresh = call.as_ref().filter(|_| since.is_none()).map(|c| keep_call(&c.id, None));
+                    s.call = call.map(|c| (c, since.or(fresh).unwrap_or_else(Instant::now)));
                 }
                 let here = self.s.borrow().call.as_ref().map(|(c, since)| {
                     let more = if c.members.len() > SHOWN { format!("{}, {} people", c.name, c.members.len()) } else { c.name.clone() };
@@ -2138,6 +2165,12 @@ impl Nova {
             on_rec_pause => |n| n.pause_film();
             on_rec_end => |n, keep| n.end_film(keep);
             on_rec_switch => |n, which| n.switch_film(&which);
+            on_pick_helper => |n, which| {
+                n.s.borrow_mut().data.helper = which;
+                n.notch.global::<Settings>().set_helper(which);
+                if let Some(desk) = n.desk() { desk.global::<Settings>().set_helper(which); }
+                n.changed();
+            };
             on_toggle_lyrics => |n| {
                 let on = { let data = &mut n.s.borrow_mut().data; data.lyrics = !data.lyrics; data.lyrics };
                 n.notch.global::<Settings>().set_lyrics(on);

@@ -107,6 +107,7 @@ export global App {
     callback switch-chat(string);
     in property <[ChatApp]> helpers; // ChatGPT, then Claude
     callback ask-helper(int, string);
+    callback pick-helper(int);
     callback allow-notices;
     // Calls
     in property <bool> in-call: false;
@@ -175,6 +176,7 @@ export global App {
     in property <[Track]> up-next;
     in property <[Speaker]> speakers;
     out property <bool> more-music: song-spotify && spotify-ready && has-song;
+    in-out property <string> music-list: ""; // which of Spotify's lists is open: queue or devices
     callback switch-spotify;
     callback like-song;
     callback play-on(string);

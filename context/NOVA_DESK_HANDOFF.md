@@ -16,6 +16,15 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-02 · Claude (cloud) · Feedback on 1.1.0.050, and the memory split is decided
+
+- The owner's PC runs 1.1.0.050 (ca2431b): app spots, ask box, Spotify. Spotify's sign-in, like, queue and devices work there.
+- On `dev/v1.0.0`, **not built yet** (owner says "build it"): Spotify's lists as dropdowns, the notch staying out of screenshots, the call timer through restarts, and picking Claude in the ask box. 82 + 1 tests pass on Linux, 97 under Wine.
+- **Before the push to `beta`:** the live privacy page has to cover messages and the chat apps' pictures. `call.json` holds a channel's number and two times, only on the PC and only during a call.
+- **The owner wants the split:** one `Nova Desk.exe`, one entry in Task Manager that holds both, one tray icon, and quitting closes both. The small notch is drawn on the processor in the process that stays. The open notch, the app window and the taskbar cards come from a second one with OpenGL, which ends a minute or two after they close.
+- Why not one process, measured on the owner's PC with windows that were really closed (own memory in use / reserved): OpenGL keeps 319 MB reserved after closing. DirectX 12 (`renderer-femtovg-wgpu`) uses 44 / 110 open and gives all of it back (5.9 reserved), but then takes a full second to open every time. With its device kept it opens in 0.13 s and keeps about 115 reserved. Worth another look for the open state later.
+- **Next:** write the split. Afterwards measure both states on the owner's PC and look at Task Manager.
+
 ### 2027-01-02 · Claude (cloud) · Chat apps, call timer, memory trial
 
 - On `dev/v1.0.0`, not on `beta`: WhatsApp, Telegram, Slack and Teams messages, the dotted call timer, bigger pictures. 78 + 1 tests pass on Linux, and the Discord, strip and chats ones under Wine. Details in the archive. The owner confirmed that Discord's calls and messages work, after adding themselves as an App Tester.
@@ -23,7 +32,6 @@ Add new entries directly below this template.
 - **Memory trial, measured on the owner's PC** (AMD, own memory in use / reserved, after 70 s): a window drawn with OpenGL 127 / 333 MB, the same one drawn on the processor 4.9 / 5.7 MB, a small one 2.5 / 3.3 MB. Dropping the OpenGL window gives nothing back while the process lives, and its driver takes about 2.5 s of processor time to start.
 - **Two app spots, the ask box, alerts from ChatGPT and Claude, and Spotify on the Music page** are written too, not yet in the build on the owner's PC. The owner made the application at Spotify. Its number is in `src/spotify.rs` and isn't a secret. First to try: the real sign-in, a like and a device change.
 - More from the trial: a new process with OpenGL needs about 0.33 s to its first picture (1.3 s the first time after an update). The small notch drawn on the processor works with see-through edges through `UpdateLayeredWindow`, 3 MB and on screen in 0.1 s, but it needs its own Slint platform, so its own process. Not tried: animations at full speed, the mouse, scaling above 100%.
-- **Next:** the owner picks whether to split Nova Desk in two processes for the memory.
 
 ### 2027-01-02 · Claude (cloud) · Messages, sharing an app, blur, fullscreen
 

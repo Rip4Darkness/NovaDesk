@@ -455,7 +455,7 @@ copy! {
 #[cfg(test)]
 mod tests {
     /// What belongs to one window. Anything new in the shared state has to be put here or in the list above.
-    const OWN: &str = "view playing_game near tucked edge_left edge_right corner drop_step drop_over drop_name drop_kinds drop_part pan_on pan_works pan_x pan_y pan_step pan_by pill popped pill_turn notice notice_turn capsules bar_slid card panel welcome rec_step rec_what rec_count rec_time rec_size caller caller_initial reminder reminder_at asked answer searching";
+    const OWN: &str = "view playing_game near tucked edge_left edge_right corner drop_step drop_over drop_name drop_kinds drop_part pan_on pan_works pan_x pan_y pan_step pan_by pill popped pill_turn notice notice_turn capsules bar_slid card panel welcome rec_step rec_what rec_count rec_time rec_size caller caller_initial music_list reminder reminder_at asked answer searching";
 
     #[test]
     fn a_window_made_later_gets_everything() {
