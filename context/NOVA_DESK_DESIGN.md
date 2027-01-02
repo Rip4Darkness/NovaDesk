@@ -38,10 +38,14 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 
 ## Quick pop-ups
 
-- Volume, mute, microphone, Caps Lock, Num Lock, headphones and charging take the small notch's place for a second and a half: what it is on the left, how it stands on the right. Each has its own switch, and off means it isn't listened for at all. They never open the notch and never show over an open page.
+- Volume, mute, microphone, Caps Lock, Num Lock, devices and charging take the small notch's place for a second and a half: what it is on the left, how it stands on the right. Each has its own switch, and off means it isn't listened for at all. They never open the notch and never show over an open page.
 - The notch grows out of the time into the pop-up. Both keep their own width and fade and scale past each other, so no text jumps or vanishes (owner).
 
+- **Devices:** the icon of what it is, inside a ring that is its battery (green, yellow, red), and its name. The ring is left out when the device doesn't say, and grey when it disconnects.
+
 ## Windows notifications
+
+- Icons are the sending app's own, in colour, never a grey stand-in, because colour gives it life (owner). Nova Desk's own notes carry its icon. Without any icon, the first letter stands on a colour.
 
 - They grow out of the notch: the app's icon, its name, the title and up to two lines. A click opens the app. An x shows while the mouse is on it. The next one blends in where the last one was, without the notch closing in between.
 - Windows' own pop-up is kept off the screen only for the apps the notch shows. Windows keeps its sound, its list and its Do Not Disturb. Nothing in Windows is changed, so everything is back to normal when Nova Desk closes.
@@ -85,9 +89,14 @@ A dashboard the person arranges (`src/board.rs`, `ui/board.slint`). The notch op
 - Words come from LRCLIB, which is free, needs no key and is only told the song and artist. Nothing is saved.
 - A running focus timer is also shown in the small notch.
 
+## Screen recorder
+
+- Works like Windows' own, with our look: pick an area, a window or a display on the darkened screen, three seconds, then it records. The small notch then shows a red dot, the time, pause and stop. Nothing else may take its place, so the stop button is always there. Throw away is only on the page, so it can't be hit by accident.
+- The dot doesn't blink, because every redraw costs a game something.
+
 ## Quick buttons
 
-- One page with Screenshot, Mute mic, Show desktop, Next theme and Lock PC. The owner chose not to give each page a colour glow, because it fights the themes.
+- One page with Screenshot, Record, Mute mic, Show desktop, Next theme and Lock PC. The owner chose not to give each page a colour glow, because it fights the themes.
 
 ## Installer
 

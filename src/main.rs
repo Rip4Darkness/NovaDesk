@@ -78,6 +78,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 let said = win::record::trial(file.clone());
                 return std::fs::write(file.with_extension("txt"), said).map_err(|e| e.to_string().into());
             }
+            // Shows how a window is picked, and writes down if it was drawn.
+            Some("--pick") => {
+                return std::fs::write(args.next().unwrap_or_else(|| "pick.txt".into()), win::pick::trial()).map_err(|e| e.to_string().into());
+            }
             Some("--install") => return setup::run(true),
             _ if !update::at_home() || first.as_deref() == Some("--setup") => return setup::run(false),
             other => return app::run(other == Some("--quiet"), None),

@@ -303,3 +303,26 @@ fn window_at(at: POINT) -> Option<(RECT, isize)> {
     }
     look.1
 }
+
+/// Lights the window under the mouse for a second and looks if the dark and the frame are really there.
+pub fn trial() -> String {
+    let (tell, heard) = std::sync::mpsc::channel();
+    let at = cursor();
+    let Some((lit, _)) = window_at(at) else { return "no window under the mouse".into() };
+    let look = || unsafe {
+        let screen = GetDC(None);
+        let sum = |x: i32, y: i32| { let c = GetPixel(screen, x, y).0; format!("{:02x}{:02x}{:02x}", c & 255, c >> 8 & 255, c >> 16 & 255) };
+        // On the frame's left side, just inside of it, and outside of the window on both sides.
+        let out = [lit.left + 1, lit.left + 40, lit.left - 40, lit.right + 40].map(|x| sum(x, at.y)).join(" ");
+        ReleaseDC(None, screen);
+        out
+    };
+    let before = look();
+    let picker = Picker::start(Kind::Window, move |aim| { let _ = tell.send(matches!(aim, Aim::Ready)); });
+    let ready = heard.recv_timeout(std::time::Duration::from_secs(3));
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    let during = look();
+    drop(picker);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    format!("window {lit:?}, ready {ready:?}\nbefore {before}\nduring {during}\nafter  {}", look())
+}

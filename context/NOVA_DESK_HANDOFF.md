@@ -16,6 +16,14 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Recorder, devices and icons in colour
+
+- On `dev/v1.0.0` and `beta`. New: `src/win/record.rs`, `pick.rs`, `devices.rs`, `src/film.rs`, `src/track.rs`. Details are in the archive.
+- Hidden switches to check things on a real PC: `--record <file.mp4>` (main display for eight seconds), `--pick <file>` (lights the window under the mouse and reads the pixels back), `--batteries <file>` (also lists devices and their groups now).
+- Wine can't record (no Direct3D capture) and doesn't draw the picker's dark and frame properly.
+- Checks: 63 and 1 tests on Linux, picking and cancelling under Wine.
+- Next: the owner tries all three. Then Discord, which needs an application made by the owner. Still asked: what the owner means by "controls".
+
 ### 2027-01-01 · Claude (cloud) · Windows notifications
 
 - `src/win/notices.rs` listens and moves Windows' pop-up, `src/alerts.rs` lines them up for the notch. What the trials on the owner's PC showed is in the archive and at the top of `notices.rs`.
