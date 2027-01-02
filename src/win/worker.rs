@@ -26,7 +26,8 @@ pub enum Ask {
 }
 
 pub enum News {
-    Jarvis(bool),
+    /// Whether it is open, and whether it is installed.
+    Jarvis(bool, bool),
     Song(Option<Song>),
     Cover(Option<Pixels>),
     /// Whether the microphone is muted.
@@ -112,7 +113,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
                 let now = desktop::jarvis_running();
                 if jarvis != Some(now) {
                     jarvis = Some(now);
-                    (self.tell)(News::Jarvis(now));
+                    (self.tell)(News::Jarvis(now, now || desktop::jarvis_installed()));
                 }
             }
             let live = matches!(page.as_str(), "home" | "music" | "vol" | "pc");

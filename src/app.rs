@@ -534,7 +534,7 @@ impl Nova {
         }
         let app = self.app();
         let (view, set) = (app.get_view(), self.notch.global::<Settings>());
-        if (view == "discord" && !set.get_discord()) || (view == "steam" && !set.get_steam()) || (view == "jarvis" && !app.get_show_jarvis()) {
+        if (view == "discord" && !set.get_discord()) || (view == "steam" && !set.get_steam()) {
             self.go("home");
         }
     }
@@ -588,8 +588,8 @@ impl Nova {
 
     /// Opens this page, unless it is gone by now.
     fn open_page(&self, page: &str) {
-        let (app, set) = (self.app(), self.notch.global::<Settings>());
-        let gone = (page == "jarvis" && !app.get_show_jarvis()) || (page == "discord" && !set.get_discord()) || (page == "steam" && !set.get_steam());
+        let set = self.notch.global::<Settings>();
+        let gone = page == "jarvis" || (page == "discord" && !set.get_discord()) || (page == "steam" && !set.get_steam());
         self.go(if gone { "home" } else { page });
     }
 
@@ -1408,12 +1408,10 @@ impl Nova {
     fn hear(&self, news: News) {
         let app = self.app();
         match news {
-            News::Jarvis(open) => {
+            News::Jarvis(open, installed) => {
                 for app in self.apps() {
                     app.set_jarvis_open(open);
-                }
-                if !open && app.get_view() == "jarvis" {
-                    self.go("home");
+                    app.set_jarvis_installed(installed);
                 }
             }
             News::Song(None) => {
@@ -1906,7 +1904,8 @@ impl Nova {
                 n.changed();
                 n.show_places();
             };
-            on_ask => |n, text| if !text.trim().is_empty() { n.app().set_asked(text); n.app().set_answer("I can't hear you from here yet. That needs the Nova Desk plugin in Jarvis.".into()) };
+            // The box only takes text once the Nova Desk plugin in Jarvis has made itself known, and there is none yet.
+            on_ask => |n, text| if !text.trim().is_empty() { n.app().set_asked(text) };
             on_settings_changed => |n| n.settings_changed();
             on_size_changed => |n, big| if big { n.open() } else { n.go("rest") };
             on_preview => |n, kind| n.preview(&kind);

@@ -23,7 +23,7 @@ Add new entries directly below this template.
 - `Icon.box` in `ui/controls.slint` keeps an icon centred at every scale. Give it the size of the box for every icon that is centred in one.
 - A mouse or keyboard switched off behind its receiver looks the same as one that sleeps, so that isn't told.
 - Later the same evening: the glass rim follows the notch's curves, Liquid Glass lost its blue, and Partial Glass is new.
-- Next: time real connects on the owner's PC. Then the owner's new idea: an "Ask Jarvis" box along the bottom of the dashboard instead of the Jarvis page. Asked: where the answer shows, and whether to start on the plugin in Jarvis.
+- Next: time real connects on the owner's PC. The Ask Jarvis box replaced the Jarvis page the same evening. Its other half in Jarvis waits until the owner says so.
 
 ### 2027-01-01 · Claude (cloud) · Fixes from the owner's PC
 

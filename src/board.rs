@@ -28,7 +28,7 @@ const fn kind(id: &'static str, name: &'static str, detail: &'static str, sizes:
 }
 
 /// In the order they are listed.
-pub const ALL: [Kind; 12] = [
+pub const ALL: [Kind; 13] = [
     kind("music", "Music", "What is playing, with its buttons", &[(2, 1), (1, 1), (2, 2)]),
     kind("clock", "Clock", "Opens your time zones", &[(1, 1), (2, 1), (2, 2)]),
     kind("date", "Calendar", "Today, or the whole month when it is large", &[(1, 1), (2, 2)]),
@@ -41,6 +41,7 @@ pub const ALL: [Kind; 12] = [
     kind("focus", "Focus timer", "Start and pause it from here", &[(1, 1), (2, 1)]),
     kind("clip", "Clipboard", "The last things you copied", &[(2, 1), (2, 2)]),
     kind("quick", "Quick buttons", "Screenshot, mute mic, next theme and lock", &[(2, 1), (1, 1)]),
+    kind("jarvis", "Ask Jarvis", "Type to Jarvis and read its answer", &[(4, 1), (2, 1)]),
 ];
 
 pub fn usual() -> Vec<Spot> {

@@ -351,26 +351,6 @@ component DropPage inherits Rectangle {
     }
 }
 
-component JarvisPage inherits Enter {
-    if App.asked != "": Rectangle {
-        y: 0; x: parent.width - self.width; width: min(460px, q.preferred-width + 36px); height: 44px; border-radius: 22px; background: Theme.fill;
-        q := Txt { x: 18px; width: parent.width - 36px; height: 100%; text: App.asked; overflow: elide; }
-    }
-    Image { source: @image-url("icons/jarvis.svg"); x: 0; y: 56px; width: 32px; height: 32px; }
-    Txt { x: 44px; y: 50px; width: parent.width - 44px; height: 44px; text: App.answer; wrap: word-wrap; overflow: elide; }
-    HorizontalLayout {
-        y: 104px; height: 44px; spacing: 8px; alignment: start;
-        TextButton { weight: 500; text: "Mute me"; on-text: "Unmute me"; on: App.muted || App.deafened; clicked => { App.ask(self.label); } }
-        TextButton { weight: 500; text: "Clip that"; clicked => { App.ask("Clip that"); } }
-        TextButton { weight: 500; text: "Start a focus timer"; clicked => { App.ask("Start a focus timer"); } }
-    }
-    Rectangle {
-        y: 164px; height: 52px; border-radius: 26px; background: Theme.fill;
-        ask := Field { background: transparent; x: 0; y: 4px; hint: "Ask Jarvis, or tell it to do something"; width: parent.width - 52px; wants-keyboard => { App.wants-keyboard(); } accepted(t) => { App.ask(t); self.text = ""; } }
-        RoundButton { x: parent.width - 48px; y: 4px; label: "Send"; icon: @image-url("icons/send.svg"); fill: Theme.accent; ink: Theme.accent-ink; clicked => { App.ask(ask.text); ask.text = ""; } }
-    }
-}
-
 component CallPage inherits Enter {
     if App.in-call: Rectangle {
         for person[i] in App.people: Rectangle {
@@ -861,7 +841,6 @@ export component NotchWindow inherits Window {
         if (view == "due") { return 88px; }
         if (view == "home") { return min(86px + max(1, App.board-rows) * 152px, 600px / (Settings.big / 100)); }
         if (view == "clock") { return 366px; }
-        if (view == "jarvis") { return 314px; }
         if (view == "discord") { return App.in-call ? 262px : 194px; }
         if (view == "music") { return Settings.lyrics ? 286px : 226px; }
         if (view == "vol") { return 158px + max(1, App.mix.length - 1) * 44px; }
@@ -973,12 +952,11 @@ export component NotchWindow inherits Window {
             if App.view == "aim": Enter { AimBar { width: 100%; height: 100%; } }
             if App.view == "drop": Enter { DropPage { width: 100%; height: 100%; } }
             if root.open: pages := Enter {
-                // Every page has to fit beside the settings button, also while Jarvis is open.
+                // Every page has to fit beside the settings button.
                 property <length> pitch: min(46px, 552px / (shown + (Settings.steam ? 10 : 9)));
-                property <int> before: 1 + (App.show-jarvis ? 1 : 0);
-                property <int> shown: before + (Settings.discord ? 1 : 0);
+                property <int> shown: 1 + (Settings.discord ? 1 : 0);
                 property <int> spot:
-                    App.view == "home" || App.view == "clock" ? 0 : App.view == "jarvis" ? 1 : App.view == "discord" ? before : App.view == "music" ? shown : App.view == "vol" ? shown + 1 : App.view == "focus" ? shown + 2 :
+                    App.view == "home" || App.view == "clock" ? 0 : App.view == "discord" ? 1 : App.view == "music" ? shown : App.view == "vol" ? shown + 1 : App.view == "focus" ? shown + 2 :
                     App.view == "todo" ? shown + 3 : App.view == "clip" ? shown + 4 : App.view == "files" ? shown + 5 : App.view == "apps" ? shown + 6 : App.view == "pc" ? shown + 7 : App.view == "quick" || App.view == "record" ? shown + 8 : shown + 9;
                 Rectangle {
                     x: 20px + parent.spot * parent.pitch; y: 14px; width: parent.pitch - 1px; height: 44px; border-radius: 22px; background: Theme.fill;
@@ -987,7 +965,6 @@ export component NotchWindow inherits Window {
                 HorizontalLayout {
                     x: 20px; y: 14px; height: 44px; spacing: 1px; alignment: start;
                     PageTab { id: "home"; label: "Home"; icon: @image-url("icons/nova.svg"); size: 28px; tinted: false; width: pages.pitch - 1px; }
-                    if App.show-jarvis: PageTab { id: "jarvis"; label: "Jarvis"; icon: @image-url("icons/jarvis.svg"); size: 30px; tinted: false; width: pages.pitch - 1px; }
                     if Settings.discord: PageTab { id: "discord"; label: "Discord"; icon: @image-url("icons/discord.svg"); width: pages.pitch - 1px; }
                     PageTab { id: "music"; label: "Music"; icon: @image-url("icons/music.svg"); width: pages.pitch - 1px; }
                     PageTab { id: "vol"; label: "Volume"; icon: @image-url("icons/vol.svg"); width: pages.pitch - 1px; }
@@ -1024,7 +1001,6 @@ export component NotchWindow inherits Window {
                     animate opacity { duration: Theme.fade; easing: Theme.settle; }
                     if App.view == "home": HomePage { }
                     if App.view == "clock": ClockPage { }
-                    if App.view == "jarvis": JarvisPage { }
                     if App.view == "discord": CallPage { }
                     if App.view == "music": MusicPage { }
                     if App.view == "vol": VolumePage { }

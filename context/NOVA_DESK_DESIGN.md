@@ -14,6 +14,7 @@ Decisions by the owner unless marked otherwise. They win over the general `desig
 
 ## Controls
 
+- Jarvis has no page. It is an optional box on the dashboard (owner), four or two wide, with its answer above the text field. Without Jarvis it is greyed out and says "Install Jarvis to use this", in the app's list too.
 - Switches are **green when on and red when off** in every theme, with the colours Jarvis uses.
 - Buttons press to 0.96 in 100 ms and spring back in 320 ms with a slight overshoot. Colours fade over 200 ms. The highlight behind tabs slides over 380 ms.
 - A label that changes blends in place inside a fixed slot. Text never jumps, moves or vanishes.

@@ -16,5 +16,4 @@ Planned for v1.0.0 but not in it. The app says that calls come later.
 
 ## After the app
 
-- **Ask Jarvis box** (owner, January 1): a text box along the bottom of the dashboard instead of the Jarvis page, optional, greyed out with "Install Jarvis to use this" without Jarvis. Needs the plugin below. Asked: where the answer shows.
-- **Nova Desk plugin for Jarvis:** a plugin in Jarvis's `plugins/` folder that lets Nova Desk use Jarvis's chat, clip recorder, reminders and Steam list, so nothing runs twice.
+- **Nova Desk plugin for Jarvis:** a plugin in Jarvis's `plugins/` folder that lets Nova Desk use Jarvis's chat, clip recorder, reminders and Steam list, so nothing runs twice. The owner wants it all done together later, not now: the Ask Jarvis box, Jarvis's pop-ups and its chat and listening indicators. Don't touch the Jarvis repository before the owner says so.

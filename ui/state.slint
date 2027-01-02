@@ -109,7 +109,10 @@ export global App {
     // Jarvis
     in property <bool> jarvis-open: false;
     in property <bool> jarvis-ready: false;
-    // The Jarvis tile and page are only there while Jarvis is open on this PC.
+    in property <bool> jarvis-installed: false;
+    // Why Jarvis can't be asked anything now, or nothing when it can.
+    out property <string> jarvis-hint: !jarvis-installed ? "Install Jarvis to use this" : !Settings.jarvis ? "Jarvis is off in Connections" : !jarvis-open ? "Open Jarvis to use this" : !jarvis-ready ? "Not linked to Jarvis yet" : "";
+    // The Jarvis tile is only there while Jarvis is open on this PC.
     out property <bool> show-jarvis: Settings.jarvis && jarvis-open;
     in property <string> asked: "";
     in property <string> answer: "";

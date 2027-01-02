@@ -60,6 +60,11 @@ pub fn jarvis_running() -> bool {
     unsafe { WaitNamedPipeW(PCWSTR(pipe.as_ptr()), 1).as_bool() || GetLastError() != ERROR_FILE_NOT_FOUND }
 }
 
+/// Whether Jarvis has ever run here, which leaves its folder.
+pub fn jarvis_installed() -> bool {
+    std::env::var_os("LOCALAPPDATA").is_some_and(|local| std::path::Path::new(&local).join(r"Jarvis\UserData").is_dir())
+}
+
 fn jarvis_pipe(local: &str) -> String {
     let folder = format!(r"{}\Jarvis\UserData", local.trim_end_matches('\\')).replace('/', "\\").to_lowercase();
     let hash = Sha256::digest(folder.as_bytes());

@@ -194,8 +194,11 @@ component BoardPanel inherits VerticalLayout {
         Txt { text: "What's on it"; font-size: 13px; font-weight: 600; quiet: true; }
         Card {
             for kind[i] in App.box-kinds: FlipRow {
-                first: i == 0; lead: 50px; title: kind.name; detail: kind.detail; on: kind.on;
+                // Without Jarvis its box can only be taken off.
+                property <bool> missing: kind.id == "jarvis" && !App.jarvis-installed;
+                first: i == 0; lead: 50px; title: kind.name; detail: missing ? App.jarvis-hint : kind.detail; on: kind.on; opacity: missing ? 0.5 : 1;
                 clicked => {
+                    if (missing && !kind.on) { return; }
                     was = plan.height;
                     App.switch-box(kind.id);
                     root.grew(plan.height - was);
@@ -447,7 +450,7 @@ component LinksPanel inherits VerticalLayout {
     Card {
         FlipRow {
             first: true; height: 68px; lead: 66px; title: "Jarvis"; on: Settings.jarvis;
-            detail: !Settings.jarvis ? "Off. Its page is hidden" : !App.jarvis-open ? "Jarvis isn't open on this PC" : App.jarvis-ready ? "Connected. Shares its chat, clips and reminders" : "Waiting for the Nova Desk plugin in Jarvis";
+            detail: !Settings.jarvis ? "Off. Nova Desk leaves it alone" : !App.jarvis-installed ? App.jarvis-hint : !App.jarvis-open ? "Jarvis isn't open on this PC" : App.jarvis-ready ? "Connected. Shares its chat, clips and reminders" : "Waiting for the Nova Desk plugin in Jarvis";
             clicked => { Settings.jarvis = !Settings.jarvis; App.settings-changed(); }
             Image { source: @image-url("icons/jarvis.svg"); x: 16px; y: 17px; width: 34px; height: 34px; }
         }

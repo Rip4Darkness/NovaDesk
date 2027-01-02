@@ -36,7 +36,7 @@ fn fill(app: &App) {
     app.set_notice_apps(list(["Browser", "Chat", "Mail", "Phone"].iter().enumerate().map(|(i, name)| NoticeApp { initial: name[..1].into(), tint: Color::from_argb_encoded([0xff5b8def, 0xff58b57a, 0xffe08a4f, 0xffb18de6][i]), id: (*name).into(), name: (*name).into(), on: i % 2 == 1, ..Default::default() }).collect()));
     app.set_reminder("Call Mum".into());
     app.set_reminder_at("8:00 PM".into());
-    app.set_jarvis_ready(true);
+    app.set_jarvis_installed(true);
     app.set_asked("What's on my list today?".into());
     app.set_answer("Two things: call Mum at 8 and finish the slides.".into());
     app.set_has_song(true);
@@ -139,7 +139,7 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
     notch.show()?;
     desk.show()?;
     let steps: Vec<String> = if steps.is_empty() {
-        let pages = "rest home clock ring note due jarvis discord music vol focus todo clip files apps pc quick steam";
+        let pages = "rest home clock ring note due discord music vol focus todo clip files apps pc quick steam";
         let panels = "notch board widgets alerts keys theme looks links general updates";
         pages.split(' ').map(|p| format!("notch:{p}:jarvis,call")).chain("music cpu gpu disk battery timer todo".split(' ').map(|c| format!("card:{c}"))).chain(["strip:all".into()]).chain(panels.split(' ').map(|p| format!("desk:{p}"))).collect()
     } else {
@@ -189,6 +189,8 @@ pub fn run(folder: PathBuf, steps: Vec<String>) -> Result<(), slint::PlatformErr
             app.set_look_ready(!has("fresh"));
             if has("fresh") { app.set_look_note("This also installs Windhawk, the free app that does the restyling. Some games with anti-cheat may not like it.".into()); }
             app.set_jarvis_open(has("jarvis"));
+            app.set_jarvis_ready(!has("noplugin"));
+            app.set_jarvis_installed(!has("nojarvis"));
             app.set_in_call(has("call"));
             app.set_rec_step(number("rec").unwrap_or(0));
             app.set_rec_what(number("what").unwrap_or(0));
