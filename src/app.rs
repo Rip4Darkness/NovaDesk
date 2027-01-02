@@ -453,7 +453,9 @@ impl Nova {
             if device.turn != 0 && device.turn == s.arrival && !showing {
                 return;
             }
-            if showing && (device.turn == 0 || device.turn != s.arrival) {
+            // What is known of the same device from before is out of date.
+            s.arrived.retain(|d| d.name != device.name);
+            if showing && app.get_pill().name != device.name.as_str() && (device.turn == 0 || device.turn != s.arrival) {
                 s.arrived.push_back(device.clone());
                 s.arrived.truncate(4);
                 // The one on show makes way a little sooner.

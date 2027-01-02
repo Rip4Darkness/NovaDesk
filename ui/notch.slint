@@ -13,8 +13,8 @@ component Sign inherits Rectangle {
         property <length> edge: max(1px, root.size / 12);
         x: edge; y: edge; width: root.size - 2 * edge; height: self.width; border-radius: self.width / 2;
         background: Theme.leave;
-        Icon { source: root.icon; size: root.size * 0.62; ink: Theme.leave-ink; }
-        Icon { source: @image-url("icons/slash.svg"); size: root.size * 0.62; ink: Theme.leave-ink; }
+        Icon { source: root.icon; size: root.size * 0.62; box: parent.width; ink: Theme.leave-ink; }
+        Icon { source: @image-url("icons/slash.svg"); size: root.size * 0.62; box: parent.width; ink: Theme.leave-ink; }
     }
 }
 
@@ -134,7 +134,7 @@ component Rest inherits Press {
         if App.singing: HorizontalLayout {
             spacing: 8px;
             if App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; clip: true; Image { source: App.small-cover; width: 100%; height: 100%; image-fit: cover; } } }
-            if !App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; background: Theme.fill; Icon { source: @image-url("icons/music.svg"); size: 13px; ink: Theme.sub; } } }
+            if !App.has-cover: VerticalLayout { alignment: center; Rectangle { width: 22px; height: 22px; border-radius: 11px; background: Theme.fill; Icon { source: @image-url("icons/music.svg"); size: 13px; box: 22px; ink: Theme.sub; } } }
             SungLine { width: 200px; }
         }
         if App.timer-on: HorizontalLayout {
@@ -204,7 +204,7 @@ component Popped inherits Rectangle {
                 width: App.pill.id == "device" ? 28px : 17px; height: self.width;
                 // The ring is the battery. It turns grey when the device is gone.
                 if App.pill.id == "device": Ring { size: 28px; thick: App.pill.part < 0 ? 0px : 2.6px; part: max(0, App.pill.part); ink: !App.pill.on ? Theme.sub : Theme.charge(round(App.pill.part * 100)); }
-                if App.pill.id == "device": DeviceIcon { kind: App.pill.kind; size: App.pill.part < 0 ? 19px : 15px; ink: App.pill.on ? Theme.ink : Theme.sub; }
+                if App.pill.id == "device": DeviceIcon { kind: App.pill.kind; size: App.pill.part < 0 ? 19px : 15px; box: 28px; ink: App.pill.on ? Theme.ink : Theme.sub; }
                 if App.pill.id != "device": Icon {
                     size: 17px; ink: root.crossed ? Theme.bad : Theme.ink;
                     source: App.pill.id == "mic" ? @image-url("icons/mic.svg") : App.pill.id == "caps" ? @image-url("icons/caps.svg") : App.pill.id == "num" ? @image-url("icons/num.svg") :
@@ -531,7 +531,7 @@ component TaskPage inherits Enter {
                     x: 12px; y: 10px; width: 24px; height: 24px; border-radius: 12px; border-width: 2px;
                     border-color: task.done ? Theme.ink : Theme.sub; background: task.done ? Theme.ink : transparent;
                     animate background { duration: Theme.fade; }
-                    if task.done: Icon { source: @image-url("icons/check.svg"); size: 15px; ink: Theme.top; }
+                    if task.done: Icon { source: @image-url("icons/check.svg"); size: 15px; box: parent.width; ink: Theme.top; }
                 }
                 Txt { x: 50px; height: 100%; width: parent.width - 220px; text: task.text; font-size: 16px; overflow: elide; }
                 if root.picked != i: Txt { x: parent.width - self.width - 12px; height: 100%; text: task.at; font-size: 14px; quiet: true; }

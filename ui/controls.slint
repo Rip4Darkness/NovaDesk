@@ -3,9 +3,11 @@ import { App } from "state.slint";
 
 export component Icon inherits Image {
     in property <length> size: 20px;
+    // The box it is centred in. Pictures are drawn on whole pixels, so one that leaves an odd gap lands half a pixel off.
+    in property <length> box;
     in property <brush> ink: Theme.ink;
-    width: size;
-    height: size;
+    width: box > 0 ? box - 2 * round((box - size) / 2 / 1phx) * 1phx : size;
+    height: self.width;
     colorize: ink;
 }
 

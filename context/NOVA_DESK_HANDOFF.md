@@ -16,6 +16,14 @@ Add new entries directly below this template.
 - Next action or blocker
 ```
 
+### 2027-01-01 · Claude (cloud) · Device pop-ups at once, icons in the middle
+
+- On `dev/v1.0.0` and `beta`. Owner: icons sat off-centre, and connects and disconnects were told late.
+- `src/win/devices.rs` hears USB plugs straight from Windows and only asks the device that spoke up. `src/win/battery.rs` remembers each device apart and asks all of them side by side. `--devices <file>` writes down for 90 seconds what is heard and when.
+- `Icon.box` in `ui/controls.slint` keeps an icon centred at every scale. Give it the size of the box for every icon that is centred in one.
+- A mouse or keyboard switched off behind its receiver looks the same as one that sleeps, so that isn't told.
+- Next: time real connects on the owner's PC. Then the owner's new idea: an "Ask Jarvis" box along the bottom of the dashboard instead of the Jarvis page. Asked: where the answer shows, and whether to start on the plugin in Jarvis.
+
 ### 2027-01-01 · Claude (cloud) · Fixes from the owner's PC
 
 - On `dev/v1.0.0` and `beta`. Build 1.1.0.011 was tried on the owner's PC with the hidden switches. Fixed after it: device groups (`src/win/devices.rs`), microphone and headphone icons (`src/bar.rs`), recordings twice too big (`src/win/record.rs`). Details are in the archive.

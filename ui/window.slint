@@ -533,7 +533,7 @@ export component HeadButton inherits Press {
     in property <bool> closes;
     y: 0; width: 46px; height: 40px; radius: 0px; sinks: false; glows: !closes;
     background: closes && self.has-hover ? #c42b1c : transparent;
-    Icon { source: root.icon; size: 17px; ink: root.closes && root.has-hover ? #ffffff : Theme.ink; }
+    Icon { source: root.icon; size: 17px; box: root.height; ink: root.closes && root.has-hover ? #ffffff : Theme.ink; }
 }
 
 export component DeskWindow inherits Window {

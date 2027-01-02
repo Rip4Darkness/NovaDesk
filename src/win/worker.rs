@@ -288,7 +288,7 @@ impl<T: Fn(News) + Copy + Send + 'static> Worker<T> {
             if self.pinned_here("battery") {
                 // Devices can take a while to answer.
                 let tell = self.tell;
-                std::thread::spawn(move || tell(News::Batteries(battery::list(false))));
+                std::thread::spawn(move || tell(News::Batteries(battery::list())));
             }
         }
     }

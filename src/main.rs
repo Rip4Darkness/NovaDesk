@@ -72,6 +72,8 @@ fn main() -> Result<(), slint::PlatformError> {
             Some("--batteries") => {
                 return std::fs::write(args.next().unwrap_or_else(|| "batteries.txt".into()), format!("{}\n{}", win::battery::report(), win::devices::report())).map_err(|e| e.to_string().into());
             }
+            // Writes down what is heard while devices are switched on and off, and how fast.
+            Some("--devices") => return win::devices::trial(std::path::Path::new(&args.next().unwrap_or_else(|| "devices.txt".into()))).map_err(|e| e.to_string().into()),
             // Records the main display for eight seconds and writes down how it went beside the video.
             Some("--record") => {
                 let file = std::path::PathBuf::from(args.next().unwrap_or_else(|| "trial.mp4".into()));

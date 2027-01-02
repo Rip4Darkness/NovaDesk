@@ -65,13 +65,14 @@ pub fn rows(spot: &Spot) -> impl Iterator<Item = &'static Row> {
 }
 
 impl Row {
-    /// The name, kind, level and charging of each device that answers. A receiver can have more than one.
-    pub fn ask(&self, talk: &dyn Talk) -> Vec<(String, &'static str, u8, bool)> {
+    /// The name, kind, level and charging of each device that answers. A receiver can have more than one. Empty when the
+    /// receiver says that its device is off, and nothing at all when there was no answer.
+    pub fn ask(&self, talk: &dyn Talk) -> Option<Vec<(String, &'static str, u8, bool)>> {
         let own = &talk.spot().name;
         // A receiver often only calls itself that.
         let plain = ["receiver", "dongle", "2.4g", "usb device", "wireless device"].iter().any(|w| own.to_lowercase().contains(w));
         let name = if own.is_empty() || plain || !self.models.is_empty() { self.name } else { own };
-        (self.ask)(talk).unwrap_or_default().into_iter().map(|s| (s.name.unwrap_or_else(|| name.into()), s.kind.unwrap_or(self.kind), s.level, s.charging)).collect()
+        Some((self.ask)(talk)?.into_iter().map(|s| (s.name.unwrap_or_else(|| name.into()), s.kind.unwrap_or(self.kind), s.level, s.charging)).collect())
     }
 
     /// Seconds between two questions. Asking a keyboard more often can keep it awake.
@@ -308,7 +309,7 @@ fn cloud_3s(t: &dyn Talk) -> Option<Vec<Said>> {
     let about = |what: u8| ask(t, &[0x0c, 2, 3, 1, 0, what], &|r| r[0] == 0x0c && r[5] == what).map(|r| r[6]);
     // The receiver still knows the last level of a headset that is off.
     if about(0x02)? != 2 {
-        return None;
+        return Some(Vec::new());
     }
     full(about(0x06)?.into(), about(0x48) == Some(1)).map(one)
 }
@@ -317,7 +318,7 @@ fn cloud_3(t: &dyn Talk) -> Option<Vec<Said>> {
     let about = |what: u8| ask(t, &[0x66, what], &|r| r[..2] == [0x66, what]);
     let said = about(0x89)?;
     if said[2] == 0 && said[3] == 0 {
-        return None;
+        return Some(Vec::new());
     }
     full(said[4].into(), about(0x8a).is_some_and(|r| r[2] == 1)).map(one)
 }
@@ -809,7 +810,7 @@ mod tests {
             (&[0, 10, 2, 0x0f], &[0, 2, 2, 0, 0xe8, 3]), (&[0, 10, 2, 0x12], &[0, 2, 2, 0, 0xab, 0x1b]),
         ]);
         let spot = Spot { maker: 0x1b1c, model: 0x2b00, page: 0xff42, hears: 65, says: 65, ..Default::default() };
-        let heard = rows(&spot).next().unwrap().ask(&fake);
+        let heard = rows(&spot).next().unwrap().ask(&fake).unwrap_or_default();
         assert_eq!(heard, [("Corsair M75 Wireless".into(), "mouse", 75, false), ("Corsair K100 Air".into(), "keys", 100, false)]);
     }
 
@@ -825,7 +826,7 @@ mod tests {
                 let (fake, mut spot) = (Fake::new(row.maker, 0, &[(&[], &[byte; 64])]), Spot::default());
                 fake.tell(&[]);
                 spot.hears = 64;
-                row.ask(&fake).iter().for_each(|b| assert!((1..=100).contains(&b.2)));
+                row.ask(&fake).iter().flatten().for_each(|b| assert!((1..=100).contains(&b.2)));
             }
         }
     }
