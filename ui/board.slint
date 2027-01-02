@@ -277,7 +277,7 @@ export component TodoBox inherits Body {
         box: "todo"; visible: i < root.rows;
         x: 6px; y: 30px + i * 34px; width: parent.width - 12px; height: 33px; radius: 12px; sinks: false; label: "Done: " + task.text;
         clicked => { App.finish-next(i); }
-        Rectangle { x: 10px; y: 7px; width: 19px; height: 19px; border-radius: 9.5px; border-width: 2px; border-color: parent.has-hover ? Theme.ink : Theme.sub; }
+        Rectangle { x: 10px; y: 6px; width: 20px; height: 20px; border-radius: 10px; border-width: 2px; border-color: parent.has-hover ? Theme.ink : Theme.sub; }
         Txt { x: 39px; height: 100%; width: parent.width - 49px - (task.at == "" || root.across == 1 ? 0px : when.width + 8px); text: task.text; font-size: 14px; overflow: elide; }
         when := Txt { visible: root.across > 1; x: parent.width - self.width - 10px; width: self.preferred-width; height: 100%; text: task.at; font-size: 12px; quiet: true; }
     }

@@ -3,7 +3,7 @@
 use slint::fontique_012::{fontique::GenericFamily, shared_collection};
 
 #[cfg(windows)]
-const MORE: [&str; 11] = ["Segoe UI Symbol", "Cambria Math", "Segoe UI Historic", "Gadugi", "Ebrima", "Nirmala UI", "Leelawadee UI", "Javanese Text", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic"];
+const MORE: [&str; 12] = ["Segoe UI Emoji", "Segoe UI Symbol", "Cambria Math", "Segoe UI Historic", "Gadugi", "Ebrima", "Nirmala UI", "Leelawadee UI", "Javanese Text", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic"];
 #[cfg(not(windows))]
 const MORE: [&str; 2] = ["FreeSerif", "Unifont"];
 

@@ -432,7 +432,7 @@ component Colon inherits Rectangle {
 component CallClock inherits Rectangle {
     property <int> at: App.call-seconds;
     property <bool> long: at >= 3600;
-    property <float> size: long ? 0.46 : 0.62;
+    property <float> size: long ? 4 / 9 : 6 / 9; // The dots land on whole pixels, 4 or 6 apart, so they are all alike.
     property <length> ones: (long ? 124px : at >= 600 ? 54px : 0px) * size;
     width: ones + 169px * size; height: 62px * size;
     accessible-role: text; accessible-label: App.call-time;

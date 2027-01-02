@@ -1,7 +1,7 @@
 # Changed for Nova Desk
 
-Slint 1.19.1's software renderer as published on crates.io, with two things added: `transform-scale`, which the original ignores
-(slint-ui/slint#6068), and smooth scaling of pictures, where the original skips pixels (`smooth.rs`). The changes are in `lib.rs` (`RenderState`, `scale`, `restore_state`, `current_transform`,
+Slint 1.19.1's software renderer as published on crates.io, with three changes: `transform-scale`, which the original ignores
+(slint-ui/slint#6068), smooth scaling of pictures, where the original skips pixels (`smooth.rs`), and round corners of very small shapes, which the original cuts to whole pixels (`process_rectangle_impl`). The changes are in `lib.rs` (`RenderState`, `scale`, `restore_state`, `current_transform`,
 `text_cache`, `draw_image_impl`) and `api.rs` (`ZoomedText`). Scaling is the same both ways, and `transform-rotation` is still ignored.
 
 It is here as a part of Nova Desk and keeps Slint's licences, in `LICENSES`. With a new Slint, take the new renderer and

@@ -1680,11 +1680,14 @@ fn process_rectangle_impl(
 ) {
     let geom = args.geometry();
     let Some(clipped) = geom.intersection(&clip.cast()) else { return };
+    // Nova Desk: rounded, and never past the middle. Cut off instead, a dot of 4 pixels had almost no corners.
+    let most = ((args.width.min(args.height) + 0.5).floor() / 2.0).floor();
+    let whole = |radius: f32| (radius + 0.5).floor().min(most) as _;
     let radius = PhysicalBorderRadius {
-        top_left: args.top_left_radius as _,
-        top_right: args.top_right_radius as _,
-        bottom_right: args.bottom_right_radius as _,
-        bottom_left: args.bottom_left_radius as _,
+        top_left: whole(args.top_left_radius),
+        top_right: whole(args.top_right_radius),
+        bottom_right: whole(args.bottom_right_radius),
+        bottom_left: whole(args.bottom_left_radius),
         _unit: Default::default(),
     };
     // Add a small value to make sure that the clip is always positive despite floating point
